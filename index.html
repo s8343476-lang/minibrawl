@@ -924,7 +924,7 @@ function resetSaveData() {
 }
 
 // ▼ ここから下を差し替え（重複していた APP_VERSION を1つにまとめ、関数を追加） ▼
-const APP_VERSION = 'v6.1'; // ← サイトを更新するたびにここを v6.2, v6.3... に変える
+const APP_VERSION = 'v6.2'; // ← サイトを更新するたびにここを v6.2, v6.3... に変える
 
 function migrateSaveData() {
   const defaultSv = {
@@ -2928,10 +2928,23 @@ function drw() {
   if (curMd === 'bomb' && bombObj) { ctx.fillStyle = '#222f3e'; ctx.beginPath(); ctx.arc(bombObj.x, bombObj.y, 14, 0, 7); ctx.fill(); ctx.strokeStyle = '#ee5253'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💣', bombObj.x, bombObj.y + 4); }
   if ((curMd === 'royale' || curMd === 'ko') && gas > 0) { ctx.fillStyle = 'rgba(46,204,113,0.35)'; const gy = gas * 0.65; ctx.fillRect(0, 0, MW, gy); ctx.fillRect(0, MH - gy, MW, gy); ctx.fillRect(0, gy, gas, MH - gy * 2); ctx.fillRect(MW - gas, gy, gas, MH - gy * 2); }
   rays.forEach(r => { ctx.save(); ctx.strokeStyle = r.col; ctx.lineWidth = r.w; ctx.globalAlpha = r.l / 12; ctx.beginPath(); ctx.moveTo(r.x1, r.y1); ctx.lineTo(r.x2, r.y2); ctx.stroke(); ctx.restore(); });
+// 【変更後】7発目（bigBanana）は特大の「🍌」が回転しながら飛ぶ！
   bl.forEach(b => {
     const col = b.isBanana ? '#ffe135' : (b.stn ? '#00d2d3' : (b.psn ? '#9b59b6' : (b.chn ? '#feca57' : (b.isH ? '#e056fd' : (b.isU ? '#ff9f43' : (b.sh.tm === 'blue' || b.sh.isP ? '#48dbfb' : '#ff6b6b'))))));
-    if (b.slash) { ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, (b.ang || 0) - 0.85, (b.ang || 0) + 0.85); ctx.stroke(); ctx.restore(); }
-    else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); if (b.bigBanana) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); } }
+    if (b.bigBanana) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate((tmr * 0.25) % (Math.PI * 2));
+      ctx.font = '38px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🍌', 0, 0);
+      ctx.restore();
+    } else if (b.slash) {
+      ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, (b.ang || 0) - 0.85, (b.ang || 0) + 0.85); ctx.stroke(); ctx.restore();
+    } else {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
+    }
   });
 
   for (let i = ptc.length - 1; i >= 0; i--) {
