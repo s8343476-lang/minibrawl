@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>MINI BRAWL v6.5</title>
+<title>MINI BRAWL v7.0</title>
 <script src="mqtt.min.js"></script>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
@@ -779,11 +779,6 @@ Object.assign(C, {
   joker:  { n: 'ジョーカー', hp: 110, s: 4.2, d: 18, r: 46, p: 4, sp: 0.16, b: 1, am: 3, rs: 1.2, t: 'split', tr: 'initg', ut: 'clone', ds: '【新】Lv1ガジェ5回＆4連分裂トランプ/幻影分身召喚', g: ['4秒透明', '全方位バースト'], gk: ['invis', 'nova'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'] },
   gaia:   { n: 'ガイア・大地神', hp: 290, s: 2.8, d: 30, r: 28, p: 3, sp: 0.20, b: 1, am: 3, rs: 1.0, t: 'stn', tr: 'tank', ut: 'pull', ds: '【新】超重装甲＆大地停止衝撃波/惑星ブラックホール', g: ['HP70回復', '時空停止波'], gk: ['heal70', 'stnwv'], u: ['HP+30', '被ダメ15%減'], uk: ['hp30', 'def15'] }
 });
-// 【現在（エラー箇所）】
-// ▲ ここまで追加 ▲
-let sv = { t: 0, cn: 200, ...
-
-// 【修正後】（const customFxThemes を消して、以下のブロックに差し替え）
 const customFxThemesByRarity = {
   R: [
     { prefix: '🔥紅蓮の炎',   col: '#ff6b6b', icon: '🔥' },
@@ -1217,7 +1212,7 @@ function openGacha() {
   box.style.background = 'linear-gradient(135deg, #feca57, #ff9f43)';
   box.textContent = '⭐';
   document.getElementById('g-res').textContent = '下のボタンで購入後、スタードロップをタップして昇格させよう！';
-  const compEl = document.getElementById('g-comp'); if (compEl) compEl.textContent = getSkinCompText();s
+  const compEl = document.getElementById('g-comp'); if (compEl) compEl.textContent = getSkinCompText();
   go('s-gacha');
 }
 
@@ -1325,6 +1320,7 @@ function pullGacha5() {
   document.getElementById('g-cn').textContent = sv.cn;
   document.getElementById('g-pp').textContent = sv.pp;
   document.getElementById('g-res').innerHTML = out.join('<br>');
+  const compEl = document.getElementById('g-comp'); if (compEl) compEl.textContent = getSkinCompText();
 }
 
 const shopItems = [
