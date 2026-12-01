@@ -1464,8 +1464,9 @@ function uiChar() {
       if (skins[skk] && skins[skk].target && skins[skk].target !== k) skk = 'def';
       uiChar();
     };
+    cl.appendChild(d);
+  });
   const ab = document.createElement('div'); ab.className = 'crd'; ab.style.borderColor = '#ff9f43'; ab.style.color = '#ff9f43'; ab.innerHTML = '＋作成<br><span style="font-size:9px;color:#fff;">マイキャラ</span>'; ab.onclick = () => go('s4'); cl.appendChild(ab);
-
   const c = C[ck], ct = sv.c[ck] || 0, lv = getLv(ck), pr = getPrst(ck), mul = statMult(ck);
   const rHp = Math.round(c.hp * mul), rDmg = Math.round(c.d * mul), maxAm = c.am || 3, cost = lvCost(lv);
   const lvBtn = lv < 11
