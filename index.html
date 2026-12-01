@@ -779,8 +779,55 @@ Object.assign(C, {
   joker:  { n: 'ジョーカー', hp: 110, s: 4.2, d: 18, r: 46, p: 4, sp: 0.16, b: 1, am: 3, rs: 1.2, t: 'split', tr: 'initg', ut: 'clone', ds: '【新】Lv1ガジェ5回＆4連分裂トランプ/幻影分身召喚', g: ['4秒透明', '全方位バースト'], gk: ['invis', 'nova'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'] },
   gaia:   { n: 'ガイア・大地神', hp: 290, s: 2.8, d: 30, r: 28, p: 3, sp: 0.20, b: 1, am: 3, rs: 1.0, t: 'stn', tr: 'tank', ut: 'pull', ds: '【新】超重装甲＆大地停止衝撃波/惑星ブラックホール', g: ['HP70回復', '時空停止波'], gk: ['heal70', 'stnwv'], u: ['HP+30', '被ダメ15%減'], uk: ['hp30', 'def15'] }
 });
+// 【現在（エラー箇所）】
 // ▲ ここまで追加 ▲
-const customFxThemes 
+let sv = { t: 0, cn: 200, ...
+
+// 【修正後】（const customFxThemes を消して、以下のブロックに差し替え）
+const customFxThemesByRarity = {
+  R: [
+    { prefix: '🔥紅蓮の炎',   col: '#ff6b6b', icon: '🔥' },
+    { prefix: '❄️氷雪の結晶', col: '#48dbfb', icon: '❄️' },
+    { prefix: '⚡疾風の稲妻', col: '#feca57', icon: '⚡' },
+    { prefix: '💎碧玉の輝き', col: '#1dd1a1', icon: '💎' }
+  ],
+  SR: [
+    { prefix: '🌸桜吹雪の舞', col: '#ff9ff3', icon: '🌸' },
+    { prefix: '🦇漆黒の夜叉', col: '#8c7ae6', icon: '🦇' },
+    { prefix: '⚔️修羅の剣閃', col: '#ee5253', icon: '⚔️' },
+    { prefix: '☀️灼熱の太陽', col: '#ff9f43', icon: '☀️' }
+  ],
+  UR: [
+    { prefix: '🌌宇宙創世神', col: '#a29bfe', icon: '✨' },
+    { prefix: '🐉神龍の覚醒', col: '#00d2d3', icon: '🐉' },
+    { prefix: '☠️冥界の死神', col: '#5f27cd', icon: '💀' },
+    { prefix: '👑黄金の覇王', col: '#ffe135', icon: '👑' }
+  ]
+};
+
+function generateAllCharSkins() {
+  const charKeys = Object.keys(C);
+  const rars = ['R', 'SR', 'UR'];
+  charKeys.forEach((ckey, idx) => {
+    const charName = C[ckey].n;
+    rars.forEach((rar, j) => {
+      const pool = customFxThemesByRarity[rar];
+      const theme = pool[(idx + j) % pool.length];
+      const skinId = `sp_${ckey}_${rar}`;
+      const badge = rar === 'UR' ? '🌟UR' : (rar === 'SR' ? '🟣SR' : '🟢R');
+      skins[skinId] = {
+        n: `[${badge}]${theme.prefix}(${charName}専用)`,
+        col: theme.col,
+        cost: 99999,
+        target: ckey,
+        rar: rar,
+        icon: theme.icon
+      };
+    });
+  });
+}
+generateAllCharSkins();
+
 let sv = { t: 0, cn: 200, pp: 50, c: {}, lv: {}, prst: {}, st: { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 }, msDone: {}, gr: ['spd', 'dmg'], sk: ['def'], csk: {}, ttl: ['新人ブロウラー'], curTtl: '新人ブロウラー', my: {}, nm: 'プレイヤー', pad: 100, sn: true };
 try {
   const r = localStorage.getItem('mbSv3');
@@ -1170,6 +1217,7 @@ function openGacha() {
   box.style.background = 'linear-gradient(135deg, #feca57, #ff9f43)';
   box.textContent = '⭐';
   document.getElementById('g-res').textContent = '下のボタンで購入後、スタードロップをタップして昇格させよう！';
+  const compEl = document.getElementById('g-comp'); if (compEl) compEl.textContent = getSkinCompText();s
   go('s-gacha');
 }
 
@@ -1195,7 +1243,7 @@ function rewardByRarity(rarIdx) {
     if (lockedNorm.length > 0) {
       const pick = lockedNorm[Math.floor(Math.random() * lockedNorm.length)];
       sv.sk.push(pick);
-      return `🌟【レジェンド】限定スキン「${skins[pick].n.split('(')}」獲得！`;
+return `🌟【レジェンド】限定スキン「${skins[pick].n.split('(')[0]}」獲得！`;
     }
     sv.cn += 300; sv.pp += 120;
     return '🌟【レジェンド】コイン+300🪙 ＆ PP+120⚡ 獲得！';
@@ -1251,6 +1299,7 @@ function tapStarDrop() {
     document.getElementById('g-pp').textContent = sv.pp;
     document.getElementById('g-box').textContent = '🎉';
     document.getElementById('g-res').innerHTML = resTxt;
+    const compEl = document.getElementById('g-comp'); if (compEl) compEl.textContent = getSkinCompText();
   }
 }
 
