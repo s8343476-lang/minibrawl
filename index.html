@@ -2127,10 +2127,15 @@ const ks = Object.keys(C).filter(k => k !== 'suramaru_god' && k !== 'banana_god'
   document.getElementById('gh').textContent = (pl.lv >= 5 || pl.c.tr === 'initg') ? 'ガジェ:' + pl.gd : 'ガジェ:🔒';
 }
 function spawnPtc(x, y, col, cnt = 8, spd = 5) {
-  for (let i = 0; i < cnt; i++) {
+  // 画面外（カメラから遠い場所）のパーティクルは生成しない
+  if (Math.abs(x - (cam.x + 400)) > 520 || Math.abs(y - (cam.y + 260)) > 380) return;
+  // パーティクル総数を最大70個までに制限して重くなるのを防ぐ
+  if (ptc.length > 70) return;
+  const actualCnt = Math.min(cnt, 75 - ptc.length);
+  for (let i = 0; i < actualCnt; i++) {
     const a = Math.random() * Math.PI * 2;
     const v = (0.4 + Math.random() * 0.8) * spd;
-    ptc.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, col, r: 2 + Math.random() * 3.5, l: 18 + Math.floor(Math.random() * 12) });
+    ptc.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, col, r: 2 + Math.random() * 3, l: 14 + Math.floor(Math.random() * 8) });
   }
 }
 
@@ -2601,7 +2606,7 @@ function upd() {
 
     // ▼ キャラ固有＆専用スキンのオーラエフェクト ▼
     const eqFx = (c.sk && skins[c.sk]) ? skins[c.sk].fx : null;
-    if (tmr % 4 === 0 && !inB(c) && c.inv <= 0) {
+if (tmr % 10 === 0 && !inB(c) && c.inv <= 0) {
       if (eqFx === 'bluefire') spawnPtc(c.x, c.y, '#00d2d3', 2, 2.5);
       else if (eqFx === 'crimson') spawnPtc(c.x, c.y, '#ff3f34', 2, 2.8);
       else if (eqFx === 'sakura') spawnPtc(c.x, c.y, '#ff9ff3', 2, 2.2);
@@ -2867,6 +2872,7 @@ function drw() {
   ctx.clearRect(0, 0, 800, 520);
   if (pl) { cam.x = Math.max(0, Math.min(pl.x - 400, MW - 800)); cam.y = Math.max(0, Math.min(pl.y - 260, MH - 520)); }
   ctx.save(); ctx.translate(-cam.x, -cam.y);
+  const inView = (x, y, pad = 120) => x >= cam.x - pad && x <= cam.x + 800 + pad && y >= cam.y - pad && y <= cam.y + 520 + pad;
 
   ctx.strokeStyle = '#ee5253'; ctx.lineWidth = 6; ctx.strokeRect(0, 0, MW, MH);
   if (curMd === 'gem') { ctx.fillStyle = '#5f27cd'; ctx.beginPath(); ctx.arc(1600, 1040, 45, 0, 7); ctx.fill(); ctx.strokeStyle = '#1dd1a1'; ctx.lineWidth = 3; ctx.stroke(); }
@@ -2975,54 +2981,30 @@ function drw() {
   if ((curMd === 'royale' || curMd === 'ko') && gas > 0) { ctx.fillStyle = 'rgba(46,204,113,0.35)'; const gy = gas * 0.65; ctx.fillRect(0, 0, MW, gy); ctx.fillRect(0, MH - gy, MW, gy); ctx.fillRect(0, gy, gas, MH - gy * 2); ctx.fillRect(MW - gas, gy, gas, MH - gy * 2); }
   rays.forEach(r => { ctx.save(); ctx.strokeStyle = r.col; ctx.lineWidth = r.w; ctx.globalAlpha = r.l / 12; ctx.beginPath(); ctx.moveTo(r.x1, r.y1); ctx.lineTo(r.x2, r.y2); ctx.stroke(); ctx.restore(); });
   bl.forEach(b => {
+    if (!inView(b.x, b.y, 80)) return; // 画面外の弾は描画しない！
     const bFx = (b.sh && b.sh.sk && skins[b.sh.sk]) ? skins[b.sh.sk].fx : null;
     const fxColMap = { bluefire: '#00d2d3', crimson: '#ff3f34', sakura: '#ff9ff3', thunder: '#feca57', galaxy: '#a29bfe' };
     const col = bFx ? fxColMap[bFx] : (b.isBanana ? '#ffe135' : (b.stn ? '#00d2d3' : (b.psn ? '#9b59b6' : (b.chn ? '#feca57' : (b.isH ? '#e056fd' : (b.isU ? '#ff9f43' : (b.sh.tm === 'blue' || b.sh.isP ? '#48dbfb' : '#ff6b6b')))))));
 
-    // 光の尾（トレイル）
-    ctx.save();
-    ctx.strokeStyle = col;
-    ctx.lineWidth = Math.max(2, b.r * (bFx ? 1.1 : 0.8));
-    ctx.globalAlpha = bFx ? 0.55 : 0.35;
-    ctx.beginPath();
-    ctx.moveTo(b.x, b.y);
-    ctx.lineTo(b.x - b.vx * 2.5, b.y - b.vy * 2.5);
-    ctx.stroke();
-    ctx.restore();
+    // 専用エフェクトまたは特殊弾だけ軽量トレイルを描画
+    if (bFx || b.isU || b.isH) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = Math.max(2, b.r * 0.9);
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(b.x - b.vx * 2.2, b.y - b.vy * 2.2);
+      ctx.stroke();
+    }
 
-    if (bFx === 'sakura') {
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate((tmr * 0.3) % 7);
-      ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('🌸', 0, 0); ctx.restore();
-    } else if (bFx === 'thunder') {
-      ctx.save(); ctx.translate(b.x, b.y);
-      ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('⚡', 0, 0); ctx.restore();
-    } else if (bFx === 'galaxy') {
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate((tmr * 0.25) % 7);
-      ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('✨', 0, 0); ctx.restore();
-    } else if (b.bigBanana) {
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate((tmr * 0.25) % 7);
-      ctx.font = '38px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('🍌', 0, 0); ctx.restore();
-    } else if (b.isBanana) {
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate((tmr * 0.35) % 7);
-      ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('🍌', 0, 0); ctx.restore();
+    if (bFx === 'sakura' || bFx === 'thunder' || bFx === 'galaxy' || b.isBanana) {
+      const icon = bFx === 'sakura' ? '🌸' : (bFx === 'thunder' ? '⚡' : (bFx === 'galaxy' ? '✨' : '🍌'));
+      ctx.font = b.bigBanana ? '36px sans-serif' : '18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(icon, b.x, b.y);
     } else if (b.slash) {
-      ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = bFx ? 7 : 5;
+      ctx.strokeStyle = col; ctx.lineWidth = bFx ? 7 : 5;
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, (b.ang || 0) - 0.85, (b.ang || 0) + 0.85); ctx.stroke();
-      if (bFx === 'crimson') {
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, (b.ang || 0) - 0.7, (b.ang || 0) + 0.7); ctx.stroke();
-      }
-      ctx.restore();
-    } else if (b.prc || b.chn) {
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx));
-      ctx.fillStyle = '#fff'; ctx.fillRect(-b.r * 1.4, -b.r * 0.45, b.r * 2.8, b.r * 0.9);
-      ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.strokeRect(-b.r * 1.4, -b.r * 0.45, b.r * 2.8, b.r * 0.9);
-      ctx.restore();
     } else {
       ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
       if (bFx || b.fir || b.slw || b.psn) {
