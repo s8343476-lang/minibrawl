@@ -467,7 +467,19 @@ Object.assign(skins, {
   sp_edg: { n: '🦇紅蓮の覇王(エドガー専用)', col: '#ff3f34', cost: 99999, target: 'edg', fx: 'crimson' },
   sp_ggl: { n: '🌸桜舞う姫君(ジジ専用)',     col: '#ff9ff3', cost: 99999, target: 'ggl', fx: 'sakura' },
   sp_kgr: { n: '⚡雷神の舞姫(カグラ専用)',   col: '#feca57', cost: 99999, target: 'kagura', fx: 'thunder' },
-  sp_zen2:{ n: '🌌創世の超越神(ゴッド専用)', col: '#a29bfe', cost: 99999, target: 'zen2', fx: 'galaxy' }
+  sp_zen2:{ n: '🌌創世の超越神(ゴッド専用)', col: '#a29bfe', cost: 99999, target: 'zen2', fx: 'galaxy' },
+
+  // ▼ ここから追加：新・専用エフェクトスキン10種類 ▼
+  sp_mrt: { n: '🌙漆黒の吸血鬼(モーティス専用)', col: '#8c7ae6', cost: 99999, target: 'mrt',      fx: 'bat' },
+  sp_lon: { n: '🥷影分身の忍(レオン専用)',       col: '#1dd1a1', cost: 99999, target: 'lon',      fx: 'shuriken' },
+  sp_spk: { n: '🌺南国サボテン(スパイク専用)',   col: '#ff6b6b', cost: 99999, target: 'spk2',     fx: 'flower' },
+  sp_crw: { n: '☠️冥界の死神鳥(クロウ専用)',     col: '#a29bfe', cost: 99999, target: 'crw',      fx: 'skull' },
+  sp_ryu: { n: '🐉氷龍の覇王(リュウジン専用)',   col: '#48dbfb', cost: 99999, target: 'ryujin',   fx: 'dragon' },
+  sp_sol: { n: '☀️極光の太陽神(ソラリス極専用)', col: '#ff9f43', cost: 99999, target: 'solarisX', fx: 'sun' },
+  sp_jkr: { n: '🃏狂気の道化師(ジョーカー専用)', col: '#ff9ff3', cost: 99999, target: 'joker',    fx: 'card' },
+  sp_gai: { n: '🌋マグマ巨神(ガイア専用)',       col: '#ee5253', cost: 99999, target: 'gaia',     fx: 'magma' },
+  sp_ken: { n: '⚔️修羅の剣豪(ケンジ専用)',       col: '#ff3f34', cost: 99999, target: 'ken',      fx: 'sword' },
+  sp_kaz: { n: '🦊妖狐の覚醒姫(カゼ専用)',       col: '#feca57', cost: 99999, target: 'kaze',     fx: 'fox' }
 });
 // ▲ ここまで追加 ▲
 const trNames = { none: '特性:なし', life: '特性:攻撃命中35%回復＆自動ウルト', tank: '特性:被ダメでウルト増', auto: '特性:時間でウルト増', snip: '特性:遠距離ほど威力UP', heal: '特性:回復時自身も治癒', vmp: '特性:撃破でHP35回復', water: '特性:水上歩行', initg: '特性:Lv1からガジェ解放＆+2回', fastu: '特性:超高速ウルト回転(ほぼ常時)' };
@@ -2612,6 +2624,18 @@ if (tmr % 10 === 0 && !inB(c) && c.inv <= 0) {
       else if (eqFx === 'sakura') spawnPtc(c.x, c.y, '#ff9ff3', 2, 2.2);
       else if (eqFx === 'thunder') spawnPtc(c.x, c.y, '#feca57', 2, 3.0);
       else if (eqFx === 'galaxy') spawnPtc(c.x, c.y, '#a29bfe', 2, 2.8);
+      // ▼ ここから追加 ▼
+      else if (eqFx === 'bat')      spawnPtc(c.x, c.y, '#8c7ae6', 2, 2.5);
+      else if (eqFx === 'shuriken') spawnPtc(c.x, c.y, '#1dd1a1', 2, 2.8);
+      else if (eqFx === 'flower')   spawnPtc(c.x, c.y, '#ff6b6b', 2, 2.2);
+      else if (eqFx === 'skull')    spawnPtc(c.x, c.y, '#a29bfe', 2, 2.4);
+      else if (eqFx === 'dragon')   spawnPtc(c.x, c.y, '#48dbfb', 2, 2.8);
+      else if (eqFx === 'sun')      spawnPtc(c.x, c.y, '#ff9f43', 2, 3.0);
+      else if (eqFx === 'card')     spawnPtc(c.x, c.y, '#ff9ff3', 2, 2.5);
+      else if (eqFx === 'magma')    spawnPtc(c.x, c.y, '#ee5253', 2, 2.4);
+      else if (eqFx === 'sword')    spawnPtc(c.x, c.y, '#ff3f34', 2, 3.0);
+      else if (eqFx === 'fox')      spawnPtc(c.x, c.y, '#feca57', 2, 2.8);
+      // ▲ ここまで追加 ▲
       else if (c.k === 'suramaru_god') spawnPtc(c.x, c.y, '#feca57', 2, 2.5);
       else if (c.k === 'banana_god') spawnPtc(c.x, c.y, '#ffe135', 1, 2.0);
       else if (c.c && c.c.tr === 'fire') spawnPtc(c.x, c.y, '#ff6b6b', 1, 1.8);
@@ -2981,12 +3005,20 @@ function drw() {
   if ((curMd === 'royale' || curMd === 'ko') && gas > 0) { ctx.fillStyle = 'rgba(46,204,113,0.35)'; const gy = gas * 0.65; ctx.fillRect(0, 0, MW, gy); ctx.fillRect(0, MH - gy, MW, gy); ctx.fillRect(0, gy, gas, MH - gy * 2); ctx.fillRect(MW - gas, gy, gas, MH - gy * 2); }
   rays.forEach(r => { ctx.save(); ctx.strokeStyle = r.col; ctx.lineWidth = r.w; ctx.globalAlpha = r.l / 12; ctx.beginPath(); ctx.moveTo(r.x1, r.y1); ctx.lineTo(r.x2, r.y2); ctx.stroke(); ctx.restore(); });
   bl.forEach(b => {
-    if (!inView(b.x, b.y, 80)) return; // 画面外の弾は描画しない！
+    if (!inView(b.x, b.y, 80)) return;
     const bFx = (b.sh && b.sh.sk && skins[b.sh.sk]) ? skins[b.sh.sk].fx : null;
-    const fxColMap = { bluefire: '#00d2d3', crimson: '#ff3f34', sakura: '#ff9ff3', thunder: '#feca57', galaxy: '#a29bfe' };
+    const fxColMap = {
+      bluefire: '#00d2d3', crimson: '#ff3f34', sakura: '#ff9ff3', thunder: '#feca57', galaxy: '#a29bfe',
+      bat: '#8c7ae6', shuriken: '#1dd1a1', flower: '#ff6b6b', skull: '#a29bfe', dragon: '#48dbfb',
+      sun: '#ff9f43', card: '#ff9ff3', magma: '#ee5253', sword: '#ff3f34', fox: '#feca57'
+    };
+    const fxIconMap = {
+      sakura: '🌸', thunder: '⚡', galaxy: '✨',
+      bat: '🦇', shuriken: '💠', flower: '🌺', skull: '💀', dragon: '🐉',
+      sun: '☀️', card: '🃏', magma: '🔥', sword: '⚔️', fox: '🦊'
+    };
     const col = bFx ? fxColMap[bFx] : (b.isBanana ? '#ffe135' : (b.stn ? '#00d2d3' : (b.psn ? '#9b59b6' : (b.chn ? '#feca57' : (b.isH ? '#e056fd' : (b.isU ? '#ff9f43' : (b.sh.tm === 'blue' || b.sh.isP ? '#48dbfb' : '#ff6b6b')))))));
 
-    // 専用エフェクトまたは特殊弾だけ軽量トレイルを描画
     if (bFx || b.isU || b.isH) {
       ctx.strokeStyle = col;
       ctx.lineWidth = Math.max(2, b.r * 0.9);
@@ -2996,9 +3028,9 @@ function drw() {
       ctx.stroke();
     }
 
-    if (bFx === 'sakura' || bFx === 'thunder' || bFx === 'galaxy' || b.isBanana) {
-      const icon = bFx === 'sakura' ? '🌸' : (bFx === 'thunder' ? '⚡' : (bFx === 'galaxy' ? '✨' : '🍌'));
-      ctx.font = b.bigBanana ? '36px sans-serif' : '18px sans-serif';
+    if ((bFx && fxIconMap[bFx]) || b.isBanana) {
+      const icon = b.isBanana ? '🍌' : fxIconMap[bFx];
+      ctx.font = b.bigBanana ? '36px sans-serif' : '19px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(icon, b.x, b.y);
