@@ -460,6 +460,16 @@ Object.assign(skins, {
 });
 // ▼ ここに1行追加 ▼
 skins.banana = { n: '🍌バナナ(限定)', col: '#ffe135', cost: 99999 };
+
+// ▼ ここから追加：ガチャ限定・エフェクト変化付きキャラ専用スキン ▼
+Object.assign(skins, {
+  sp_amb: { n: '🔥蒼炎の魔女(アンバー専用)', col: '#00d2d3', cost: 99999, target: 'amb', fx: 'bluefire' },
+  sp_edg: { n: '🦇紅蓮の覇王(エドガー専用)', col: '#ff3f34', cost: 99999, target: 'edg', fx: 'crimson' },
+  sp_ggl: { n: '🌸桜舞う姫君(ジジ専用)',     col: '#ff9ff3', cost: 99999, target: 'ggl', fx: 'sakura' },
+  sp_kgr: { n: '⚡雷神の舞姫(カグラ専用)',   col: '#feca57', cost: 99999, target: 'kagura', fx: 'thunder' },
+  sp_zen2:{ n: '🌌創世の超越神(ゴッド専用)', col: '#a29bfe', cost: 99999, target: 'zen2', fx: 'galaxy' }
+});
+// ▲ ここまで追加 ▲
 const trNames = { none: '特性:なし', life: '特性:攻撃命中35%回復＆自動ウルト', tank: '特性:被ダメでウルト増', auto: '特性:時間でウルト増', snip: '特性:遠距離ほど威力UP', heal: '特性:回復時自身も治癒', vmp: '特性:撃破でHP35回復', water: '特性:水上歩行', initg: '特性:Lv1からガジェ解放＆+2回', fastu: '特性:超高速ウルト回転(ほぼ常時)' };
 const ultNames = { fan: '5方向一斉射撃', beam: '極太貫通ビーム', meteor: '超巨大隕石爆撃', nova: '全方位16連ノヴァ', dash: '無敵神速突進斬り', heal: '味方全体大回復', pull: '敵引き寄せ重力弾', storm: '広範囲雷撃嵐', clone: '味方分身デコイ召喚', tp: '指定地点ワープ衝撃波', aegis: '無敵聖域＆全回復', slowfield: '時空減速フィールド', rapid: '無限リロード連射状態' };
 Object.assign(ultNames, {
@@ -1142,13 +1152,16 @@ function openGacha() {
   go('s-gacha');
 }
 
-// 【変更後】rewardByRarity 関数を以下に差し替え
 function rewardByRarity(rarIdx) {
   if (rarIdx === 4) {
-    const locked = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].cost < 90000);
+    // 通常スキン＋専用エフェクトスキン（target付き）の両方を抽選対象にする
+    const locked = Object.keys(skins).filter(k => !sv.sk.includes(k) && (skins[k].cost < 90000 || skins[k].target));
     if (locked.length > 0) {
       const pick = locked[Math.floor(Math.random() * locked.length)];
       sv.sk.push(pick);
+      if (skins[pick].target) {
+        return `🌟【レジェンド・超激レア】専用エフェクトスキン「${skins[pick].n}」獲得！`;
+      }
       return `🌟【レジェンド】限定スキン「${skins[pick].n.split('(')[0]}」獲得！`;
     }
     sv.cn += 300; sv.pp += 120;
@@ -1159,6 +1172,7 @@ function rewardByRarity(rarIdx) {
   if (rarIdx === 1) { sv.cn += 45;  sv.pp += 20; return '🔵【スーパーレア】コイン+45🪙 ＆ PP+20⚡ 獲得！'; }
   sv.cn += 20; sv.pp += 10; return '🟢【レア】コイン+20🪙 ＆ PP+10⚡ 獲得！';
 }
+
 
 function pullGacha() {
   if (sdState) { tapStarDrop(); return; }
@@ -1444,9 +1458,12 @@ function uiChar() {
     const d = document.createElement('div');
     d.className = 'crd' + (k === ck ? ' sel' : '');
     d.innerHTML = `${C[k].n}${pr > 0 ? `<span style="color:#e056fd;">★${pr}</span>` : ''}<br><span style="font-size:9px;color:#1dd1a1;">Lv.${lv}</span> <span style="font-size:9px;color:#feca57;">🏆${sv.c[k] || 0}</span>`;
-    d.onclick = () => { ck = k; gi = 0; si = 0; if (skk === 'char_m' && !(sv.csk && sv.csk[k])) skk = 'def'; uiChar(); };
-    cl.appendChild(d);
-  });
+    d.onclick = () => {
+      ck = k; gi = 0; si = 0;
+      if (skk === 'char_m' && !(sv.csk && sv.csk[k])) skk = 'def';
+      if (skins[skk] && skins[skk].target && skins[skk].target !== k) skk = 'def';
+      uiChar();
+    };
   const ab = document.createElement('div'); ab.className = 'crd'; ab.style.borderColor = '#ff9f43'; ab.style.color = '#ff9f43'; ab.innerHTML = '＋作成<br><span style="font-size:9px;color:#fff;">マイキャラ</span>'; ab.onclick = () => go('s4'); cl.appendChild(ab);
 
   const c = C[ck], ct = sv.c[ck] || 0, lv = getLv(ck), pr = getPrst(ck), mul = statMult(ck);
@@ -1524,10 +1541,12 @@ function uiChar() {
 
   Object.keys(skins).forEach(k => {
     const s = skins[k], own = sv.sk.includes(k);
+    // 他キャラ専用スキンは表示しない
+    if (s.target && s.target !== ck) return;
     if (!own && s.cost >= 90000) return;
     const b = document.createElement('button');
     b.className = 'opt' + (skk === k ? ' sel' : '');
-    b.textContent = own ? s.n.split('(')[0] : '🪙' + s.cost;
+    b.textContent = own ? (s.target ? '✨' + s.n.split('(')[0] : s.n.split('(')[0]) : '🪙' + s.cost;
     b.onclick = () => { if (own) { skk = k; uiChar(); } else if ((sv.cn || 0) >= s.cost) { sv.cn -= s.cost; sv.sk.push(k); skk = k; save(); uiChar(); } };
     skl.appendChild(b);
   });
@@ -1961,6 +1980,7 @@ function mk(x, y, col, tm, isP, k, gI, sI, gr, pName, lvVal, ttlVal, isClone, pr
   const gadCnt = canGad ? ((hasGr({ gr, lv }, 'gad') ? 4 : 3) + (c.tr === 'initg' ? 2 : 0)) : 0;
   const botSpdRate = Math.min(1.0, 0.85 + trpTier * 0.015);
   return {
+    sk: isP ? skk : 'def',
     x, y, r: k === 'tnk' || k === 'ttn' || k === 'glm' || k === 'huk' || k === 'ymr' ? 21 : 17, col, tm, isP, isClone: !!isClone, k, c, lv, prst, mul, nm: dispName, ttl: isClone ? '' : (ttlVal || (isP ? sv.curTtl : '')),
     gI, sI, gr: Array.isArray(gr) ? gr : [gr, 'dmg'], hp, mhp: hp, s: isP ? c.s : c.s * botSpdRate,
     am: maxAm, mam: maxAm, rs: c.rs || 1.0, rl: 0, ul: 0, hc: 0, hct: 0, rpd: 0, slwF: 0, gd: gadCnt,
@@ -2578,16 +2598,21 @@ function upd() {
 
     if (c.hct > 0) c.hct--; if (c.shd > 0) c.shd--; if (c.slw > 0) c.slw--; if (c.stn > 0) c.stn--; if (c.inv > 0) c.inv--; if (c.spdB > 0) c.spdB--; if (c.rpd > 0) c.rpd--; if (c.visT > 0) c.visT--;
 
-    // ▼ ここから追加：キャラ固有のオーラ＆足元エフェクト ▼
+    // ▼ キャラ固有＆専用スキンのオーラエフェクト ▼
+    const eqFx = (c.sk && skins[c.sk]) ? skins[c.sk].fx : null;
     if (tmr % 4 === 0 && !inB(c) && c.inv <= 0) {
-      if (c.k === 'suramaru_god') spawnPtc(c.x, c.y, '#feca57', 2, 2.5);      // 隠し神：黄金オーラ
-      else if (c.k === 'banana_god') spawnPtc(c.x, c.y, '#ffe135', 1, 2.0);   // バナナ：黄色スパーク
+      if (eqFx === 'bluefire') spawnPtc(c.x, c.y, '#00d2d3', 2, 2.5);
+      else if (eqFx === 'crimson') spawnPtc(c.x, c.y, '#ff3f34', 2, 2.8);
+      else if (eqFx === 'sakura') spawnPtc(c.x, c.y, '#ff9ff3', 2, 2.2);
+      else if (eqFx === 'thunder') spawnPtc(c.x, c.y, '#feca57', 2, 3.0);
+      else if (eqFx === 'galaxy') spawnPtc(c.x, c.y, '#a29bfe', 2, 2.8);
+      else if (c.k === 'suramaru_god') spawnPtc(c.x, c.y, '#feca57', 2, 2.5);
+      else if (c.k === 'banana_god') spawnPtc(c.x, c.y, '#ffe135', 1, 2.0);
       else if (c.c && c.c.tr === 'fire') spawnPtc(c.x, c.y, '#ff6b6b', 1, 1.8);
-      else if (c.c && c.c.tr === 'water') spawnPtc(c.x, c.y, '#48dbfb', 1, 1.5); // 水上歩行：水しぶき
-      else if (c.c && c.c.tr === 'fastu') spawnPtc(c.x, c.y, '#e056fd', 1, 2.0); // 高速ウルト：紫オーラ
-      else if (c.c && c.c.tr === 'life') spawnPtc(c.x, c.y, '#ff4757', 1, 1.6);  // 吸血系：紅蓮粒子
+      else if (c.c && c.c.tr === 'water') spawnPtc(c.x, c.y, '#48dbfb', 1, 1.5);
+      else if (c.c && c.c.tr === 'fastu') spawnPtc(c.x, c.y, '#e056fd', 1, 2.0);
+      else if (c.c && c.c.tr === 'life') spawnPtc(c.x, c.y, '#ff4757', 1, 1.6);
     }
-    // ▲ ここまで追加 ▲
     if (c.brn > 0) { c.brn--; if (c.brn % 60 === 0) hit(null, c, 8); }
     if (c.c && (c.c.tr === 'auto' || c.c.tr === 'life') && c.ul < 100) c.ul = Math.min(100, c.ul + 0.16);
     if (c.c && c.c.tr === 'fastu' && c.ul < 100) c.ul = Math.min(100, c.ul + 0.85);
@@ -2949,53 +2974,58 @@ function drw() {
   if ((curMd === 'royale' || curMd === 'ko') && gas > 0) { ctx.fillStyle = 'rgba(46,204,113,0.35)'; const gy = gas * 0.65; ctx.fillRect(0, 0, MW, gy); ctx.fillRect(0, MH - gy, MW, gy); ctx.fillRect(0, gy, gas, MH - gy * 2); ctx.fillRect(MW - gas, gy, gas, MH - gy * 2); }
   rays.forEach(r => { ctx.save(); ctx.strokeStyle = r.col; ctx.lineWidth = r.w; ctx.globalAlpha = r.l / 12; ctx.beginPath(); ctx.moveTo(r.x1, r.y1); ctx.lineTo(r.x2, r.y2); ctx.stroke(); ctx.restore(); });
   bl.forEach(b => {
-    const col = b.isBanana ? '#ffe135' : (b.stn ? '#00d2d3' : (b.psn ? '#9b59b6' : (b.chn ? '#feca57' : (b.isH ? '#e056fd' : (b.isU ? '#ff9f43' : (b.sh.tm === 'blue' || b.sh.isP ? '#48dbfb' : '#ff6b6b'))))));
-    
-    // 固有エフェクト：弾の後ろに光の尾（トレイル）を描画
+    const bFx = (b.sh && b.sh.sk && skins[b.sh.sk]) ? skins[b.sh.sk].fx : null;
+    const fxColMap = { bluefire: '#00d2d3', crimson: '#ff3f34', sakura: '#ff9ff3', thunder: '#feca57', galaxy: '#a29bfe' };
+    const col = bFx ? fxColMap[bFx] : (b.isBanana ? '#ffe135' : (b.stn ? '#00d2d3' : (b.psn ? '#9b59b6' : (b.chn ? '#feca57' : (b.isH ? '#e056fd' : (b.isU ? '#ff9f43' : (b.sh.tm === 'blue' || b.sh.isP ? '#48dbfb' : '#ff6b6b')))))));
+
+    // 光の尾（トレイル）
     ctx.save();
     ctx.strokeStyle = col;
-    ctx.lineWidth = Math.max(2, b.r * 0.8);
-    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = Math.max(2, b.r * (bFx ? 1.1 : 0.8));
+    ctx.globalAlpha = bFx ? 0.55 : 0.35;
     ctx.beginPath();
     ctx.moveTo(b.x, b.y);
-    ctx.lineTo(b.x - b.vx * 2.2, b.y - b.vy * 2.2);
+    ctx.lineTo(b.x - b.vx * 2.5, b.y - b.vy * 2.5);
     ctx.stroke();
     ctx.restore();
 
-    if (b.bigBanana) {
-      ctx.save();
-      ctx.translate(b.x, b.y);
-      ctx.rotate((tmr * 0.25) % (Math.PI * 2));
-      ctx.font = '38px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('🍌', 0, 0);
-      ctx.restore();
+    if (bFx === 'sakura') {
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate((tmr * 0.3) % 7);
+      ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🌸', 0, 0); ctx.restore();
+    } else if (bFx === 'thunder') {
+      ctx.save(); ctx.translate(b.x, b.y);
+      ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('⚡', 0, 0); ctx.restore();
+    } else if (bFx === 'galaxy') {
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate((tmr * 0.25) % 7);
+      ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('✨', 0, 0); ctx.restore();
+    } else if (b.bigBanana) {
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate((tmr * 0.25) % 7);
+      ctx.font = '38px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🍌', 0, 0); ctx.restore();
     } else if (b.isBanana) {
-      ctx.save();
-      ctx.translate(b.x, b.y);
-      ctx.rotate((tmr * 0.35) % (Math.PI * 2));
-      ctx.font = '18px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('🍌', 0, 0);
-      ctx.restore();
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate((tmr * 0.35) % 7);
+      ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🍌', 0, 0); ctx.restore();
     } else if (b.slash) {
-      ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, (b.ang || 0) - 0.85, (b.ang || 0) + 0.85); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = bFx ? 7 : 5;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, (b.ang || 0) - 0.85, (b.ang || 0) + 0.85); ctx.stroke();
+      if (bFx === 'crimson') {
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, (b.ang || 0) - 0.7, (b.ang || 0) + 0.7); ctx.stroke();
+      }
+      ctx.restore();
     } else if (b.prc || b.chn) {
-      // 貫通レーザー＆連鎖電撃：細長いエネルギー弾＋発光リング
-      ctx.save();
-      ctx.translate(b.x, b.y);
-      ctx.rotate(Math.atan2(b.vy, b.vx));
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(-b.r * 1.4, -b.r * 0.45, b.r * 2.8, b.r * 0.9);
-      ctx.strokeStyle = col; ctx.lineWidth = 3;
-      ctx.strokeRect(-b.r * 1.4, -b.r * 0.45, b.r * 2.8, b.r * 0.9);
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx));
+      ctx.fillStyle = '#fff'; ctx.fillRect(-b.r * 1.4, -b.r * 0.45, b.r * 2.8, b.r * 0.9);
+      ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.strokeRect(-b.r * 1.4, -b.r * 0.45, b.r * 2.8, b.r * 0.9);
       ctx.restore();
     } else {
       ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
-      if (b.fir || b.slw || b.psn) {
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      if (bFx || b.fir || b.slw || b.psn) {
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
       }
     }
   });
