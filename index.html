@@ -138,6 +138,8 @@
 <div id="s-gacha" class="scr">
   <h3 style="margin:0 0 4px 0;color:#feca57;font-size:16px;">🎁 スタードロップ・ガチャ</h3>
   <div style="font-size:13px;color:#ccc;margin-bottom:4px;">所持コイン: <b style="color:#feca57;" id="g-cn">0</b> 🪙 ｜ PP: <b style="color:#e056fd;" id="g-pp">0</b> ⚡</div>
+  <!-- ▼ ここに1行追加 ▼ -->
+  <div id="g-comp" style="font-size:12px;font-weight:bold;color:#ff9ff3;margin-bottom:4px;">🎨 スキンコンプリート率: 0 / 0 (0.0%)</div>
 <div class="gacha-box" id="g-box" onclick="tapStarDrop()">⭐</div>
   <div id="g-res" style="min-height:46px;font-size:14px;font-weight:bold;color:#1dd1a1;text-align:center;margin:4px 0;">タップまたは下のボタンでガチャを引こう！</div>
   <div style="display:flex;gap:8px;justify-content:center;">
@@ -778,44 +780,7 @@ Object.assign(C, {
   gaia:   { n: 'ガイア・大地神', hp: 290, s: 2.8, d: 30, r: 28, p: 3, sp: 0.20, b: 1, am: 3, rs: 1.0, t: 'stn', tr: 'tank', ut: 'pull', ds: '【新】超重装甲＆大地停止衝撃波/惑星ブラックホール', g: ['HP70回復', '時空停止波'], gk: ['heal70', 'stnwv'], u: ['HP+30', '被ダメ15%減'], uk: ['hp30', 'def15'] }
 });
 // ▲ ここまで追加 ▲
-// ▼ ここから追加：全キャラクターに3種類ずつ専用エフェクトスキンを自動生成（合計800種以上！） ▼
-const customFxThemes = [
-  { prefix: '🔥紅蓮の覇者',   col: '#ff3f34', fx: 'flame',   icon: '🔥' },
-  { prefix: '❄️氷結の皇帝',   col: '#48dbfb', fx: 'frost',   icon: '❄️' },
-  { prefix: '⚡雷神の化身',   col: '#feca57', fx: 'thunder', icon: '⚡' },
-  { prefix: '🌸桜舞う幻想',   col: '#ff9ff3', fx: 'sakura',  icon: '🌸' },
-  { prefix: '🌌宇宙の超越者', col: '#a29bfe', fx: 'galaxy',  icon: '✨' },
-  { prefix: '☠️冥界の死神',   col: '#8c7ae6', fx: 'skull',   icon: '💀' },
-  { prefix: '🐉神龍の覚醒',   col: '#00d2d3', fx: 'dragon',  icon: '🐉' },
-  { prefix: '☀️極光の太陽神', col: '#ff9f43', fx: 'sun',     icon: '☀️' },
-  { prefix: '💎水晶の聖騎士', col: '#1dd1a1', fx: 'crystal', icon: '💎' },
-  { prefix: '🦇深淵の吸血鬼', col: '#5f27cd', fx: 'bat',     icon: '🦇' },
-  { prefix: '⚔️修羅の剣豪',   col: '#ee5253', fx: 'sword',   icon: '⚔️' },
-  { prefix: '👑黄金の絶対王', col: '#ffe135', fx: 'crown',   icon: '👑' }
-];
-
-function generateAllCharSkins() {
-  const charKeys = Object.keys(C);
-  charKeys.forEach((ckey, idx) => {
-    const charName = C[ckey].n;
-    // キャラごとに異なる3つのテーマを割り当てる
-    for (let j = 0; j < 3; j++) {
-      const theme = customFxThemes[(idx * 3 + j) % customFxThemes.length];
-      const skinId = `sp_${ckey}_${j + 1}`;
-      skins[skinId] = {
-        n: `${theme.prefix}(${charName}専用)`,
-        col: theme.col,
-        cost: 99999,
-        target: ckey,
-        fx: theme.fx,
-        icon: theme.icon
-      };
-    }
-  });
-}
-generateAllCharSkins();
-// ▲ ここまで追加 ▲
-
+const customFxThemes 
 let sv = { t: 0, cn: 200, pp: 50, c: {}, lv: {}, prst: {}, st: { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 }, msDone: {}, gr: ['spd', 'dmg'], sk: ['def'], csk: {}, ttl: ['新人ブロウラー'], curTtl: '新人ブロウラー', my: {}, nm: 'プレイヤー', pad: 100, sn: true };
 try {
   const r = localStorage.getItem('mbSv3');
@@ -992,7 +957,7 @@ function resetSaveData() {
 }
 
 // ▼ ここから下を差し替え（重複していた APP_VERSION を1つにまとめ、関数を追加） ▼
-const APP_VERSION = 'v6.1'; // ← サイトを更新するたびにここを v6.2, v6.3... に変える
+const APP_VERSION = 'v6.5'; // ← サイトを更新するたびにここを v6.2, v6.3... に変える
 
 function migrateSaveData() {
   const defaultSv = {
@@ -1189,6 +1154,13 @@ const sdRarities = [
   { n: 'レジェンド', col: '#feca57', icon: '🌟' }
 ];
 let sdState = null;
+function getSkinCompText() {
+  const allKeys = Object.keys(skins);
+  const ownedCnt = allKeys.filter(k => sv.sk.includes(k)).length;
+  const totalCnt = allKeys.length;
+  const pct = totalCnt > 0 ? ((ownedCnt / totalCnt) * 100).toFixed(1) : '0.0';
+  return `🎨 スキンコンプリート率: ${ownedCnt} / ${totalCnt} 種 (${pct}%)`;
+}
 
 function openGacha() {
   sdState = null;
@@ -1202,15 +1174,23 @@ function openGacha() {
 }
 
 function rewardByRarity(rarIdx) {
-  const lockedCharSkins = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].target);
+  const pickSkinByRar = (targetRar) => {
+    const pool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === targetRar);
+    if (pool.length === 0) return null;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    sv.sk.push(pick);
+    return skins[pick];
+  };
 
-  // 🌟 レジェンド：未所持のキャラ専用エフェクトスキンが確定！
+  // 🌟 レジェンド：UR(25%) / SR(45%) / R(30%) の確率で専用スキン確定！
   if (rarIdx === 4) {
-    if (lockedCharSkins.length > 0) {
-      const pick = lockedCharSkins[Math.floor(Math.random() * lockedCharSkins.length)];
-      sv.sk.push(pick);
-      return `🌟【レジェンド】専用スキン「${skins[pick].n}」獲得！`;
-    }
+    const roll = Math.random();
+    let got = null;
+    if (roll < 0.25) got = pickSkinByRar('UR') || pickSkinByRar('SR') || pickSkinByRar('R');
+    else if (roll < 0.70) got = pickSkinByRar('SR') || pickSkinByRar('R') || pickSkinByRar('UR');
+    else got = pickSkinByRar('R') || pickSkinByRar('SR') || pickSkinByRar('UR');
+
+    if (got) return `🌟【レジェンド】専用スキン「${got.n}」獲得！`;
     const lockedNorm = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].cost < 90000);
     if (lockedNorm.length > 0) {
       const pick = lockedNorm[Math.floor(Math.random() * lockedNorm.length)];
@@ -1221,23 +1201,22 @@ function rewardByRarity(rarIdx) {
     return '🌟【レジェンド】コイン+300🪙 ＆ PP+120⚡ 獲得！';
   }
 
-  // 🔴 ウルトラレア：50%の確率でキャラ専用エフェクトスキンが当たる！
+  // 🔴 ウルトラレア：SR(12%) / R(38%) の確率で専用スキン出現
   if (rarIdx === 3) {
-    if (lockedCharSkins.length > 0 && Math.random() < 0.5) {
-      const pick = lockedCharSkins[Math.floor(Math.random() * lockedCharSkins.length)];
-      sv.sk.push(pick);
-      return `🔴【ウルトラレア大当たり】専用スキン「${skins[pick].n}」獲得！`;
-    }
+    const roll = Math.random();
+    let got = null;
+    if (roll < 0.12) got = pickSkinByRar('SR') || pickSkinByRar('R');
+    else if (roll < 0.50) got = pickSkinByRar('R');
+    if (got) return `🔴【ウルトラレア大当たり】専用スキン「${got.n}」獲得！`;
     sv.cn += 150; sv.pp += 60;
     return '🔴【ウルトラレア】コイン+150🪙 ＆ PP+60⚡ 獲得！';
   }
 
-  // 🟣 ハイパーレア：20%の確率でキャラ専用エフェクトスキンが当たる！
+  // 🟣 ハイパーレア：20%の確率で R 専用スキン出現
   if (rarIdx === 2) {
-    if (lockedCharSkins.length > 0 && Math.random() < 0.2) {
-      const pick = lockedCharSkins[Math.floor(Math.random() * lockedCharSkins.length)];
-      sv.sk.push(pick);
-      return `🟣【ハイパーレア幸運】専用スキン「${skins[pick].n}」獲得！`;
+    if (Math.random() < 0.20) {
+      const got = pickSkinByRar('R');
+      if (got) return `🟣【ハイパーレア幸運】専用スキン「${got.n}」獲得！`;
     }
     sv.cn += 90; sv.pp += 35;
     return '🟣【ハイパーレア】コイン+90🪙 ＆ PP+35⚡ 獲得！';
@@ -2972,6 +2951,19 @@ function drw() {
     ctx.save();
     if (inB(c) || c.inv > 0) ctx.globalAlpha = 0.45;
     if (c.hct > 0) { ctx.strokeStyle = '#e056fd'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 10, 0, 7); ctx.stroke(); }
+    // ▼ ここから追加：SR / UR 専用スキンの豪華オーラ演出 ▼
+    const cSkin = (c.sk && skins[c.sk]) ? skins[c.sk] : null;
+    if (cSkin && cSkin.rar === 'SR') {
+      ctx.strokeStyle = cSkin.col; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 6, 0, 7); ctx.stroke();
+    } else if (cSkin && cSkin.rar === 'UR') {
+      const pulse = Math.sin(tmr * 0.15) * 3;
+      ctx.strokeStyle = cSkin.col; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 7 + pulse, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#feca57'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 12 - pulse, 0, 7); ctx.stroke();
+    }
+    // ▲ ここまで追加 ▲
     if (c.ul >= 100) { ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 5, 0, 7); ctx.stroke(); }
     if (c.shd > 0) { ctx.strokeStyle = '#54a0ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 7, 0, 7); ctx.stroke(); }
     if (c.pchg > 0 || c.wchg > 0) {
@@ -3053,25 +3045,32 @@ function drw() {
   bl.forEach(b => {
     if (!inView(b.x, b.y, 80)) return;
     const eqSkin = (b.sh && b.sh.sk && skins[b.sh.sk] && skins[b.sh.sk].target) ? skins[b.sh.sk] : null;
+    const rar = eqSkin ? eqSkin.rar : null;
     const col = eqSkin ? eqSkin.col : (b.isBanana ? '#ffe135' : (b.stn ? '#00d2d3' : (b.psn ? '#9b59b6' : (b.chn ? '#feca57' : (b.isH ? '#e056fd' : (b.isU ? '#ff9f43' : (b.sh.tm === 'blue' || b.sh.isP ? '#48dbfb' : '#ff6b6b')))))));
 
+    // レア度が高いほど光の尾（トレイル）が太く長くなる
     if (eqSkin || b.isU || b.isH) {
       ctx.strokeStyle = col;
-      ctx.lineWidth = Math.max(2, b.r * 0.9);
+      ctx.lineWidth = rar === 'UR' ? Math.max(6, b.r * 1.5) : (rar === 'SR' ? Math.max(4, b.r * 1.2) : Math.max(2, b.r * 0.9));
       ctx.beginPath();
       ctx.moveTo(b.x, b.y);
-      ctx.lineTo(b.x - b.vx * 2.2, b.y - b.vy * 2.2);
+      ctx.lineTo(b.x - b.vx * (rar === 'UR' ? 3.2 : 2.2), b.y - b.vy * (rar === 'UR' ? 3.2 : 2.2));
       ctx.stroke();
+      if (rar === 'UR') {
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
     }
 
     if ((eqSkin && eqSkin.icon) || b.isBanana) {
       const icon = b.isBanana ? '🍌' : eqSkin.icon;
-      ctx.font = b.bigBanana ? '36px sans-serif' : '19px sans-serif';
+      ctx.font = b.bigBanana ? '36px sans-serif' : (rar === 'UR' ? '26px sans-serif' : (rar === 'SR' ? '22px sans-serif' : '17px sans-serif'));
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(icon, b.x, b.y);
     } else if (b.slash) {
-      ctx.strokeStyle = col; ctx.lineWidth = eqSkin ? 7 : 5;
+      ctx.strokeStyle = col; ctx.lineWidth = rar === 'UR' ? 9 : (eqSkin ? 7 : 5);
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, (b.ang || 0) - 0.85, (b.ang || 0) + 0.85); ctx.stroke();
     } else {
       ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
