@@ -778,6 +778,43 @@ Object.assign(C, {
   gaia:   { n: 'ガイア・大地神', hp: 290, s: 2.8, d: 30, r: 28, p: 3, sp: 0.20, b: 1, am: 3, rs: 1.0, t: 'stn', tr: 'tank', ut: 'pull', ds: '【新】超重装甲＆大地停止衝撃波/惑星ブラックホール', g: ['HP70回復', '時空停止波'], gk: ['heal70', 'stnwv'], u: ['HP+30', '被ダメ15%減'], uk: ['hp30', 'def15'] }
 });
 // ▲ ここまで追加 ▲
+// ▼ ここから追加：全キャラクターに3種類ずつ専用エフェクトスキンを自動生成（合計800種以上！） ▼
+const customFxThemes = [
+  { prefix: '🔥紅蓮の覇者',   col: '#ff3f34', fx: 'flame',   icon: '🔥' },
+  { prefix: '❄️氷結の皇帝',   col: '#48dbfb', fx: 'frost',   icon: '❄️' },
+  { prefix: '⚡雷神の化身',   col: '#feca57', fx: 'thunder', icon: '⚡' },
+  { prefix: '🌸桜舞う幻想',   col: '#ff9ff3', fx: 'sakura',  icon: '🌸' },
+  { prefix: '🌌宇宙の超越者', col: '#a29bfe', fx: 'galaxy',  icon: '✨' },
+  { prefix: '☠️冥界の死神',   col: '#8c7ae6', fx: 'skull',   icon: '💀' },
+  { prefix: '🐉神龍の覚醒',   col: '#00d2d3', fx: 'dragon',  icon: '🐉' },
+  { prefix: '☀️極光の太陽神', col: '#ff9f43', fx: 'sun',     icon: '☀️' },
+  { prefix: '💎水晶の聖騎士', col: '#1dd1a1', fx: 'crystal', icon: '💎' },
+  { prefix: '🦇深淵の吸血鬼', col: '#5f27cd', fx: 'bat',     icon: '🦇' },
+  { prefix: '⚔️修羅の剣豪',   col: '#ee5253', fx: 'sword',   icon: '⚔️' },
+  { prefix: '👑黄金の絶対王', col: '#ffe135', fx: 'crown',   icon: '👑' }
+];
+
+function generateAllCharSkins() {
+  const charKeys = Object.keys(C);
+  charKeys.forEach((ckey, idx) => {
+    const charName = C[ckey].n;
+    // キャラごとに異なる3つのテーマを割り当てる
+    for (let j = 0; j < 3; j++) {
+      const theme = customFxThemes[(idx * 3 + j) % customFxThemes.length];
+      const skinId = `sp_${ckey}_${j + 1}`;
+      skins[skinId] = {
+        n: `${theme.prefix}(${charName}専用)`,
+        col: theme.col,
+        cost: 99999,
+        target: ckey,
+        fx: theme.fx,
+        icon: theme.icon
+      };
+    }
+  });
+}
+generateAllCharSkins();
+// ▲ ここまで追加 ▲
 
 let sv = { t: 0, cn: 200, pp: 50, c: {}, lv: {}, prst: {}, st: { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 }, msDone: {}, gr: ['spd', 'dmg'], sk: ['def'], csk: {}, ttl: ['新人ブロウラー'], curTtl: '新人ブロウラー', my: {}, nm: 'プレイヤー', pad: 100, sn: true };
 try {
@@ -1165,23 +1202,48 @@ function openGacha() {
 }
 
 function rewardByRarity(rarIdx) {
+  const lockedCharSkins = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].target);
+
+  // 🌟 レジェンド：未所持のキャラ専用エフェクトスキンが確定！
   if (rarIdx === 4) {
-    // 通常スキン＋専用エフェクトスキン（target付き）の両方を抽選対象にする
-    const locked = Object.keys(skins).filter(k => !sv.sk.includes(k) && (skins[k].cost < 90000 || skins[k].target));
-    if (locked.length > 0) {
-      const pick = locked[Math.floor(Math.random() * locked.length)];
+    if (lockedCharSkins.length > 0) {
+      const pick = lockedCharSkins[Math.floor(Math.random() * lockedCharSkins.length)];
       sv.sk.push(pick);
-      if (skins[pick].target) {
-        return `🌟【レジェンド・超激レア】専用エフェクトスキン「${skins[pick].n}」獲得！`;
-      }
-      return `🌟【レジェンド】限定スキン「${skins[pick].n.split('(')[0]}」獲得！`;
+      return `🌟【レジェンド】専用スキン「${skins[pick].n}」獲得！`;
+    }
+    const lockedNorm = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].cost < 90000);
+    if (lockedNorm.length > 0) {
+      const pick = lockedNorm[Math.floor(Math.random() * lockedNorm.length)];
+      sv.sk.push(pick);
+      return `🌟【レジェンド】限定スキン「${skins[pick].n.split('(')}」獲得！`;
     }
     sv.cn += 300; sv.pp += 120;
     return '🌟【レジェンド】コイン+300🪙 ＆ PP+120⚡ 獲得！';
   }
-  if (rarIdx === 3) { sv.cn += 150; sv.pp += 60; return '🔴【ウルトラレア】コイン+150🪙 ＆ PP+60⚡ 獲得！'; }
-  if (rarIdx === 2) { sv.cn += 90;  sv.pp += 35; return '🟣【ハイパーレア】コイン+90🪙 ＆ PP+35⚡ 獲得！'; }
-  if (rarIdx === 1) { sv.cn += 45;  sv.pp += 20; return '🔵【スーパーレア】コイン+45🪙 ＆ PP+20⚡ 獲得！'; }
+
+  // 🔴 ウルトラレア：50%の確率でキャラ専用エフェクトスキンが当たる！
+  if (rarIdx === 3) {
+    if (lockedCharSkins.length > 0 && Math.random() < 0.5) {
+      const pick = lockedCharSkins[Math.floor(Math.random() * lockedCharSkins.length)];
+      sv.sk.push(pick);
+      return `🔴【ウルトラレア大当たり】専用スキン「${skins[pick].n}」獲得！`;
+    }
+    sv.cn += 150; sv.pp += 60;
+    return '🔴【ウルトラレア】コイン+150🪙 ＆ PP+60⚡ 獲得！';
+  }
+
+  // 🟣 ハイパーレア：20%の確率でキャラ専用エフェクトスキンが当たる！
+  if (rarIdx === 2) {
+    if (lockedCharSkins.length > 0 && Math.random() < 0.2) {
+      const pick = lockedCharSkins[Math.floor(Math.random() * lockedCharSkins.length)];
+      sv.sk.push(pick);
+      return `🟣【ハイパーレア幸運】専用スキン「${skins[pick].n}」獲得！`;
+    }
+    sv.cn += 90; sv.pp += 35;
+    return '🟣【ハイパーレア】コイン+90🪙 ＆ PP+35⚡ 獲得！';
+  }
+
+  if (rarIdx === 1) { sv.cn += 45; sv.pp += 20; return '🔵【スーパーレア】コイン+45🪙 ＆ PP+20⚡ 獲得！'; }
   sv.cn += 20; sv.pp += 10; return '🟢【レア】コイン+20🪙 ＆ PP+10⚡ 獲得！';
 }
 
@@ -2616,26 +2678,10 @@ function upd() {
 
     if (c.hct > 0) c.hct--; if (c.shd > 0) c.shd--; if (c.slw > 0) c.slw--; if (c.stn > 0) c.stn--; if (c.inv > 0) c.inv--; if (c.spdB > 0) c.spdB--; if (c.rpd > 0) c.rpd--; if (c.visT > 0) c.visT--;
 
-    // ▼ キャラ固有＆専用スキンのオーラエフェクト ▼
-    const eqFx = (c.sk && skins[c.sk]) ? skins[c.sk].fx : null;
-if (tmr % 10 === 0 && !inB(c) && c.inv <= 0) {
-      if (eqFx === 'bluefire') spawnPtc(c.x, c.y, '#00d2d3', 2, 2.5);
-      else if (eqFx === 'crimson') spawnPtc(c.x, c.y, '#ff3f34', 2, 2.8);
-      else if (eqFx === 'sakura') spawnPtc(c.x, c.y, '#ff9ff3', 2, 2.2);
-      else if (eqFx === 'thunder') spawnPtc(c.x, c.y, '#feca57', 2, 3.0);
-      else if (eqFx === 'galaxy') spawnPtc(c.x, c.y, '#a29bfe', 2, 2.8);
-      // ▼ ここから追加 ▼
-      else if (eqFx === 'bat')      spawnPtc(c.x, c.y, '#8c7ae6', 2, 2.5);
-      else if (eqFx === 'shuriken') spawnPtc(c.x, c.y, '#1dd1a1', 2, 2.8);
-      else if (eqFx === 'flower')   spawnPtc(c.x, c.y, '#ff6b6b', 2, 2.2);
-      else if (eqFx === 'skull')    spawnPtc(c.x, c.y, '#a29bfe', 2, 2.4);
-      else if (eqFx === 'dragon')   spawnPtc(c.x, c.y, '#48dbfb', 2, 2.8);
-      else if (eqFx === 'sun')      spawnPtc(c.x, c.y, '#ff9f43', 2, 3.0);
-      else if (eqFx === 'card')     spawnPtc(c.x, c.y, '#ff9ff3', 2, 2.5);
-      else if (eqFx === 'magma')    spawnPtc(c.x, c.y, '#ee5253', 2, 2.4);
-      else if (eqFx === 'sword')    spawnPtc(c.x, c.y, '#ff3f34', 2, 3.0);
-      else if (eqFx === 'fox')      spawnPtc(c.x, c.y, '#feca57', 2, 2.8);
-      // ▲ ここまで追加 ▲
+    // ▼ 全キャラ専用スキンのオーラエフェクト（軽量・自動カラー対応） ▼
+    const eqSkin = (c.sk && skins[c.sk] && skins[c.sk].target) ? skins[c.sk] : null;
+    if (tmr % 10 === 0 && !inB(c) && c.inv <= 0) {
+      if (eqSkin) spawnPtc(c.x, c.y, eqSkin.col, 2, 2.6);
       else if (c.k === 'suramaru_god') spawnPtc(c.x, c.y, '#feca57', 2, 2.5);
       else if (c.k === 'banana_god') spawnPtc(c.x, c.y, '#ffe135', 1, 2.0);
       else if (c.c && c.c.tr === 'fire') spawnPtc(c.x, c.y, '#ff6b6b', 1, 1.8);
@@ -3006,20 +3052,10 @@ function drw() {
   rays.forEach(r => { ctx.save(); ctx.strokeStyle = r.col; ctx.lineWidth = r.w; ctx.globalAlpha = r.l / 12; ctx.beginPath(); ctx.moveTo(r.x1, r.y1); ctx.lineTo(r.x2, r.y2); ctx.stroke(); ctx.restore(); });
   bl.forEach(b => {
     if (!inView(b.x, b.y, 80)) return;
-    const bFx = (b.sh && b.sh.sk && skins[b.sh.sk]) ? skins[b.sh.sk].fx : null;
-    const fxColMap = {
-      bluefire: '#00d2d3', crimson: '#ff3f34', sakura: '#ff9ff3', thunder: '#feca57', galaxy: '#a29bfe',
-      bat: '#8c7ae6', shuriken: '#1dd1a1', flower: '#ff6b6b', skull: '#a29bfe', dragon: '#48dbfb',
-      sun: '#ff9f43', card: '#ff9ff3', magma: '#ee5253', sword: '#ff3f34', fox: '#feca57'
-    };
-    const fxIconMap = {
-      sakura: '🌸', thunder: '⚡', galaxy: '✨',
-      bat: '🦇', shuriken: '💠', flower: '🌺', skull: '💀', dragon: '🐉',
-      sun: '☀️', card: '🃏', magma: '🔥', sword: '⚔️', fox: '🦊'
-    };
-    const col = bFx ? fxColMap[bFx] : (b.isBanana ? '#ffe135' : (b.stn ? '#00d2d3' : (b.psn ? '#9b59b6' : (b.chn ? '#feca57' : (b.isH ? '#e056fd' : (b.isU ? '#ff9f43' : (b.sh.tm === 'blue' || b.sh.isP ? '#48dbfb' : '#ff6b6b')))))));
+    const eqSkin = (b.sh && b.sh.sk && skins[b.sh.sk] && skins[b.sh.sk].target) ? skins[b.sh.sk] : null;
+    const col = eqSkin ? eqSkin.col : (b.isBanana ? '#ffe135' : (b.stn ? '#00d2d3' : (b.psn ? '#9b59b6' : (b.chn ? '#feca57' : (b.isH ? '#e056fd' : (b.isU ? '#ff9f43' : (b.sh.tm === 'blue' || b.sh.isP ? '#48dbfb' : '#ff6b6b')))))));
 
-    if (bFx || b.isU || b.isH) {
+    if (eqSkin || b.isU || b.isH) {
       ctx.strokeStyle = col;
       ctx.lineWidth = Math.max(2, b.r * 0.9);
       ctx.beginPath();
@@ -3028,18 +3064,18 @@ function drw() {
       ctx.stroke();
     }
 
-    if ((bFx && fxIconMap[bFx]) || b.isBanana) {
-      const icon = b.isBanana ? '🍌' : fxIconMap[bFx];
+    if ((eqSkin && eqSkin.icon) || b.isBanana) {
+      const icon = b.isBanana ? '🍌' : eqSkin.icon;
       ctx.font = b.bigBanana ? '36px sans-serif' : '19px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(icon, b.x, b.y);
     } else if (b.slash) {
-      ctx.strokeStyle = col; ctx.lineWidth = bFx ? 7 : 5;
+      ctx.strokeStyle = col; ctx.lineWidth = eqSkin ? 7 : 5;
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, (b.ang || 0) - 0.85, (b.ang || 0) + 0.85); ctx.stroke();
     } else {
       ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
-      if (bFx || b.fir || b.slw || b.psn) {
+      if (eqSkin || b.fir || b.slw || b.psn) {
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
       }
     }
