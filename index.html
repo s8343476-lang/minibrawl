@@ -747,6 +747,15 @@ Object.assign(C, {
   vpyr2: { n: 'ノスフェラトゥ', hp: 145, s: 4.4, d: 25, r: 32, p: 3, sp: 0.10, b: 1, am: 3, rs: 1.25, t: 'slash', tr: 'life', ut: 'drain', ds: '【新】攻撃35%回復＆血刃/生命吸収デスビーム', g: ['4秒透明', 'ダッシュ'], gk: ['invis', 'dash'], u: ['撃破時全回復', '速度UP'], uk: ['killfull', 'spd'] },
   astr:  { n: 'アストラル', hp: 110, s: 3.8, d: 35, r: 68, p: 1, sp: 0, b: 2, am: 3, rs: 1.1, t: 'ray', tr: 'snip', ut: 'nuke', ds: '【新】2連星屑レーザー/全画面メテオ大爆発', g: ['ウルト+50%', '後方ジャンプ'], gk: ['ult50', 'bjump'], u: ['射程UP', '攻撃+5'], uk: ['rng', 'atk5'] }
 });
+// ▼ ここから追加：新キャラクター5体 ▼
+Object.assign(C, {
+  kagura: { n: 'カグラ・舞姫', hp: 115, s: 4.3, d: 22, r: 34, p: 1, sp: 0, b: 1, am: 12, rs: 2.8, t: 'spin', tr: 'life', ut: 'nova', ds: '【新】長押し高速回転＆命中35%回復/花吹雪24連ノヴァ', g: ['HP70回復', 'ダッシュ'], gk: ['heal70', 'dash'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'] },
+  ryujin: { n: 'リュウジン', hp: 185, s: 3.7, d: 26, r: 52, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.1, t: 'ice', tr: 'water', ut: 'storm', ds: '【新】水上支配＆激流3連冷気弾/暴風雷撃ストーム', g: ['冷気爆発', '半減盾'], gk: ['nova', 'shd'], u: ['HP+30', '鈍足敵+10'], uk: ['hp30', 'slw10'] },
+  solarisX:{ n: 'ソラリス・極', hp: 105, s: 3.9, d: 34, r: 66, p: 1, sp: 0, b: 2, am: 3, rs: 1.15, t: 'ray_pierce', tr: 'snip', ut: 'beam', ds: '【新】2連壁貫通即着弾レーザー/太陽極太貫通砲', g: ['ウルト+50%', '後方ジャンプ'], gk: ['ult50', 'bjump'], u: ['射程UP', '攻撃+5'], uk: ['rng', 'atk5'] },
+  joker:  { n: 'ジョーカー', hp: 110, s: 4.2, d: 18, r: 46, p: 4, sp: 0.16, b: 1, am: 3, rs: 1.2, t: 'split', tr: 'initg', ut: 'clone', ds: '【新】Lv1ガジェ5回＆4連分裂トランプ/幻影分身召喚', g: ['4秒透明', '全方位バースト'], gk: ['invis', 'nova'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'] },
+  gaia:   { n: 'ガイア・大地神', hp: 290, s: 2.8, d: 30, r: 28, p: 3, sp: 0.20, b: 1, am: 3, rs: 1.0, t: 'stn', tr: 'tank', ut: 'pull', ds: '【新】超重装甲＆大地停止衝撃波/惑星ブラックホール', g: ['HP70回復', '時空停止波'], gk: ['heal70', 'stnwv'], u: ['HP+30', '被ダメ15%減'], uk: ['hp30', 'def15'] }
+});
+// ▲ ここまで追加 ▲
 
 let sv = { t: 0, cn: 200, pp: 50, c: {}, lv: {}, prst: {}, st: { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 }, msDone: {}, gr: ['spd', 'dmg'], sk: ['def'], csk: {}, ttl: ['新人ブロウラー'], curTtl: '新人ブロウラー', my: {}, nm: 'プレイヤー', pad: 100, sn: true };
 try {
@@ -924,7 +933,7 @@ function resetSaveData() {
 }
 
 // ▼ ここから下を差し替え（重複していた APP_VERSION を1つにまとめ、関数を追加） ▼
-const APP_VERSION = 'v6.2'; // ← サイトを更新するたびにここを v6.2, v6.3... に変える
+const APP_VERSION = 'v6.1'; // ← サイトを更新するたびにここを v6.2, v6.3... に変える
 
 function migrateSaveData() {
   const defaultSv = {
@@ -2568,6 +2577,17 @@ function upd() {
     if (spads.some(s => c.x > s.x && c.x < s.x + s.w && c.y > s.y && c.y < s.y + s.h)) c.spdB = 90;
 
     if (c.hct > 0) c.hct--; if (c.shd > 0) c.shd--; if (c.slw > 0) c.slw--; if (c.stn > 0) c.stn--; if (c.inv > 0) c.inv--; if (c.spdB > 0) c.spdB--; if (c.rpd > 0) c.rpd--; if (c.visT > 0) c.visT--;
+
+    // ▼ ここから追加：キャラ固有のオーラ＆足元エフェクト ▼
+    if (tmr % 4 === 0 && !inB(c) && c.inv <= 0) {
+      if (c.k === 'suramaru_god') spawnPtc(c.x, c.y, '#feca57', 2, 2.5);      // 隠し神：黄金オーラ
+      else if (c.k === 'banana_god') spawnPtc(c.x, c.y, '#ffe135', 1, 2.0);   // バナナ：黄色スパーク
+      else if (c.c && c.c.tr === 'fire') spawnPtc(c.x, c.y, '#ff6b6b', 1, 1.8);
+      else if (c.c && c.c.tr === 'water') spawnPtc(c.x, c.y, '#48dbfb', 1, 1.5); // 水上歩行：水しぶき
+      else if (c.c && c.c.tr === 'fastu') spawnPtc(c.x, c.y, '#e056fd', 1, 2.0); // 高速ウルト：紫オーラ
+      else if (c.c && c.c.tr === 'life') spawnPtc(c.x, c.y, '#ff4757', 1, 1.6);  // 吸血系：紅蓮粒子
+    }
+    // ▲ ここまで追加 ▲
     if (c.brn > 0) { c.brn--; if (c.brn % 60 === 0) hit(null, c, 8); }
     if (c.c && (c.c.tr === 'auto' || c.c.tr === 'life') && c.ul < 100) c.ul = Math.min(100, c.ul + 0.16);
     if (c.c && c.c.tr === 'fastu' && c.ul < 100) c.ul = Math.min(100, c.ul + 0.85);
@@ -2928,9 +2948,20 @@ function drw() {
   if (curMd === 'bomb' && bombObj) { ctx.fillStyle = '#222f3e'; ctx.beginPath(); ctx.arc(bombObj.x, bombObj.y, 14, 0, 7); ctx.fill(); ctx.strokeStyle = '#ee5253'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💣', bombObj.x, bombObj.y + 4); }
   if ((curMd === 'royale' || curMd === 'ko') && gas > 0) { ctx.fillStyle = 'rgba(46,204,113,0.35)'; const gy = gas * 0.65; ctx.fillRect(0, 0, MW, gy); ctx.fillRect(0, MH - gy, MW, gy); ctx.fillRect(0, gy, gas, MH - gy * 2); ctx.fillRect(MW - gas, gy, gas, MH - gy * 2); }
   rays.forEach(r => { ctx.save(); ctx.strokeStyle = r.col; ctx.lineWidth = r.w; ctx.globalAlpha = r.l / 12; ctx.beginPath(); ctx.moveTo(r.x1, r.y1); ctx.lineTo(r.x2, r.y2); ctx.stroke(); ctx.restore(); });
-// 【変更後】7発目（bigBanana）は特大の「🍌」が回転しながら飛ぶ！
   bl.forEach(b => {
     const col = b.isBanana ? '#ffe135' : (b.stn ? '#00d2d3' : (b.psn ? '#9b59b6' : (b.chn ? '#feca57' : (b.isH ? '#e056fd' : (b.isU ? '#ff9f43' : (b.sh.tm === 'blue' || b.sh.isP ? '#48dbfb' : '#ff6b6b'))))));
+    
+    // 固有エフェクト：弾の後ろに光の尾（トレイル）を描画
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(2, b.r * 0.8);
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x - b.vx * 2.2, b.y - b.vy * 2.2);
+    ctx.stroke();
+    ctx.restore();
+
     if (b.bigBanana) {
       ctx.save();
       ctx.translate(b.x, b.y);
@@ -2940,10 +2971,32 @@ function drw() {
       ctx.textBaseline = 'middle';
       ctx.fillText('🍌', 0, 0);
       ctx.restore();
+    } else if (b.isBanana) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate((tmr * 0.35) % (Math.PI * 2));
+      ctx.font = '18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🍌', 0, 0);
+      ctx.restore();
     } else if (b.slash) {
       ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, (b.ang || 0) - 0.85, (b.ang || 0) + 0.85); ctx.stroke(); ctx.restore();
+    } else if (b.prc || b.chn) {
+      // 貫通レーザー＆連鎖電撃：細長いエネルギー弾＋発光リング
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(Math.atan2(b.vy, b.vx));
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(-b.r * 1.4, -b.r * 0.45, b.r * 2.8, b.r * 0.9);
+      ctx.strokeStyle = col; ctx.lineWidth = 3;
+      ctx.strokeRect(-b.r * 1.4, -b.r * 0.45, b.r * 2.8, b.r * 0.9);
+      ctx.restore();
     } else {
       ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
+      if (b.fir || b.slw || b.psn) {
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      }
     }
   });
 
