@@ -823,7 +823,21 @@ function generateAllCharSkins() {
 }
 generateAllCharSkins();
 
-let sv = { t: 0, cn: 200, pp: 50, c: {}, lv: {}, prst: {}, st: { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 }, msDone: {}, gr: ['spd', 'dmg'], sk: ['def'], csk: {}, ttl: ['新人ブロウラー'], curTtl: '新人ブロウラー', my: {}, nm: 'プレイヤー', pad: 100, sn: true };
+// 【修正後】
+let sv = { t: 0, cn: 200, pp: 50, c: {}, lv: {}, prst: {}, unlocked: ['bal', 'shg', 'snp'], st: { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 }, msDone: {}, gr: ['spd', 'dmg'], sk: ['def'], csk: {}, ttl: ['新人ブロウラー'], curTtl: '新人ブロウラー', my: {}, nm: 'プレイヤー', pad: 100, sn: true };
+// ★追加：未所持キャラをランダムに1体解放する共通関数
+function unlockRandomChar(excludeSpecial = true) {
+  if (!sv.unlocked) sv.unlocked = ['bal', 'shg', 'snp'];
+  const locked = Object.keys(C).filter(k => {
+    if (sv.unlocked.includes(k)) return false;
+    if (excludeSpecial && (k === 'suramaru_god' || k === 'banana_god')) return false;
+    return true;
+  });
+  if (locked.length === 0) return null;
+  const pick = locked[Math.floor(Math.random() * locked.length)];
+  sv.unlocked.push(pick);
+  return pick;
+}
 try {
   const r = localStorage.getItem('mbSv3');
   if (r) {
@@ -1004,6 +1018,7 @@ const APP_VERSION = 'v6.5'; // ← サイトを更新するたびにここを v6
 function migrateSaveData() {
   const defaultSv = {
     t: 0, cn: 200, pp: 50, c: {}, lv: {}, prst: {},
+    unlocked: ['bal', 'shg', 'snp'], // ← この1行を追加
     st: { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 },
     msDone: {}, psDone: {}, psXp: 0, rkPt: 0,
     gr: ['spd', 'dmg'], sk: ['def'], csk: {},
@@ -1016,8 +1031,15 @@ function migrateSaveData() {
     }
   }
   if (sv.my) Object.assign(C, sv.my);
-  if (sv.codes && sv.codes['suramaru_char']) unlockSuramaruChar();
-  if (sv.codes && sv.codes['banana_char']) unlockBananaChar();
+  if (!sv.unlocked) sv.unlocked = ['bal', 'shg', 'snp'];
+  if (sv.codes && sv.codes['suramaru_char']) {
+    unlockSuramaruChar();
+    if (!sv.unlocked.includes('suramaru_god')) sv.unlocked.push('suramaru_god');
+  }
+  if (sv.codes && sv.codes['banana_char']) {
+    unlockBananaChar();
+    if (!sv.unlocked.includes('banana_god')) sv.unlocked.push('banana_god');
+  }
 
   const lastVer = localStorage.getItem('mbAppVer');
   if (lastVer && lastVer !== APP_VERSION) {
@@ -1217,6 +1239,18 @@ function openGacha() {
 }
 
 function rewardByRarity(rarIdx) {
+  // ★追加：レア度ごとのキャラ排出率（レジェンド50% / ウルトラ35% / ハイパー20% / スーパー10%）
+  const charDropRates = [0, 0.10, 0.20, 0.35, 0.50];
+  if (Math.random() < (charDropRates[rarIdx] || 0)) {
+    const newCk = unlockRandomChar(true);
+    if (newCk) {
+      const rName = sdRarities[rarIdx].n;
+      const rIcon = sdRarities[rarIdx].icon;
+      return `${rIcon}【${rName}大当たり！】新キャラ「${C[newCk].n}」解放！！`;
+    }
+  }
+
+  // --- ここから下は元のスキン・コイン排出処理をそのまま残す ---
   const pickSkinByRar = (targetRar) => {
     const pool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === targetRar);
     if (pool.length === 0) return null;
@@ -1517,6 +1551,8 @@ function saveCustomChar() {
   C[id] = nc;
   if (!sv.my) sv.my = {};
   sv.my[id] = nc;
+if (!sv.unlocked) sv.unlocked = ['bal', 'shg', 'snp'];
+if (!sv.unlocked.includes(id)) sv.unlocked.push(id);
   ck = id; gi = 0; si = 0;
   save(); uiChar(); go('s3');
 }
@@ -1551,17 +1587,27 @@ function uiChar() {
   else if (sortMode === 'dmg') keysArr.sort((a, b) => Math.round(C[b].d * statMult(b)) - Math.round(C[a].d * statMult(a)));
   else if (sortMode === 'spd') keysArr.sort((a, b) => C[b].s - C[a].s);
 
+  // 所持キャラを先に並べ、未所持キャラを後ろに並べる
+  keysArr.sort((a, b) => (sv.unlocked.includes(b) ? 1 : 0) - (sv.unlocked.includes(a) ? 1 : 0));
+
   keysArr.forEach(k => {
+    const owned = sv.unlocked && sv.unlocked.includes(k);
     const lv = getLv(k), pr = getPrst(k);
     const d = document.createElement('div');
     d.className = 'crd' + (k === ck ? ' sel' : '');
-    d.innerHTML = `${C[k].n}${pr > 0 ? `<span style="color:#e056fd;">★${pr}</span>` : ''}<br><span style="font-size:9px;color:#1dd1a1;">Lv.${lv}</span> <span style="font-size:9px;color:#feca57;">🏆${sv.c[k] || 0}</span>`;
-    d.onclick = () => {
-      ck = k; gi = 0; si = 0;
-      if (skk === 'char_m' && !(sv.csk && sv.csk[k])) skk = 'def';
-      if (skins[skk] && skins[skk].target && skins[skk].target !== k) skk = 'def';
-      uiChar();
-    };
+    if (!owned) {
+      d.style.opacity = '0.45';
+      d.innerHTML = `🔒${C[k].n}<br><span style="font-size:9px;color:#aaa;">未所持(ガチャ/バトル)</span>`;
+      d.onclick = () => alert(`「${C[k].n}」はまだ解放されていません！\nバトル報酬やスタードロップ・ガチャで仲間にしよう！`);
+    } else {
+      d.innerHTML = `${C[k].n}${pr > 0 ? `<span style="color:#e056fd;">★${pr}</span>` : ''}<br><span style="font-size:9px;color:#1dd1a1;">Lv.${lv}</span> <span style="font-size:9px;color:#feca57;">🏆${sv.c[k] || 0}</span>`;
+      d.onclick = () => {
+        ck = k; gi = 0; si = 0;
+        if (skk === 'char_m' && !(sv.csk && sv.csk[k])) skk = 'def';
+        if (skins[skk] && skins[skk].target && skins[skk].target !== k) skk = 'def';
+        uiChar();
+      };
+    }
     cl.appendChild(d);
   });
   const ab = document.createElement('div'); ab.className = 'crd'; ab.style.borderColor = '#ff9f43'; ab.style.color = '#ff9f43'; ab.innerHTML = '＋作成<br><span style="font-size:9px;color:#fff;">マイキャラ</span>'; ab.onclick = () => go('s4'); cl.appendChild(ab);
@@ -2946,17 +2992,25 @@ function end(txt, rank) {
     sv.cn = (sv.cn || 0) + bonus; sv.pp = (sv.pp || 0) + ppGain;
     resLine = `${df >= 0 ? '+' + df : df}🏆 (${nx}/${rnk(nx)}) +${bonus}🪙 +${ppGain}⚡PP`;
   }
-  sv.psXp = (sv.psXp || 0) + (win ? 60 : 25);
+  // ★追加：バトル後に少しずつ新キャラが解放される（勝利時35%、敗北時10%）
+  let unlockBanner = '';
+  const dropChance = win ? 0.35 : 0.10;
+  if (Math.random() < dropChance) {
+    const gotChar = unlockRandomChar(true);
+    if (gotChar) {
+      unlockBanner = `<div style="background:#2ecc71;color:#1e272e;font-weight:bold;padding:4px 8px;border-radius:6px;margin-top:4px;font-size:13px;">🎉 新キャラ「${C[gotChar].n}」を解放しました！</div>`;
+    }
+  }
   save();
   if (md === 'online') {
-    msg.innerHTML = txt + '<div style="font-size:13px;color:#0abde3;margin-top:4px;">⭐ MVP: ' + mvp.nm + ' (' + mvp.c.n + ' / 与ダメ:' + mvp.dmgDealt + ') ⭐</div><div style="font-size:14px;color:#1dd1a1;margin-top:8px;">3秒後にコード部屋へ戻ります...</div>';
+    msg.innerHTML = txt + '<div style="font-size:13px;color:#0abde3;margin-top:4px;">⭐ MVP: ' + mvp.nm + ' (' + mvp.c.n + ' / 与ダメ:' + mvp.dmgDealt + ') ⭐</div>' + unlockBanner + '<div style="font-size:14px;color:#1dd1a1;margin-top:8px;">3秒後にコード部屋へ戻ります...</div>';
     msg.style.display = 'block';
     if (netRole === 'host') {
       sendNet({ t: 'sync', onMode: onMode, stg: stg, peers: netPeers, ch: ch.map(c => ({ x: Math.round(c.x), y: Math.round(c.y), hp: Math.ceil(c.hp), mhp: c.mhp, am: c.am, mam: c.mam, ul: Math.floor(c.ul), hc: Math.floor(c.hc), hct: c.hct, gd: c.gd, gm: c.gm, dead: c.dead, col: c.col, k: c.k, nm: c.nm, ttl: c.ttl })), bl: [], gm: gm, ball: ball, bB: bB, rB: rB, bG: bG, rG: rG, bZ: bZ, rZ: rZ, gas: Math.round(gas), over: true, msg: msg.innerHTML });
       window._roomBackTmr = setTimeout(() => returnToRoomAfterMatch(), 3000);
     }
   } else {
-    msg.innerHTML = txt + '<div style="font-size:13px;color:#0abde3;margin-top:4px;">⭐ MVP: ' + mvp.nm + ' (' + mvp.c.n + ' / 与ダメ:' + mvp.dmgDealt + ') ⭐</div><div style="font-size:15px;color:#feca57;margin:6px 0;">' + resLine + '</div><button class="sm" style="background:#ff9f43;color:#1e272e;" onclick="reset()">もう一度</button><button class="sm" onclick="go(\'s3\')">キャラ変更</button><button class="sm" onclick="go(\'s2\')">モード変更</button><button class="sm" style="background:#1dd1a1;color:#1e272e;" onclick="go(\'s1\')">ロビーに戻る</button>';
+    msg.innerHTML = txt + '<div style="font-size:13px;color:#0abde3;margin-top:4px;">⭐ MVP: ' + mvp.nm + ' (' + mvp.c.n + ' / 与ダメ:' + mvp.dmgDealt + ') ⭐</div>' + unlockBanner + '<div style="font-size:15px;color:#feca57;margin:6px 0;">' + resLine + '</div><button class="sm" style="background:#ff9f43;color:#1e272e;" onclick="reset()">もう一度</button><button class="sm" onclick="go(\'s3\')">キャラ変更</button><button class="sm" onclick="go(\'s2\')">モード変更</button><button class="sm" style="background:#1dd1a1;color:#1e272e;" onclick="go(\'s1\')">ロビーに戻る</button>';
     msg.style.display = 'block';
   }
 }
