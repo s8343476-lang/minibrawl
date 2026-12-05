@@ -632,7 +632,7 @@ Object.assign(C, {
   tck: { n: 'ティック', hp: 80, s: 3.5, d: 16, r: 56, p: 3, sp: 0.14, b: 1, am: 3, rs: 0.95, t: 'lob', tr: 'none', ut: 'tp', ds: '3連クラスター地雷/追尾ヘッド爆弾突撃', g: ['半減盾', '後方ジャンプ'], gk: ['shd', 'bjump'], u: ['自動再生', 'リロード加速'], uk: ['regen', 'rld'] },
   bit: { n: '8ビット', hp: 170, s: 2.6, d: 12, r: 56, p: 1, sp: 0.04, b: 6, am: 3, rs: 1.0, t: 'norm', tr: 'none', ut: 'aegis', ds: '6連光線銃/ダメージブースター設置', g: ['ダッシュ', '弾薬+2'], gk: ['dash', 'ammo'], u: ['攻撃+5', '速度UP'], uk: ['atk5', 'spd'] },
   emz: { n: 'Emz', hp: 130, s: 3.6, d: 18, r: 36, p: 3, sp: 0.18, b: 1, am: 3, rs: 1.0, t: 'psn', tr: 'none', ut: 'slowfield', ds: 'ヘアスプレー毒霧/カリスマ減速オーラ', g: ['後方ジャンプ', '壁貫通弾'], gk: ['bjump', 'pierce'], u: ['猛毒強化', '自動再生'], uk: ['psn2', 'regen'] },
-  jck: { n: 'ジャッキー', hp: 185, s: 3.8, d: 30, r: 22, p: 8, sp: 0.78, b: 1, am: 3, rs: 1.05, t: 'slash', tr: 'tank', ut: 'pull', ds: '全周囲ドリル衝撃波/敵引き寄せグラウンド', g: ['ダッシュ', '半減盾'], gk: ['dash', 'shd'], u: ['被ダメ15%減', 'HP+30'], uk: ['def15', 'hp30'] },
+  jck: { n: 'ジャッキー', hp: 185, s: 3.8, d: 34, r: 34, p: 1, sp: 0, b: 1, am: 3, rs: 1.05, t: 'quake', tr: 'tank', ut: 'pull', ds: '全周囲ドリル波動(円形範囲一斉攻撃)/敵引き寄せグラウンド', g: ['ダッシュ', '半減盾'], gk: ['dash', 'shd'], u: ['被ダメ15%減', 'HP+30'], uk: ['def15', 'hp30'] },
   gle: { n: 'ゲイル', hp: 135, s: 3.6, d: 11, r: 46, p: 6, sp: 0.08, b: 1, am: 3, rs: 1.1, t: 'ice', tr: 'none', ut: 'fan', ds: '6連スノーボール/超強風ブリザード', g: ['後方ジャンプ', '時空停止波'], gk: ['bjump', 'stnwv'], u: ['停止延長', '鈍足敵+10'], uk: ['stn2', 'slw10'] },
   nni: { n: 'ナーニ', hp: 90, s: 3.6, d: 24, r: 54, p: 3, sp: 0.06, b: 1, am: 3, rs: 1.0, t: 'norm', tr: 'none', ut: 'tp', ds: '3点収束エネルギー弾/ピープ誘導爆撃', g: ['ダッシュ', '半減盾'], gk: ['dash', 'shd'], u: ['攻撃+5', '被ダメ15%減'], uk: ['atk5', 'def15'] },
   clt2:{ n: 'コレット', hp: 120, s: 3.7, d: 28, r: 54, p: 1, sp: 0, b: 1, am: 3, rs: 1.05, t: 'ray', tr: 'none', ut: 'dash', ds: '割合ハートビーム/往復ダッシュタックル', g: ['HP55回復', '威力+25弾'], gk: ['heal55', 'pow25'], u: ['半減盾', '速度UP'], uk: ['def15', 'spd'] },
@@ -2452,6 +2452,38 @@ function wave(sh, tx, ty, isU) {
     fireRay(sh, ang, dmg, rng * 9, false, sh.c.t === 'ray_pierce');
     return;
   }
+  // ★追加：ジャッキー等の円形波動（自分を中心とした円範囲の敵を一気に攻撃）
+  if (!isU && sh.c.t === 'quake') {
+    const qRad = Math.round(rng * 3.8 * (sp === 'big' ? 1.25 : 1));
+    if (!window.lrFx) window.lrFx = [];
+    window.lrFx.push({ type: 'quake', x: sh.x, y: sh.y, rad: qRad, col: sh.tm === 'blue' || sh.isP ? '#00d2d3' : '#ff6b6b', l: 14 });
+    spawnPtc(sh.x, sh.y, '#feca57', 16, 6);
+
+    // 範囲内の破壊可能壁・箱・金庫・敵キャラを一気に攻撃
+    for (let wIdx = bwl.length - 1; wIdx >= 0; wIdx--) {
+      const bw = bwl[wIdx];
+      if (col(sh.x, sh.y, qRad, bw.x, bw.y, bw.w, bw.h)) { bw.hp -= dmg; if (bw.hp <= 0) bwl.splice(wIdx, 1); }
+    }
+    sf.forEach(s => { if (s.tm !== sh.tm && Math.hypot(s.x - sh.x, s.y - sh.y) < qRad + 36) s.hp -= dmg; });
+    for (let xIdx = bx.length - 1; xIdx >= 0; xIdx--) {
+      const x = bx[xIdx];
+      if (Math.hypot(x.x - sh.x, x.y - sh.y) < qRad + 22) { x.hp -= dmg; if (x.hp <= 0) { cb.push({ x: x.x, y: x.y }); bx.splice(xIdx, 1); } }
+    }
+    let hitAny = false;
+    ch.forEach(t => {
+      if (t !== sh && !t.dead && t.tm !== sh.tm && Math.hypot(t.x - sh.x, t.y - sh.y) <= qRad + t.r) {
+        const spA = spKey(sh);
+        const slwBonus = (spA === 'slw10' && t.slw > 0) ? 10 : 0;
+        hit(sh, t, dmg + slwBonus);
+        hitAny = true;
+      }
+    });
+    if (hitAny) {
+      const uGain = (sh.c && sh.c.tr === 'fastu' ? 95 : 34) * (hasGr(sh, 'ult') || spKey(sh) === 'ult20' ? 1.2 : 1);
+      sh.ul = Math.min(100, sh.ul + uGain);
+    }
+    return;
+  }
 
   // ▼ ここにジジの回転スピン斬りを入れる ▼
   if (!isU && sh.c.t === 'spin') {
@@ -3199,6 +3231,21 @@ function drw() {
       ctx.strokeStyle = 'rgba(255, 159, 243, 0.75)';
       ctx.stroke();
       ctx.restore();
+    // ▼ この真下に貼り付け ▼
+    } else if (pl.c && pl.c.t === 'quake' && !ms.u) {
+      const sp = spKey(pl);
+      const bf = pl.buff;
+      const rng = Math.round(pl.c.r * (sp === 'rng' ? 1.2 : 1) * (bf === 'long' ? 1.35 : 1));
+      const qRad = Math.round(rng * 3.8 * (sp === 'big' ? 1.25 : 1));
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pl.x, pl.y, qRad, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(254, 202, 87, 0.22)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(254, 202, 87, 0.85)';
+      ctx.stroke();
+      ctx.restore();
     } else {
       const a = Math.atan2(ms.y - pl.y, ms.x - pl.x);
       const sp = spKey(pl);
@@ -3335,6 +3382,14 @@ function drw() {
         ctx.fillRect(fx.x - beamW / 2, fx.y - 240, beamW, 260);
         ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 4 * (1 - prog);
         ctx.beginPath(); ctx.arc(fx.x, fx.y, 18 + prog * 65, 0, Math.PI * 2); ctx.stroke();
+      // ▼ この真下に貼り付け ▼
+      } else if (fx.type === 'quake') {
+        const p2 = 1 - (fx.l / 14);
+        const curR = fx.rad * (0.25 + p2 * 0.75);
+        ctx.strokeStyle = '#feca57'; ctx.lineWidth = 8 * (1 - p2);
+        ctx.beginPath(); ctx.arc(fx.x, fx.y, curR, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = fx.col; ctx.lineWidth = 4 * (1 - p2);
+        ctx.beginPath(); ctx.arc(fx.x, fx.y, curR * 0.65, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.restore();
       if (fx.l <= 0) window.lrFx.splice(i, 1);
