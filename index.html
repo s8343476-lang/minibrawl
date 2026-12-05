@@ -305,6 +305,8 @@
         <option value="UR">🌟UR所持</option>
         <option value="LR">🌈LR所持</option>
       </select>
+      <!-- ▼ この真下に貼り付け ▼ -->
+      <input id="char-q" type="text" placeholder="🔍キャラ名検索" oninput="uiChar()" style="font-size:10px;padding:2px 6px;border-radius:4px;border:1px solid #0abde3;background:#1e272e;color:#fff;width:85px;margin-left:3px;user-select:auto;-webkit-user-select:auto;">
     </div>
     <span style="font-size:11px;color:#feca57;font-weight:bold;">🪙<span id="c3-cn">0</span> ｜ ⚡PP:<span id="c3-pp">0</span></span>
   </div>
@@ -886,6 +888,14 @@ Object.values(C).forEach(c => {
   if (getRole(c) === 'タンク' && !c._tankBuffed) {
     c.hp = Math.round(c.hp * 1.65);
     c._tankBuffed = true;
+  }
+});
+// ▼ この真下に貼り付け ▼
+Object.values(C).forEach(c => {
+  if (!c._rngBuffed && c.r < 34) {
+    // 近距離キャラの射程を底上げ（最低30〜36程度に調整して当てやすくする）
+    c.r = Math.min(36, Math.round(c.r * 1.28) + 4);
+    c._rngBuffed = true;
   }
 });
 
@@ -1609,7 +1619,11 @@ function uiChar() {
       return sv.sk.includes(`sp_${k}_${skinFilter}`);
     });
   }
-
+  // ▼ この真下に貼り付け ▼
+  const charQuery = document.getElementById('char-q') ? document.getElementById('char-q').value.trim().toLowerCase() : '';
+  if (charQuery) {
+    keysArr = keysArr.filter(k => (C[k].n || '').toLowerCase().includes(charQuery));
+  }
   if (sortMode === 'trp') keysArr.sort((a, b) => (sv.c[b] || 0) - (sv.c[a] || 0));
   else if (sortMode === 'lv') keysArr.sort((a, b) => getLv(b) - getLv(a));
   else if (sortMode === 'hp') keysArr.sort((a, b) => Math.round(C[b].hp * statMult(b)) - Math.round(C[a].hp * statMult(a)));
@@ -3181,14 +3195,40 @@ function drw() {
       ctx.stroke();
       ctx.restore();
     } else {
+    } else {
       const a = Math.atan2(ms.y - pl.y, ms.x - pl.x);
-      const rp = pl.ball ? 240 : ((ms.u ? 55 : pl.c.r) * (ms.u ? 10 : 8));
+      const sp = spKey(pl);
+      const bf = !ms.u ? pl.buff : 0;
+      const spd = (ms.u ? 10 : 8) * (sp === 'bspd' ? 1.25 : 1);
+      const rng = Math.round((ms.u ? 55 : pl.c.r) * (sp === 'rng' ? 1.2 : 1) * (bf === 'long' ? 1.35 : 1));
+      const rp = pl.ball ? 240 : (22 + spd * rng);
       const ex = pl.x + Math.cos(a) * rp, ey = pl.y + Math.sin(a) * rp;
-      ctx.save(); ctx.beginPath(); ctx.moveTo(pl.x, pl.y); ctx.lineTo(ex, ey);
-      ctx.lineWidth = ms.u ? 18 : 12; ctx.lineCap = 'round';
-      ctx.strokeStyle = ms.u ? 'rgba(255,159,67,0.45)' : 'rgba(255,255,255,0.4)'; ctx.stroke();
-      ctx.beginPath(); ctx.arc(ex, ey, ms.u ? 10 : 7, 0, 7);
-      ctx.fillStyle = ms.u ? 'rgba(255,159,67,0.85)' : 'rgba(255,255,255,0.8)'; ctx.fill(); ctx.restore();
+      const spread = ms.u ? 0.18 : (pl.c.sp || 0);
+      const cnt = ms.u ? 5 : (pl.c.p || 1);
+
+      ctx.save();
+      if (!pl.ball && cnt > 1 && spread > 0) {
+        // 散弾・複数弾キャラは実際の拡散角度に合わせた扇状エイムを表示
+        const halfAng = ((cnt - 1) / 2) * spread + 0.04;
+        ctx.beginPath();
+        ctx.moveTo(pl.x, pl.y);
+        ctx.arc(pl.x, pl.y, rp, a - halfAng, a + halfAng);
+        ctx.closePath();
+        ctx.fillStyle = ms.u ? 'rgba(255,159,67,0.25)' : 'rgba(255,255,255,0.22)';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = ms.u ? 'rgba(255,159,67,0.75)' : 'rgba(255,255,255,0.65)';
+        ctx.stroke();
+      } else {
+        // 単発・ビーム系は実際の弾の太さと射程にぴったり合わせたライン表示
+        const lineW = pl.c.t === 'slash' ? 28 : (ms.u ? 16 : 10);
+        ctx.beginPath(); ctx.moveTo(pl.x, pl.y); ctx.lineTo(ex, ey);
+        ctx.lineWidth = lineW; ctx.lineCap = 'round';
+        ctx.strokeStyle = ms.u ? 'rgba(255,159,67,0.42)' : 'rgba(255,255,255,0.35)'; ctx.stroke();
+        ctx.beginPath(); ctx.arc(ex, ey, lineW * 0.55, 0, 7);
+        ctx.fillStyle = ms.u ? 'rgba(255,159,67,0.85)' : 'rgba(255,255,255,0.8)'; ctx.fill();
+      }
+      ctx.restore();
     }
   }
 
