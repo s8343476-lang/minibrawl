@@ -5082,6 +5082,53 @@ function ult(sh, tx, ty) {
    return;
 
  }
+  // ★本家再現ウルト：ジェシー（高速連射砲台）＆ペニー（壁越し砲撃大砲）
+  if (sh.k === 'jss' || sh.k === 'pny') {
+    const tType = sh.k === 'jss' ? 'mg' : 'lnc';
+    const tName = sh.k === 'jss' ? 'スクラッピー' : '大砲タレット';
+    const trObj = mk(sh.x + 22, sh.y, sh.col, sh.tm, false, tType, 0, 0, ['dmg', 'shd'], sh.nm + 'の' + tName, sh.lv, '', true, sh.prst);
+    trObj.s = 0.001; trObj.mhp = Math.round(trObj.mhp * 1.4); trObj.hp = trObj.mhp;
+    ch.push(trObj);
+    pp.push({ x: sh.x, y: sh.y - 25, t: `🤖${tName}設置!`, l: 35, c: '#feca57' });
+    return;
+  }
+  // ★本家再現ウルト：バズの浮き輪フック急襲＆スタン
+  if (sh.k === 'bzz') {
+    const a = Math.atan2(ry - sh.y, rx - sh.x);
+    let hookTgt = null, bestD = 380;
+    ch.forEach(e => {
+      if (!e.dead && e.tm !== sh.tm) {
+        const d = Math.hypot(e.x - sh.x, e.y - sh.y);
+        const diffA = Math.abs(Math.atan2(e.y - sh.y, e.x - sh.x) - a);
+        if (d < bestD && (diffA < 0.45 || diffA > Math.PI * 2 - 0.45)) { bestD = d; hookTgt = e; }
+      }
+    });
+    if (hookTgt) {
+      sh.x = hookTgt.x - Math.cos(a) * 28; sh.y = hookTgt.y - Math.sin(a) * 28; unstuck(sh);
+      hookTgt.stn = spKey(sh) === 'stn2' ? 95 : 65;
+      hit(sh, hookTgt, Math.round(32 * sh.mul));
+      pp.push({ x: sh.x, y: sh.y - 25, t: '🛟浮き輪フック命中!', l: 35, c: '#feca57' });
+    } else {
+      mv(sh, Math.cos(a) * 140, Math.sin(a) * 140);
+      pp.push({ x: sh.x, y: sh.y - 25, t: '🛟ブイ移動!', l: 25, c: '#48dbfb' });
+    }
+    return;
+  }
+  // ★本家再現ウルト：サンディの砂嵐（周囲の味方全員を透明化＋継続ダメージ）
+  if (sh.k === 'snd') {
+    ch.forEach(a => {
+      if (a.tm === sh.tm && !a.dead && Math.hypot(a.x - sh.x, a.y - sh.y) < 300) {
+        a.inv = 540; // 9秒間透明化
+      }
+    });
+    ch.forEach(e => {
+      if (e.tm !== sh.tm && !e.dead && Math.hypot(e.x - sh.x, e.y - sh.y) < 300) {
+        hit(sh, e, Math.round(28 * sh.mul));
+      }
+    });
+    pp.push({ x: sh.x, y: sh.y - 25, t: '🌪️砂嵐展開(味方隠密)!', l: 40, c: '#feca57' });
+    return;
+  }
 
  if (ut === 'heal') {
 
@@ -5241,17 +5288,14 @@ function hit(att, tgt, raw) {
 
    if (spKey(att) === 'vmp5') att.hp = Math.min(att.mhp, att.hp + 5);
 
-   if (!att.dead && att.c && att.c.tr === 'life') {
-
-     const healAmt = Math.max(1, Math.round(d * 0.35));
-
-     att.hp = Math.min(att.mhp, att.hp + healAmt);
-
-     pp.push({ x: att.x, y: att.y - 32, t: '+' + healAmt, l: 25, c: '#2ecc71' });
-
-   }
-
- }
+    if (!att.dead && att.c && att.c.tr === 'life') {
+      const healAmt = Math.max(1, Math.round(d * 0.35));
+      att.hp = Math.min(att.mhp, att.hp + healAmt);
+      pp.push({ x: att.x, y: att.y - 32, t: '+' + healAmt, l: 25, c: '#2ecc71' });
+    }
+    // ▼ ここに貼り付け ▼
+    if (att.k === 'crw') tgt.psnT = 240;
+  }
 
 
 
@@ -5628,6 +5672,20 @@ function upd() {
 
    if (c.hct > 0) c.hct--; if (c.shd > 0) c.shd--; if (c.slw > 0) c.slw--; if (c.stn > 0) c.stn--; if (c.inv > 0) c.inv--; if (c.spdB > 0) c.spdB--; if (c.rpd > 0) c.rpd--; if (c.visT > 0) c.visT--;
     if (c.hotdog > 0) c.hotdog--;
+    // ★本家再現第2弾：メロディーの周囲回転音符オーブ（最大3個）
+    if (c.k === 'mld' && c.mldNotes > 0 && !c.dead) {
+      for (let n = 0; n < c.mldNotes; n++) {
+        const na = (tmr * 0.12) + (Math.PI * 2 / c.mldNotes) * n;
+        const nx = c.x + Math.cos(na) * 44, ny = c.y + Math.sin(na) * 44;
+        if (tmr % 15 === 0) {
+          ch.forEach(e => {
+            if (!e.dead && e.tm !== c.tm && Math.hypot(e.x - nx, e.y - ny) < e.r + 14) {
+              hit(c, e, Math.round(14 * c.mul));
+            }
+          });
+        }
+      }
+    }
 
 
    // ▼ 全キャラ専用スキンのオーラエフェクト（軽量・自動カラー対応） ▼
@@ -5654,6 +5712,8 @@ function upd() {
 
    if (c.brn > 0) { c.brn--; if (c.brn % 60 === 0) hit(null, c, 8); }
 
+    if (c.psnT > 0) { c.psnT--; if (c.psnT % 60 === 0) hit(null, c, 7); }
+
    if (c.c && (c.c.tr === 'auto' || c.c.tr === 'life') && c.ul < 100) c.ul = Math.min(100, c.ul + 0.16);
 
    if (c.c && c.c.tr === 'fastu' && c.ul < 100) c.ul = Math.min(100, c.ul + 0.85);
@@ -5672,7 +5732,7 @@ function upd() {
 
    else if (c.am < c.mam) { c.rl += (c.rs || 1.0) * (hasGr(c, 'rld') || spKey(c) === 'rld' ? 1.25 : 1); if (c.rl >= 60) { c.am++; c.rl = 0; } }
 
-   if (c.hd > 0) c.hd--; else if (c.hp < c.mhp) c.hp = Math.min(c.mhp, c.hp + 0.25);
+    if (c.hd > 0) c.hd--; else if (c.hp < c.mhp) c.hp = Math.min(c.mhp, c.hp + (c.psnT > 0 ? 0.15 : 0.25));
 
 
 
@@ -5787,10 +5847,10 @@ function upd() {
  }
 
 
-
  for (let i = bl.length - 1; i >= 0; i--) {
 
    const b = bl[i]; b.x += b.vx; b.y += b.vy; b.l--;
+    if (b.curve) { const ca = Math.atan2(b.vy, b.vx) + b.curve; const cs = Math.hypot(b.vx, b.vy); b.vx = Math.cos(ca) * cs; b.vy = Math.sin(ca) * cs; }
 
    let h = (!b.lob && wl.some(w => col(b.x, b.y, b.r, w.x, w.y, w.w, w.h))) || b.l <= 0;
 
@@ -5834,13 +5894,11 @@ function upd() {
 
          if (t.tm === b.sh.tm) {
 
-           if (b.hel) {
-
-             t.hp = Math.min(t.mhp, t.hp + b.d); h = true;
-
-             if (b.sh.c && b.sh.c.tr === 'heal') { b.sh.hp = Math.min(b.sh.mhp, b.sh.hp + Math.round(b.d * 0.5)); b.sh.ul = Math.min(100, b.sh.ul + 15); }
-
-           }
+          if (b.hel) {
+            t.hp = Math.min(t.mhp, t.hp + b.d);
+            if (b.sh.k !== 'pco') h = true; // ポコの音波は味方を回復しつつ貫通して敵も攻撃！
+            if (b.sh.c && b.sh.c.tr === 'heal') { b.sh.hp = Math.min(b.sh.mhp, b.sh.hp + Math.round(b.d * 0.5)); b.sh.ul = Math.min(100, b.sh.ul + 15); }
+          }
 
          } else {
 
@@ -5871,7 +5929,8 @@ function upd() {
            const uGain = (b.sh.c && b.sh.c.tr === 'fastu' ? 95 : 34) * (hasGr(b.sh, 'ult') || spA === 'ult20' ? 1.2 : 1);
 
            b.sh.ul = Math.min(100, b.sh.ul + uGain);
-
+            // ★本家再現：メロディーは攻撃命中で周囲音符を増やす（最大3個）
+            if (b.sh.k === 'mld') b.sh.mldNotes = Math.min(3, (b.sh.mldNotes || 0) + 1);
            if (!b.prc) h = true;
 
          }
@@ -5882,27 +5941,19 @@ function upd() {
 
    }
 
-   if (h) {
-
-     if (b.splt) {
-
-       for (let k = 0; k < 6; k++) {
-
-         const sa = (Math.PI * 2 / 6) * k;
-
-         bl.push({ x: b.x, y: b.y, sx: b.x, sy: b.y, vx: Math.cos(sa) * 7, vy: Math.sin(sa) * 7, r: 5, d: Math.round(b.d * 0.45), sh: b.sh, isU: b.isU, isH: b.isH, lob: false, prc: false, hel: false, fir: b.fir, slw: b.slw, stn: false, chn: false, psn: b.psn, splt: false, slash: false, l: 14 });
-
-       }
-
-     }
-
-     bl.splice(i, 1);
-
-   }
-
- }
-
-
+    if (h) {
+      if (b.splt) {
+        for (let k = 0; k < 6; k++) {
+          const sa = (Math.PI * 2 / 6) * k;
+          bl.push({ x: b.x, y: b.y, sx: b.x, sy: b.y, vx: Math.cos(sa) * 7, vy: Math.sin(sa) * 7, r: 5, d: Math.round(b.d * 0.45), sh: b.sh, isU: b.isU, isH: b.isH, lob: false, prc: false, hel: false, fir: b.fir, slw: b.slw, stn: false, chn: false, psn: b.psn, splt: false, slash: false, l: 14 });
+        }
+        if (b.sh && b.sh.k === 'spk2') {
+          bl.slice(-6).forEach(sb => { sb.curve = 0.045; });
+        }
+      }
+      bl.splice(i, 1);
+    }
+  } // ← この閉じカッコ } を1つ追加！
 
  for (let i = gm.length - 1; i >= 0; i--) ch.forEach(c => { const g = gm.at(i); if (!c.dead && g && Math.hypot(c.x - g.x, c.y - g.y) < c.r + 16) { c.gm++; gm.splice(i, 1); } });
 
@@ -6293,7 +6344,14 @@ function drw() {
    if (c.ul >= 100) { ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 5, 0, 7); ctx.stroke(); }
 
    if (c.shd > 0) { ctx.strokeStyle = '#54a0ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 7, 0, 7); ctx.stroke(); }
-
+    if (c.k === 'mld' && c.mldNotes > 0) {
+      for (let n = 0; n < c.mldNotes; n++) {
+        const na = (tmr * 0.12) + (Math.PI * 2 / c.mldNotes) * n;
+        const nx = c.x + Math.cos(na) * 44, ny = c.y + Math.sin(na) * 44;
+        ctx.fillStyle = '#ff9ff3'; ctx.beginPath(); ctx.arc(nx, ny, 8, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+      }
+    }
    if (c.pchg > 0 || c.wchg > 0) {
 
      const ratio = (c.pchg || c.wchg) / 120;
