@@ -797,19 +797,26 @@ const customFxThemesByRarity = {
     { prefix: '🐉神龍の覚醒', col: '#00d2d3', icon: '🐉' },
     { prefix: '☠️冥界の死神', col: '#5f27cd', icon: '💀' },
     { prefix: '👑黄金の覇王', col: '#ffe135', icon: '👑' }
+  ],
+  // ▼ この真下に貼り付け ▼
+  LR: [
+    { prefix: '🌈神話創世・天照', col: '#ff9ff3', icon: '🌈' },
+    { prefix: '🔱深淵の海皇神',   col: '#00d2d3', icon: '🔱' },
+    { prefix: '☄️終末の星辰竜',   col: '#ff6b6b', icon: '☄️' },
+    { prefix: '👼絶対神・セラフ', col: '#ffe135', icon: '👼' }
   ]
 };
 
 function generateAllCharSkins() {
   const charKeys = Object.keys(C);
-  const rars = ['R', 'SR', 'UR'];
+  const rars = ['R', 'SR', 'UR', 'LR']; // ← 'LR' を追加
   charKeys.forEach((ckey, idx) => {
     const charName = C[ckey].n;
     rars.forEach((rar, j) => {
       const pool = customFxThemesByRarity[rar];
       const theme = pool[(idx + j) % pool.length];
       const skinId = `sp_${ckey}_${rar}`;
-      const badge = rar === 'UR' ? '🌟UR' : (rar === 'SR' ? '🟣SR' : '🟢R');
+      const badge = rar === 'LR' ? '🌈LR' : (rar === 'UR' ? '🌟UR' : (rar === 'SR' ? '🟣SR' : '🟢R'));
       skins[skinId] = {
         n: `[${badge}]${theme.prefix}(${charName}専用)`,
         col: theme.col,
@@ -1259,12 +1266,13 @@ function rewardByRarity(rarIdx) {
     return skins[pick];
   };
 
-  // 🌟 レジェンド：UR(25%) / SR(45%) / R(30%) の確率で専用スキン確定！
+  // 🌟 レジェンド：LR(10%) / UR(25%) / SR(40%) / R(25%) の確率で専用スキン確定！
   if (rarIdx === 4) {
     const roll = Math.random();
     let got = null;
-    if (roll < 0.25) got = pickSkinByRar('UR') || pickSkinByRar('SR') || pickSkinByRar('R');
-    else if (roll < 0.70) got = pickSkinByRar('SR') || pickSkinByRar('R') || pickSkinByRar('UR');
+    if (roll < 0.10) got = pickSkinByRar('LR') || pickSkinByRar('UR') || pickSkinByRar('SR') || pickSkinByRar('R');
+    else if (roll < 0.35) got = pickSkinByRar('UR') || pickSkinByRar('SR') || pickSkinByRar('R');
+    else if (roll < 0.75) got = pickSkinByRar('SR') || pickSkinByRar('R') || pickSkinByRar('UR');
     else got = pickSkinByRar('R') || pickSkinByRar('SR') || pickSkinByRar('UR');
 
     if (got) return `🌟【レジェンド】専用スキン「${got.n}」獲得！`;
@@ -2587,6 +2595,15 @@ function hit(att, tgt, raw) {
   if (tgt.hp <= 0) {
     tgt.dead = true;
     spawnPtc(tgt.x, tgt.y, tgt.col, 24, 8);
+    // ▼ この真下に貼り付け ▼
+    const attSkin = (att && att.sk && skins[att.sk]) ? skins[att.sk] : null;
+    if (attSkin && attSkin.rar === 'LR') {
+      spawnPtc(tgt.x, tgt.y, attSkin.col, 35, 11);
+      spawnPtc(tgt.x, tgt.y, '#ffe135', 25, 8);
+      if (!window.lrFx) window.lrFx = [];
+      window.lrFx.push({ type: 'kill', x: tgt.x, y: tgt.y, col: attSkin.col, icon: attSkin.icon || '🌈', l: 45 });
+      pp.push({ x: tgt.x, y: tgt.y - 34, t: `${attSkin.icon || '🌈'}神罰K.O.!!`, l: 45, c: '#ffe135' });
+    }
     if (tgt.ball && ball) { tgt.ball = false; ball.h = null; }
     if (tgt.bomb && bombObj) { tgt.bomb = false; bombObj.h = null; }
     if (!tgt.isClone) addLog('💀 ' + (att ? att.nm : '毒ガス') + ' が ' + tgt.nm + ' を撃破！');
@@ -2722,7 +2739,17 @@ function upd() {
   }
 
   ch.forEach(c => {
-    if (c.dead) { if (!c.isClone && curMd !== 'royale' && curMd !== 'ko') { c.rsp--; if (c.rsp <= 0) { c.dead = false; c.hp = c.mhp; c.am = c.mam; c.x = c.tm === 'blue' ? 340 : 2860; c.y = 560 + Math.random() * 960; } } return; }
+    if (c.dead) { if (!c.isClone && curMd !== 'royale' && curMd !== 'ko') { c.rsp--; if (c.rsp <= 0) { c.dead = false; c.hp = c.mhp; c.am = c.mam; c.x = c.tm === 'blue' ? 340 : 2860; c.y = 560 + Math.random() * 960;
+      // ▼ この真下に貼り付け ▼
+      const rSkin = (c.sk && skins[c.sk]) ? skins[c.sk] : null;
+      if (rSkin && rSkin.rar === 'LR') {
+        spawnPtc(c.x, c.y, rSkin.col, 32, 9);
+        spawnPtc(c.x, c.y, '#ffffff', 20, 6);
+        if (!window.lrFx) window.lrFx = [];
+        window.lrFx.push({ type: 'respawn', x: c.x, y: c.y, col: rSkin.col, icon: rSkin.icon || '🌈', l: 50 });
+        pp.push({ x: c.x, y: c.y - 36, t: `${rSkin.icon || '🌈'}降臨復活!!`, l: 45, c: rSkin.col });
+      }
+    } } return; }
     if (c.jmp > 0) {
       c.jmp--;
       c.x += (c.jx - c.x) * 0.25;
@@ -3061,6 +3088,13 @@ function drw() {
       ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 7 + pulse, 0, 7); ctx.stroke();
       ctx.strokeStyle = '#feca57'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 12 - pulse, 0, 7); ctx.stroke();
+    } else if (cSkin && cSkin.rar === 'LR') {
+      const pulse = Math.sin(tmr * 0.2) * 4;
+      const hue = (tmr * 6) % 360;
+      ctx.strokeStyle = `hsl(${hue}, 100%, 65%)`; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 8 + pulse, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 14 - pulse, 0, 7); ctx.stroke();
     }
     // ▲ ここまで追加 ▲
     if (c.ul >= 100) { ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 5, 0, 7); ctx.stroke(); }
@@ -3149,22 +3183,22 @@ function drw() {
 
     // レア度が高いほど光の尾（トレイル）が太く長くなる
     if (eqSkin || b.isU || b.isH) {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = rar === 'UR' ? Math.max(6, b.r * 1.5) : (rar === 'SR' ? Math.max(4, b.r * 1.2) : Math.max(2, b.r * 0.9));
+      ctx.strokeStyle = rar === 'LR' ? `hsl(${(tmr * 8) % 360}, 100%, 65%)` : col;
+      ctx.lineWidth = rar === 'LR' ? Math.max(8, b.r * 1.8) : (rar === 'UR' ? Math.max(6, b.r * 1.5) : (rar === 'SR' ? Math.max(4, b.r * 1.2) : Math.max(2, b.r * 0.9)));
       ctx.beginPath();
       ctx.moveTo(b.x, b.y);
-      ctx.lineTo(b.x - b.vx * (rar === 'UR' ? 3.2 : 2.2), b.y - b.vy * (rar === 'UR' ? 3.2 : 2.2));
+      ctx.lineTo(b.x - b.vx * (rar === 'LR' ? 4.0 : (rar === 'UR' ? 3.2 : 2.2)), b.y - b.vy * (rar === 'LR' ? 4.0 : (rar === 'UR' ? 3.2 : 2.2)));
       ctx.stroke();
-      if (rar === 'UR') {
+      if (rar === 'UR' || rar === 'LR') {
         ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = rar === 'LR' ? 3 : 2;
         ctx.stroke();
       }
     }
 
     if ((eqSkin && eqSkin.icon) || b.isBanana) {
       const icon = b.isBanana ? '🍌' : eqSkin.icon;
-      ctx.font = b.bigBanana ? '36px sans-serif' : (rar === 'UR' ? '26px sans-serif' : (rar === 'SR' ? '22px sans-serif' : '17px sans-serif'));
+      ctx.font = b.bigBanana ? '36px sans-serif' : (rar === 'LR' ? '32px sans-serif' : (rar === 'UR' ? '26px sans-serif' : (rar === 'SR' ? '22px sans-serif' : '17px sans-serif')));
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(icon, b.x, b.y);
@@ -3186,6 +3220,45 @@ function drw() {
     if (p.l <= 0) ptc.splice(i, 1);
   }
   ctx.globalAlpha = 1;
+  // ▼ この真下に貼り付け ▼
+  if (window.lrFx) {
+    for (let i = window.lrFx.length - 1; i >= 0; i--) {
+      const fx = window.lrFx[i];
+      fx.l--;
+      const maxL = fx.type === 'kill' ? 45 : 50;
+      const prog = 1 - (fx.l / maxL);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - prog);
+      if (fx.type === 'kill') {
+        // LR専用キルエフェクト：虹色の衝撃波リング＋十字閃光＋アイコン拡大
+        const rad = 20 + prog * 110;
+        ctx.strokeStyle = fx.col; ctx.lineWidth = 6 * (1 - prog);
+        ctx.beginPath(); ctx.arc(fx.x, fx.y, rad, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 3 * (1 - prog);
+        ctx.beginPath(); ctx.arc(fx.x, fx.y, rad * 0.65, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(fx.x - rad, fx.y); ctx.lineTo(fx.x + rad, fx.y);
+        ctx.moveTo(fx.x, fx.y - rad); ctx.lineTo(fx.x, fx.y + rad);
+        ctx.stroke();
+        ctx.font = `${Math.round(28 + prog * 26)}px sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(fx.icon, fx.x, fx.y - prog * 20);
+      } else if (fx.type === 'respawn') {
+        // LR専用復活エフェクト：天空からの光の柱＋足元の魔法陣リング
+        const beamW = 46 * (1 - prog);
+        const grad = ctx.createLinearGradient(fx.x, fx.y - 240, fx.x, fx.y + 20);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.6, fx.col);
+        grad.addColorStop(1, '#ffffff');
+        ctx.fillStyle = grad;
+        ctx.fillRect(fx.x - beamW / 2, fx.y - 240, beamW, 260);
+        ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 4 * (1 - prog);
+        ctx.beginPath(); ctx.arc(fx.x, fx.y, 18 + prog * 65, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+      if (fx.l <= 0) window.lrFx.splice(i, 1);
+    }
+  }
 
   ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
   for (let i = pp.length - 1; i >= 0; i--) { const p = pp.at(i); ctx.fillStyle = p.c; ctx.fillText(p.t, p.x, p.y); p.y -= 0.8; p.l--; if (p.l <= 0) pp.splice(i, 1); }
