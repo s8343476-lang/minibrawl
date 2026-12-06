@@ -4112,7 +4112,13 @@ else if (document.getElementById('s-room').classList.contains('on')) renderRoomU
 
      bB = data.bB; rB = data.rB; bG = data.bG; rG = data.rG; bZ = data.bZ; rZ = data.rZ; gas = data.gas;
 
-     if (data.over && !over) { over = true; msg.innerHTML = data.msg; msg.style.display = 'block'; }
+     if (data.over && !over) {
+       over = true;
+       msg.innerHTML = data.msg;
+       msg.style.display = 'block';
+       clearTimeout(window._roomBackTmr);
+       window._roomBackTmr = setTimeout(() => returnToRoomAfterMatch(), 3200);
+     }
 
    }
 
@@ -6249,7 +6255,7 @@ function end(txt, rank) {
 
     const mvpHtml = mvp ? `<div style="font-size:13px;color:#0abde3;margin-top:4px;">⭐ MVP: ${mvp.nm} (${mvp.c ? mvp.c.n : ''} / 与ダメ:${mvp.dmgDealt || 0}) ⭐</div>` : '';
     if (md === 'online') {
-      msg.innerHTML = txt + mvpHtml + unlockBanner + '<div style="font-size:14px;color:#1dd1a1;margin-top:8px;">3秒後にコード部屋へ戻ります...</div>';
+      msg.innerHTML = txt + mvpHtml + unlockBanner + '<div style="font-size:14px;color:#1dd1a1;margin-top:8px;">3秒後にコード部屋へ戻ります...</div><button class="sm" style="background:#1dd1a1;color:#1e272e;margin-top:6px;" onclick="returnToRoomAfterMatch()">今すぐ部屋に戻る</button>';
       msg.style.display = 'block';
       if (netRole === 'host') {
         sendNet({ t: 'sync', onMode: onMode, stg: stg, peers: netPeers, ch: ch.map(c => ({ x: Math.round(c.x), y: Math.round(c.y), hp: Math.ceil(c.hp), mhp: c.mhp, am: c.am, mam: c.mam, ul: Math.floor(c.ul), hc: Math.floor(c.hc), hct: c.hct, gd: c.gd, gm: c.gm, dead: c.dead, col: c.col, k: c.k, nm: c.nm, ttl: c.ttl })), bl: [], gm: gm, ball: ball, bB: bB, rB: rB, bG: bG, rG: rG, bZ: bZ, rZ: rZ, gas: Math.round(gas), over: true, msg: msg.innerHTML });
