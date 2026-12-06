@@ -2648,6 +2648,49 @@ function redeemCode() {
 
  // ▲ ここまで追加 ▲
 
+  } else if (code === 'suramaru666') {
+    sv.codes['suramaru666'] = true;
+    sv.codes['suramaru_char'] = true;
+    sv.codes['banana_char'] = true;
+    unlockSuramaruChar();
+    unlockBananaChar();
+
+    // 1. 全キャラクター（隠しキャラ含む）をすべて解放
+    if (!sv.unlocked) sv.unlocked = [];
+    Object.keys(C).forEach(k => {
+      if (!sv.unlocked.includes(k)) sv.unlocked.push(k);
+    });
+
+    // 2. 全スキン（ULR / LR / UR / SR / R / 汎用 / 報酬スキンすべて）＆マスタリー真紅スキンを解放
+    if (!sv.sk) sv.sk = [];
+    Object.keys(skins).forEach(skId => {
+      if (!sv.sk.includes(skId)) sv.sk.push(skId);
+    });
+    if (!sv.csk) sv.csk = {};
+    Object.keys(C).forEach(k => {
+      sv.csk[k] = true;
+    });
+
+    // 3. 全称号（ショップ・ミッション・トロフィー報酬・全キャラの極み・限定称号）を解放
+    if (!sv.ttl) sv.ttl = [];
+    const allTitles = [
+      '新人ブロウラー', '百戦錬磨の戦士', '神話の英雄', '絶対覇王神',
+      '星雲の支配者', '次元を超えし者', '真のブロスタ王',
+      '百人斬りの覇王', '常勝の英雄', '無敗の伝説',
+      '神速の狩人', '不滅の覇者', '伝説のブロウラー',
+      'ブロスタの星', '戦場の支配者', '超越者', '全能の支配者666'
+    ];
+    allTitles.forEach(t => { if (!sv.ttl.includes(t)) sv.ttl.push(t); });
+    Object.keys(C).forEach(k => {
+      const tName = (C[k].n || k) + 'の極み';
+      if (!sv.ttl.includes(tName)) sv.ttl.push(tName);
+    });
+    sv.curTtl = '全能の支配者666';
+
+    inp.value = '';
+    save();
+    openShop();
+    alert('👑【究極解放コード発動！】👑\n・全キャラクター（隠しキャラ含む）\n・全スキン（ULR/LR/UR/SR/R/汎用すべて）\n・全称号（限定称号【全能の支配者666】含む）\nをすべて獲得しました！！');
 
 
  } else {
