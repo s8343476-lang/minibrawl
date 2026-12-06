@@ -560,6 +560,17 @@ Object.assign(skins, {
 
 skins.banana = { n: '🍌バナナ(限定)', col: '#ffe135', cost: 99999 };
 
+// ★追加：全キャラ共通の汎用スキン（ショップ＆ガチャ対応）
+Object.assign(skins, {
+  sakura_c:  { n: 'サクラピンク(180)', col: '#ff9ff3', cost: 180 },
+  ocean_c:   { n: 'オーシャンブルー(250)', col: '#0984e3', cost: 250 },
+  plasma_c:  { n: 'プラズマバイオレット(350)', col: '#a29bfe', cost: 350 },
+  inferno_c: { n: 'インフェルノレッド(450)', col: '#ff4757', cost: 450 },
+  phantom_c: { n: 'ファントムホワイト(650)', col: '#dfe6e9', cost: 650 },
+  cosmos_c:  { n: 'コスモインフィニティ(850)', col: '#6c5ce7', cost: 850 },
+  aurora_c:  { n: 'オーロラプリズム(1000)', col: '#00cec9', cost: 1000 },
+  chaos_c:   { n: 'カオスエンペラー(1500)', col: '#fdcb6e', cost: 1500 }
+});
 
 
 // ▼ ここから追加：ガチャ限定・エフェクト変化付きキャラ専用スキン ▼
@@ -1407,105 +1418,66 @@ srs: { n: 'シリウス', hp: 100, s: 3.6, d: 23, r: 54, p: 2, sp: 0.08, b: 1, a
 });
 
 const customFxThemesByRarity = {
-
- R: [
-
-   { prefix: '🔥紅蓮の炎',   col: '#ff6b6b', icon: '🔥' },
-
-   { prefix: '❄️氷雪の結晶', col: '#48dbfb', icon: '❄️' },
-
-   { prefix: '⚡疾風の稲妻', col: '#feca57', icon: '⚡' },
-
-   { prefix: '💎碧玉の輝き', col: '#1dd1a1', icon: '💎' }
-
- ],
-
- SR: [
-
-   { prefix: '🌸桜吹雪の舞', col: '#ff9ff3', icon: '🌸' },
-
-   { prefix: '🦇漆黒の夜叉', col: '#8c7ae6', icon: '🦇' },
-
-   { prefix: '⚔️修羅の剣閃', col: '#ee5253', icon: '⚔️' },
-
-   { prefix: '☀️灼熱の太陽', col: '#ff9f43', icon: '☀️' }
-
- ],
-
- UR: [
-
-   { prefix: '🌌宇宙創世神', col: '#a29bfe', icon: '✨' },
-
-   { prefix: '🐉神龍の覚醒', col: '#00d2d3', icon: '🐉' },
-
-   { prefix: '☠️冥界の死神', col: '#5f27cd', icon: '💀' },
-
-   { prefix: '👑黄金の覇王', col: '#ffe135', icon: '👑' }
-
- ],
-
- // ▼ この真下に貼り付け ▼
-
- LR: [
-
-   { prefix: '🌈神話創世・天照', col: '#ff9ff3', icon: '🌈' },
-
-   { prefix: '🔱深淵の海皇神',   col: '#00d2d3', icon: '🔱' },
-
-   { prefix: '☄️終末の星辰竜',   col: '#ff6b6b', icon: '☄️' },
-
-   { prefix: '👼絶対神・セラフ', col: '#ffe135', icon: '👼' }
-
- ]
-
+  R: [
+    { prefix: '🔥紅蓮の炎',     col: '#ff6b6b', icon: '🔥' },
+    { prefix: '❄️氷雪の結晶',   col: '#48dbfb', icon: '❄️' },
+    { prefix: '⚡疾風の稲妻',   col: '#feca57', icon: '⚡' },
+    { prefix: '💎碧玉の輝き',   col: '#1dd1a1', icon: '💎' },
+    { prefix: '🌿深緑の守護者', col: '#2ecc71', icon: '🌿' },
+    { prefix: '🌊蒼海の波涛',   col: '#54a0ff', icon: '🌊' }
+  ],
+  SR: [
+    { prefix: '🌸桜吹雪の舞',   col: '#ff9ff3', icon: '🌸' },
+    { prefix: '🦇漆黒の夜叉',   col: '#8c7ae6', icon: '🦇' },
+    { prefix: '⚔️修羅の剣閃',   col: '#ee5253', icon: '⚔️' },
+    { prefix: '☀️灼熱の太陽',   col: '#ff9f43', icon: '☀️' },
+    { prefix: '🦊妖狐の幻影',   col: '#feca57', icon: '🦊' },
+    { prefix: '🔮神秘の魔導師', col: '#be2edd', icon: '🔮' }
+  ],
+  UR: [
+    { prefix: '🌌宇宙創世神',   col: '#a29bfe', icon: '✨' },
+    { prefix: '🐉神龍の覚醒',   col: '#00d2d3', icon: '🐉' },
+    { prefix: '☠️冥界の死神',   col: '#5f27cd', icon: '💀' },
+    { prefix: '👑黄金の覇王',   col: '#ffe135', icon: '👑' },
+    { prefix: '🦋幻夢の蝶姫',   col: '#ff9ff3', icon: '🦋' },
+    { prefix: '🌋煉獄の魔神',   col: '#ff4757', icon: '🌋' }
+  ],
+  LR: [
+    { prefix: '🌈神話創世・天照', col: '#ff9ff3', icon: '🌈' },
+    { prefix: '🔱深淵の海皇神',   col: '#00d2d3', icon: '🔱' },
+    { prefix: '☄️終末の星辰竜',   col: '#ff6b6b', icon: '☄️' },
+    { prefix: '👼絶対神・セラフ', col: '#ffe135', icon: '👼' },
+    { prefix: '🪐銀河支配・クロノス', col: '#a29bfe', icon: '🪐' },
+    { prefix: '⚜️究極聖王・アーサー', col: '#1dd1a1', icon: '⚜️' }
+  ]
 };
 
-
-
 function generateAllCharSkins() {
+  const charKeys = Object.keys(C);
+  const rars = ['R', 'SR', 'UR', 'LR'];
+  charKeys.forEach((ckey, idx) => {
+    const charName = C[ckey].n;
+    rars.forEach((rar, j) => {
+      const pool = customFxThemesByRarity[rar];
+      const badge = rar === 'LR' ? '🌈LR' : (rar === 'UR' ? '🌟UR' : (rar === 'SR' ? '🟣SR' : '🟢R'));
 
- const charKeys = Object.keys(C);
+      // 1種類目（既存IDを維持してセーブデータを保護）
+      const theme1 = pool[(idx + j) % pool.length];
+      skins[`sp_${ckey}_${rar}`] = {
+        n: `[${badge}]${theme1.prefix}(${charName}専用)`,
+        col: theme1.col, cost: 99999, target: ckey, rar: rar, icon: theme1.icon
+      };
 
- const rars = ['R', 'SR', 'UR', 'LR']; // ← 'LR' を追加
-
- charKeys.forEach((ckey, idx) => {
-
-   const charName = C[ckey].n;
-
-   rars.forEach((rar, j) => {
-
-     const pool = customFxThemesByRarity[rar];
-
-     const theme = pool[(idx + j) % pool.length];
-
-     const skinId = `sp_${ckey}_${rar}`;
-
-     const badge = rar === 'LR' ? '🌈LR' : (rar === 'UR' ? '🌟UR' : (rar === 'SR' ? '🟣SR' : '🟢R'));
-
-     skins[skinId] = {
-
-       n: `[${badge}]${theme.prefix}(${charName}専用)`,
-
-       col: theme.col,
-
-       cost: 99999,
-
-       target: ckey,
-
-       rar: rar,
-
-       icon: theme.icon
-
-     };
-
-   });
-
- });
-
+      // 2種類目（新規追加の別バリエーション専用スキン）
+      const theme2 = pool[(idx + j + 3) % pool.length];
+      skins[`sp_${ckey}_${rar}_2`] = {
+        n: `[${badge}]${theme2.prefix}・改(${charName}専用)`,
+        col: theme2.col, cost: 99999, target: ckey, rar: rar, icon: theme2.icon
+      };
+    });
+  });
 }
-
 generateAllCharSkins();
-
 
 
 // 【修正後】
@@ -2538,6 +2510,15 @@ const shopItems = [
  { id: 's_div', n: 'スキン:ディバイン', desc: '神聖なる輝き', cost: 1200, sk: 'divine' },
 
  { id: 'trp50', n: '🏆トロフィー+50', desc: '一気にランクアップ', cost: 900, fn: () => { sv.t += 50; } }
+  ,
+  { id: 's_sakura',  n: 'スキン:サクラピンク', desc: '全キャラ共通カラー', cost: 180, sk: 'sakura_c' },
+  { id: 's_ocean',   n: 'スキン:オーシャン', desc: '全キャラ共通カラー', cost: 250, sk: 'ocean_c' },
+  { id: 's_plasma',  n: 'スキン:プラズマ', desc: '全キャラ共通カラー', cost: 350, sk: 'plasma_c' },
+  { id: 's_inferno', n: 'スキン:インフェルノ', desc: '全キャラ共通カラー', cost: 450, sk: 'inferno_c' },
+  { id: 's_phantom', n: 'スキン:ファントム', desc: '全キャラ共通カラー', cost: 650, sk: 'phantom_c' },
+  { id: 's_cosmos',  n: 'スキン:コスモ', desc: '全キャラ共通カラー', cost: 850, sk: 'cosmos_c' },
+  { id: 's_aurora',  n: 'スキン:オーロラ', desc: '全キャラ共通カラー', cost: 1000, sk: 'aurora_c' },
+  { id: 's_chaos',   n: 'スキン:カオス', desc: '全キャラ共通カラー', cost: 1500, sk: 'chaos_c' }
 
 ];
 
@@ -2982,8 +2963,7 @@ function uiChar() {
 
      }
 
-     return sv.sk.includes(`sp_${k}_${skinFilter}`);
-
+      return sv.sk.includes(`sp_${k}_${skinFilter}`) || sv.sk.includes(`sp_${k}_${skinFilter}_2`);
    });
 
  }
