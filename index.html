@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>MINI BRAWL v8.0</title>
+<title>MINI BRAWL v8.10</title>
 <script src="mqtt.min.js"></script>
 <style>
 
@@ -1900,142 +1900,53 @@ function resetSaveData() {
 
 
 
-// ▼ ここから下を差し替え（重複していた APP_VERSION を1つにまとめ、関数を追加） ▼
-
-const APP_VERSION = 'v6.5'; // ← サイトを更新するたびにここを v6.2, v6.3... に変える
-
-
+const APP_VERSION = 'v8.0';
 
 function migrateSaveData() {
-
- const defaultSv = {
-
-   t: 0, cn: 200, pp: 50, c: {}, lv: {}, prst: {},
-
-   unlocked: ['bal', 'shg', 'snp'], // ← この1行を追加
-
-   st: { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 },
-
-   msDone: {}, psDone: {}, psXp: 0, rkPt: 0,
-
-   gr: ['spd', 'dmg'], sk: ['def'], csk: {},
-
-   ttl: ['新人ブロウラー'], curTtl: '新人ブロウラー',
-
-   my: {}, codes: {}, nm: 'プレイヤー', pad: 100, sn: true
-
- };
-
- for (const key in defaultSv) {
-
-   if (sv[key] === undefined || sv[key] === null) {
-
-     sv[key] = defaultSv[key];
-
-   }
-
- }
-
- if (sv.my) Object.assign(C, sv.my);
-
- if (!sv.unlocked) sv.unlocked = ['bal', 'shg', 'snp'];
-
- if (sv.codes && sv.codes['suramaru_char']) {
-
-   unlockSuramaruChar();
-
-   if (!sv.unlocked.includes('suramaru_god')) sv.unlocked.push('suramaru_god');
-
- }
-
- if (sv.codes && sv.codes['banana_char']) {
-
-   unlockBananaChar();
-
-   if (!sv.unlocked.includes('banana_god')) sv.unlocked.push('banana_god');
-
- }
-
-
-
- const lastVer = localStorage.getItem('mbAppVer');
-
- if (lastVer && lastVer !== APP_VERSION) {
-
-   forceAppUpdate();
-
-   return;
-
- }
-
- localStorage.setItem('mbAppVer', APP_VERSION);
-
- const verEl = document.getElementById('app-ver-disp');
-
- if (verEl) verEl.textContent = APP_VERSION;
-
+  const defaultSv = {
+    t: 0, cn: 200, pp: 50, c: {}, lv: {}, prst: {},
+    unlocked: ['bal', 'shg', 'snp'],
+    st: { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 },
+    msDone: {}, psDone: {}, psXp: 0, rkPt: 0,
+    gr: ['spd', 'dmg'], sk: ['def'], csk: {},
+    ttl: ['新人ブロウラー'], curTtl: '新人ブロウラー',
+    my: {}, codes: {}, nm: 'プレイヤー', pad: 100, sn: true
+  };
+  for (const key in defaultSv) {
+    if (sv[key] === undefined || sv[key] === null) {
+      sv[key] = defaultSv[key];
+    }
+  }
+  if (sv.my) Object.assign(C, sv.my);
+  if (!sv.unlocked) sv.unlocked = ['bal', 'shg', 'snp'];
+  if (sv.codes && sv.codes['suramaru_char']) {
+    unlockSuramaruChar();
+    if (!sv.unlocked.includes('suramaru_god')) sv.unlocked.push('suramaru_god');
+  }
+  if (sv.codes && sv.codes['banana_char']) {
+    unlockBananaChar();
+    if (!sv.unlocked.includes('banana_god')) sv.unlocked.push('banana_god');
+  }
+  localStorage.setItem('mbAppVer', APP_VERSION);
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = APP_VERSION;
 }
-
-
-
-setInterval(async () => {
-
- if (play && !over) return;
-
- try {
-
-   const baseUrl = location.href.split('?')[0];
-
-   const res = await fetch(baseUrl + '?chk=' + Date.now(), { cache: 'no-store' });
-
-   const html = await res.text();
-
-   const match = html.match(/const APP_VERSION\\s*=\\s*['"]([^'"]+)['"]/);
-
-   if (match && match[1] !== APP_VERSION) {
-
-     forceAppUpdate();
-
-   }
-
- } catch (e) {}
-
-}, 30000);
-
-
 
 async function forceAppUpdate() {
-
- save();
-
- localStorage.setItem('mbAppVer', APP_VERSION);
-
- try {
-
-   if ('caches' in window) {
-
-     const keys = await caches.keys();
-
-     await Promise.all(keys.map(k => caches.delete(k)));
-
-   }
-
-   if ('serviceWorker' in navigator) {
-
-     const regs = await navigator.serviceWorker.getRegistrations();
-
-     await Promise.all(regs.map(r => r.unregister()));
-
-   }
-
- } catch (e) {}
-
- const baseUrl = location.href.split('?')[0];
-
- location.replace(baseUrl + '?v=' + Date.now());
-
+  save();
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+  } catch (e) {}
+  const baseUrl = location.href.split('?')[0];
+  location.replace(baseUrl + '?v=' + Date.now());
 }
-
 
 
 function exportAccountCode() {
