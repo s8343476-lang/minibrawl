@@ -67,7 +67,7 @@
 
  #bh { right: 84px; bottom: 88px; width: 48px; height: 48px; background: rgba(190,46,221,0.85); font-size: 11px; }
 
- #msg { position: fixed; font-size: 20px; font-weight: bold; text-align: center; background: rgba(30,39,46,0.95); padding: 14px; border-radius: 12px; border: 3px solid #feca57; display: none; z-index: 20; max-width: 90vw; }
+ #msg { position: fixed; font-size: 20px; font-weight: bold; text-align: center; background: rgba(30,39,46,0.95); padding: 14px; border-radius: 12px; border: 3px solid #feca57; display: none; z-index: 9999; pointer-events: auto; max-width: 90vw; }
 
  .sm { padding: 6px 12px; font-size: 12px; font-weight: bold; background: #576574; color: white; border: none; border-radius: 6px; cursor: pointer; margin: 3px; }
 
@@ -2921,7 +2921,18 @@ function quickPlay() {
 
 
 
-function go(id) { play = false; msg.style.display = 'none'; save(); document.querySelectorAll('.scr').forEach(s => s.classList.remove('on')); document.getElementById(id).classList.add('on'); }
+function go(id) {
+  play = false;
+  over = false;
+  clearTimeout(window._roomBackTmr);
+  if (msg) msg.style.display = 'none';
+  if (id === 's3') uiChar();
+  save();
+  document.querySelectorAll('.scr').forEach(s => s.classList.remove('on'));
+  const target = document.getElementById(id);
+  if (target) target.classList.add('on');
+}
+document.getElementById(id).classList.add('on'); }
 
 function setStg(s, el) { stg = s; document.querySelectorAll('.stg').forEach(b => b.classList.remove('sel')); el.classList.add('sel'); }
 
