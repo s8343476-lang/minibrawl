@@ -6173,129 +6173,87 @@ function unstuck(c) {
 
 
 function end(txt, rank) {
+  over = true;
+  try {
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const pr = (sv.c && sv.c[ck]) || 0;
+    let df = 0, win = false;
+    if (curMd === 'royale' && rank) {
+      const rTable = [14, 10, 6, -3, -5, -7, -9, -11, -13, -15];
+      df = rTable[Math.min(9, rank - 1)] ?? -5;
+      win = rank <= 3;
+      txt = rank === 1 ? `バトロワ 1位獲得！👑 (+${df}🏆)` : `バトロワ ${rank}位！`;
+    } else {
+      win = txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐');
+      const tier = Math.floor(pr / 100);
+      const modeBaseWin = (curMd === 'ko' || curMd === 'duel' || curMd === 'boss') ? 12 : (curMd === 'heist' || curMd === 'bomb' ? 10 : 9);
+      df = win ? Math.max(5, modeBaseWin - Math.floor(tier * 0.8)) : -Math.min(12, 4 + tier);
+    }
+    if (!sv.st) sv.st = { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 };
+    if (win) {
+      sv.st.wins = (sv.st.wins || 0) + 1;
+      sv.st.streak = (sv.st.streak || 0) + 1;
+      if (sv.st.streak > (sv.st.maxStreak || 0)) sv.st.maxStreak = sv.st.streak;
+    } else {
+      sv.st.streak = 0;
+    }
 
- over = true;
+    const nx = Math.max(0, pr + df);
+    let mvp = ch[0] || pl;
+    ch.forEach(c => { if (c && mvp && c.dmgDealt > mvp.dmgDealt) mvp = c; });
+    const isMvp = mvp && mvp.isP;
+    const isBossWin = (curMd === 'boss' && win);
+    const bonus = isBossWin ? (150 + Math.floor((sv.t || 0) / 50) * 20) : ((win ? 25 : 5) + (isMvp ? 15 : 0));
+    const ppGain = isBossWin ? (60 + Math.floor((sv.t || 0) / 50) * 10) : ((win ? 10 : 3) + (isMvp ? 5 : 0));
 
- const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md)), pr = sv.c[ck] || 0;
+    let resLine = '';
+    if (md === 'ranked') {
+      const rkGain = win ? (45 + (isMvp ? 15 : 0)) : -Math.min(30, Math.floor((sv.rkPt || 0) / 80) + 10);
+      sv.rkPt = Math.max(0, (sv.rkPt || 0) + rkGain);
+      const rkCoins = (win ? 80 : 15) + (isMvp ? 30 : 0);
+      const rkPp = (win ? 30 : 5) + (isMvp ? 10 : 0);
+      sv.cn = (sv.cn || 0) + rkCoins;
+      sv.pp = (sv.pp || 0) + rkPp;
+      resLine = `⚔️ガチバ: ${rkGain >= 0 ? '+' + rkGain : rkGain}pt (${rankedTitle(sv.rkPt)}) ｜ +${rkCoins}🪙 +${rkPp}⚡PP`;
+    } else {
+      if (!sv.c) sv.c = {};
+      sv.c[ck] = nx;
+      sv.t = Math.max(0, (sv.t || 0) + df);
+      sv.cn = (sv.cn || 0) + bonus;
+      sv.pp = (sv.pp || 0) + ppGain;
+      sv.psXp = (sv.psXp || 0) + (win ? 60 : 25);
+      resLine = `${df >= 0 ? '+' + df : df}🏆 (${nx}/${rnk(nx)}) +${bonus}🪙 +${ppGain}⚡PP`;
+    }
 
- let df = 0, win = false;
+    // バトル後に少しずつ新キャラが解放される（勝利時35%、敗北時10%）
+    let unlockBanner = '';
+    const dropChance = win ? 0.35 : 0.10;
+    if (Math.random() < dropChance) {
+      const gotChar = unlockRandomChar(true);
+      if (gotChar && C[gotChar]) {
+        unlockBanner = `<div style="background:#2ecc71;color:#1e272e;font-weight:bold;padding:4px 8px;border-radius:6px;margin-top:4px;font-size:13px;">🎉 新キャラ「${C[gotChar].n}」を解放しました！</div>`;
+      }
+    }
+    save();
 
- if (curMd === 'royale' && rank) {
-
-   const rTable = [14, 10, 6, -3, -5, -7, -9, -11, -13, -15];
-
-   df = rTable[Math.min(9, rank - 1)] ?? -5;
-
-   win = rank <= 3;
-
-   txt = rank === 1 ? `バトロワ 1位獲得！👑 (+${df}🏆)` : `バトロワ ${rank}位！`;
-
- } else {
-
-   win = txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐');
-
-   const tier = Math.floor(pr / 100);
-
-   const modeBaseWin = (curMd === 'ko' || curMd === 'duel' || curMd === 'boss') ? 12 : (curMd === 'heist' || curMd === 'bomb' ? 10 : 9);
-
-   df = win ? Math.max(5, modeBaseWin - Math.floor(tier * 0.8)) : -Math.min(12, 4 + tier);
-
- }
-
- if (!sv.st) sv.st = { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 };
-
- if (win) { sv.st.wins = (sv.st.wins || 0) + 1; sv.st.streak = (sv.st.streak || 0) + 1; if (sv.st.streak > (sv.st.maxStreak || 0)) sv.st.maxStreak = sv.st.streak; }
-
- else sv.st.streak = 0;
-
-
-
- const nx = Math.max(0, pr + df);
-
- let mvp = ch.at(0); ch.forEach(c => { if (c.dmgDealt > mvp.dmgDealt) mvp = c; });
-
- const isMvp = mvp && mvp.isP;
-
- const isBossWin = (curMd === 'boss' && win);
-
- const bonus = isBossWin ? (150 + Math.floor((sv.t || 0) / 50) * 20) : ((win ? 25 : 5) + (isMvp ? 15 : 0));
-
- const ppGain = isBossWin ? (60 + Math.floor((sv.t || 0) / 50) * 10) : ((win ? 10 : 3) + (isMvp ? 5 : 0));
-
-
-
- let resLine = '';
-
- if (md === 'ranked') {
-
-   const rkGain = win ? (45 + (isMvp ? 15 : 0)) : -Math.min(30, Math.floor((sv.rkPt || 0) / 80) + 10);
-
-   sv.rkPt = Math.max(0, (sv.rkPt || 0) + rkGain);
-
-   const rkCoins = (win ? 80 : 15) + (isMvp ? 30 : 0);
-
-   const rkPp = (win ? 30 : 5) + (isMvp ? 10 : 0);
-
-   sv.cn = (sv.cn || 0) + rkCoins;
-
-   sv.pp = (sv.pp || 0) + rkPp;
-
-   resLine = `⚔️ガチバ: ${rkGain >= 0 ? '+' + rkGain : rkGain}pt (${rankedTitle(sv.rkPt)}) ｜ +${rkCoins}🪙 +${rkPp}⚡PP`;
-
- } else {
-
-   sv.c[ck] = nx; sv.t = Math.max(0, sv.t + df);
-
-   sv.cn = (sv.cn || 0) + bonus; sv.pp = (sv.pp || 0) + ppGain;
-
-   resLine = `${df >= 0 ? '+' + df : df}🏆 (${nx}/${rnk(nx)}) +${bonus}🪙 +${ppGain}⚡PP`;
-
- }
-
- // ★追加：バトル後に少しずつ新キャラが解放される（勝利時35%、敗北時10%）
-
- let unlockBanner = '';
-
- const dropChance = win ? 0.35 : 0.10;
-
- if (Math.random() < dropChance) {
-
-   const gotChar = unlockRandomChar(true);
-
-   if (gotChar) {
-
-     unlockBanner = `<div style="background:#2ecc71;color:#1e272e;font-weight:bold;padding:4px 8px;border-radius:6px;margin-top:4px;font-size:13px;">🎉 新キャラ「${C[gotChar].n}」を解放しました！</div>`;
-
-   }
-
- }
-
- save();
-
- if (md === 'online') {
-
-   msg.innerHTML = txt + '<div style="font-size:13px;color:#0abde3;margin-top:4px;">⭐ MVP: ' + mvp.nm + ' (' + mvp.c.n + ' / 与ダメ:' + mvp.dmgDealt + ') ⭐</div>' + unlockBanner + '<div style="font-size:14px;color:#1dd1a1;margin-top:8px;">3秒後にコード部屋へ戻ります...</div>';
-
-   msg.style.display = 'block';
-
-   if (netRole === 'host') {
-
-     sendNet({ t: 'sync', onMode: onMode, stg: stg, peers: netPeers, ch: ch.map(c => ({ x: Math.round(c.x), y: Math.round(c.y), hp: Math.ceil(c.hp), mhp: c.mhp, am: c.am, mam: c.mam, ul: Math.floor(c.ul), hc: Math.floor(c.hc), hct: c.hct, gd: c.gd, gm: c.gm, dead: c.dead, col: c.col, k: c.k, nm: c.nm, ttl: c.ttl })), bl: [], gm: gm, ball: ball, bB: bB, rB: rB, bG: bG, rG: rG, bZ: bZ, rZ: rZ, gas: Math.round(gas), over: true, msg: msg.innerHTML });
-
-     window._roomBackTmr = setTimeout(() => returnToRoomAfterMatch(), 3000);
-
-   }
-
- } else {
-
-   msg.innerHTML = txt + '<div style="font-size:13px;color:#0abde3;margin-top:4px;">⭐ MVP: ' + mvp.nm + ' (' + mvp.c.n + ' / 与ダメ:' + mvp.dmgDealt + ') ⭐</div>' + unlockBanner + '<div style="font-size:15px;color:#feca57;margin:6px 0;">' + resLine + '</div><button class="sm" style="background:#ff9f43;color:#1e272e;" onclick="reset()">もう一度</button><button class="sm" onclick="go(\'s3\')">キャラ変更</button><button class="sm" onclick="go(\'s2\')">モード変更</button><button class="sm" style="background:#1dd1a1;color:#1e272e;" onclick="go(\'s1\')">ロビーに戻る</button>';
-
-   msg.style.display = 'block';
-
- }
-
+    const mvpHtml = mvp ? `<div style="font-size:13px;color:#0abde3;margin-top:4px;">⭐ MVP: ${mvp.nm} (${mvp.c ? mvp.c.n : ''} / 与ダメ:${mvp.dmgDealt || 0}) ⭐</div>` : '';
+    if (md === 'online') {
+      msg.innerHTML = txt + mvpHtml + unlockBanner + '<div style="font-size:14px;color:#1dd1a1;margin-top:8px;">3秒後にコード部屋へ戻ります...</div>';
+      msg.style.display = 'block';
+      if (netRole === 'host') {
+        sendNet({ t: 'sync', onMode: onMode, stg: stg, peers: netPeers, ch: ch.map(c => ({ x: Math.round(c.x), y: Math.round(c.y), hp: Math.ceil(c.hp), mhp: c.mhp, am: c.am, mam: c.mam, ul: Math.floor(c.ul), hc: Math.floor(c.hc), hct: c.hct, gd: c.gd, gm: c.gm, dead: c.dead, col: c.col, k: c.k, nm: c.nm, ttl: c.ttl })), bl: [], gm: gm, ball: ball, bB: bB, rB: rB, bG: bG, rG: rG, bZ: bZ, rZ: rZ, gas: Math.round(gas), over: true, msg: msg.innerHTML });
+        window._roomBackTmr = setTimeout(() => returnToRoomAfterMatch(), 3000);
+      }
+    } else {
+      msg.innerHTML = txt + mvpHtml + unlockBanner + '<div style="font-size:15px;color:#feca57;margin:6px 0;">' + resLine + '</div><button class="sm" style="background:#ff9f43;color:#1e272e;" onclick="reset()">もう一度</button><button class="sm" onclick="go(\'s3\')">キャラ変更</button><button class="sm" onclick="go(\'s2\')">モード変更</button><button class="sm" style="background:#1dd1a1;color:#1e272e;" onclick="go(\'s1\')">ロビーに戻る</button>';
+      msg.style.display = 'block';
+    }
+  } catch (err) {
+    console.error(err);
+    msg.innerHTML = txt + '<div style="margin-top:8px;"><button class="sm" style="background:#1dd1a1;color:#1e272e;" onclick="go(\'s1\')">ロビーに戻る</button></div>';
+    msg.style.display = 'block';
+  }
 }
-
 function drw() {
 
  if (!play) return;
