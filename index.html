@@ -6208,54 +6208,27 @@ function drw() {
 
  ctx.save(); ctx.translate(-cam.x, -cam.y);
 
- const inView = (x, y, pad = 120) => x >= cam.x - pad && x <= cam.x + 800 + pad && y >= cam.y - pad && y <= cam.y + 520 + pad;
+  // 壁・草むら・水たまりも「画面に映っているものだけ」描画する（超軽量化）
+  const inViewRect = (o) => o.x + (o.w || 40) >= cam.x - 60 && o.x <= cam.x + 860 && o.y + (o.h || 40) >= cam.y - 60 && o.y <= cam.y + 580;
 
+  waters.forEach(w => { if (!inViewRect(w)) return; ctx.fillStyle = 'rgba(9, 132, 227, 0.65)'; ctx.fillRect(w.x, w.y, w.w, w.h); });
+  spads.forEach(s => { if (!inViewRect(s)) return; ctx.fillStyle = 'rgba(254,202,87,0.55)'; ctx.fillRect(s.x, s.y, s.w, s.h); });
+  pads.forEach(p => { if (!inView(p.x, p.y, 40)) return; const cd = pl && pl.pcd > 0; ctx.fillStyle = cd ? '#576574' : '#1dd1a1'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 7); ctx.fill(); });
+  warps.forEach(w => { if (!inView(w.x, w.y, 40)) return; const cd = pl && pl.wcd > 0; ctx.fillStyle = cd ? '#576574' : w.col; ctx.beginPath(); ctx.arc(w.x, w.y, 24, 0, 7); ctx.fill(); });
 
-
- ctx.strokeStyle = '#ee5253'; ctx.lineWidth = 6; ctx.strokeRect(0, 0, MW, MH);
-
- if (curMd === 'gem') { ctx.fillStyle = '#5f27cd'; ctx.beginPath(); ctx.arc(1600, 1040, 45, 0, 7); ctx.fill(); ctx.strokeStyle = '#1dd1a1'; ctx.lineWidth = 3; ctx.stroke(); }
-
- if (curMd === 'ball') { ctx.fillStyle = 'rgba(0,210,211,0.4)'; ctx.fillRect(0, 760, 35, 560); ctx.fillStyle = 'rgba(255,107,107,0.4)'; ctx.fillRect(MW - 35, 760, 35, 560); }
-
- if (curMd === 'zone') { ctx.fillStyle = 'rgba(224,86,253,0.25)'; ctx.beginPath(); ctx.arc(1600, 1040, 280, 0, 7); ctx.fill(); ctx.strokeStyle = '#e056fd'; ctx.lineWidth = 4; ctx.stroke(); }
-
- if (curMd === 'bomb') { ctx.fillStyle = 'rgba(0,210,211,0.25)'; ctx.fillRect(0, 0, 320, MH); ctx.fillStyle = 'rgba(255,107,107,0.25)'; ctx.fillRect(2880, 0, 320, MH); }
-
-
-
- waters.forEach(w => { ctx.fillStyle = 'rgba(9, 132, 227, 0.65)'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#74b9ff'; ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h); ctx.fillStyle = '#dfe6e9'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🌊水', w.x + w.w / 2, w.y + w.h / 2 + 4); });
-
- spads.forEach(s => { ctx.fillStyle = 'rgba(254,202,87,0.55)'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.fillStyle = '#1e272e'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('⚡加速', s.x + s.w / 2, s.y + s.h / 2 + 5); });
-
- pads.forEach(p => { const cd = pl && pl.pcd > 0; ctx.fillStyle = cd ? '#576574' : '#1dd1a1'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = '#1e272e'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(cd ? '⏳' : '▲', p.x, p.y + 4); });
-
- warps.forEach(w => { const cd = pl && pl.wcd > 0; ctx.fillStyle = cd ? '#576574' : w.col; ctx.beginPath(); ctx.arc(w.x, w.y, 24, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(cd ? '⏳' : '🌀', w.x, w.y + 4); });
-
-
-
- pools.forEach(p => {
-   ctx.fillStyle = p.isOil ? (p.ignited ? 'rgba(255,107,107,0.6)' : 'rgba(30,39,46,0.75)') : 'rgba(155,89,182,0.45)';
-   ctx.beginPath(); ctx.arc(p.x, p.y, 58, 0, 7); ctx.fill();
- });
-
- mines.forEach(m => { if (pl && m.tm === pl.tm) { ctx.fillStyle = '#ee5253'; ctx.beginPath(); ctx.arc(m.x, m.y, 10, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke(); } });
-
- sf.forEach(s => { ctx.fillStyle = s.tm === 'blue' ? '#0abde3' : '#ee5253'; ctx.fillRect(s.x - 36, s.y - 36, 72, 72); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('金庫', s.x, s.y + 5); });
-
- ctx.fillStyle = '#8395a7'; wl.forEach(w => { ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeRect(w.x, w.y, w.w, w.h); });
-
- bwl.forEach(w => { ctx.fillStyle = '#e17055'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#fff'; ctx.strokeRect(w.x, w.y, w.w, w.h); });
-
- bx.forEach(b => { ctx.fillStyle = '#cd6133'; ctx.fillRect(b.x - 20, b.y - 20, 40, 40); });
-
- gm.forEach(g => { ctx.fillStyle = '#1dd1a1'; ctx.beginPath(); ctx.arc(g.x, g.y, 10, 0, 7); ctx.fill(); });
-
- cb.forEach(c => { ctx.fillStyle = '#2ecc71'; ctx.fillRect(c.x - 10, c.y - 10, 20, 20); });
-
- orbs.forEach(o => { ctx.fillStyle = '#a29bfe'; ctx.beginPath(); ctx.arc(o.x, o.y, 11, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke(); });
-
-
+  pools.forEach(p => {
+    if (!inView(p.x, p.y, 70)) return;
+    ctx.fillStyle = p.isOil ? (p.ignited ? 'rgba(255,107,107,0.6)' : 'rgba(30,39,46,0.75)') : 'rgba(155,89,182,0.45)';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 58, 0, 7); ctx.fill();
+  });
+  mines.forEach(m => { if (pl && m.tm === pl.tm && inView(m.x, m.y, 30)) { ctx.fillStyle = '#ee5253'; ctx.beginPath(); ctx.arc(m.x, m.y, 10, 0, 7); ctx.fill(); } });
+  sf.forEach(s => { if (!inView(s.x, s.y, 60)) return; ctx.fillStyle = s.tm === 'blue' ? '#0abde3' : '#ee5253'; ctx.fillRect(s.x - 36, s.y - 36, 72, 72); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('金庫', s.x, s.y + 5); });
+  ctx.fillStyle = '#8395a7'; wl.forEach(w => { if (inViewRect(w)) ctx.fillRect(w.x, w.y, w.w, w.h); });
+  bwl.forEach(w => { if (!inViewRect(w)) return; ctx.fillStyle = '#e17055'; ctx.fillRect(w.x, w.y, w.w, w.h); });
+  bx.forEach(b => { if (inView(b.x, b.y, 40)) { ctx.fillStyle = '#cd6133'; ctx.fillRect(b.x - 20, b.y - 20, 40, 40); } });
+  gm.forEach(g => { if (inView(g.x, g.y, 30)) { ctx.fillStyle = '#1dd1a1'; ctx.beginPath(); ctx.arc(g.x, g.y, 10, 0, 7); ctx.fill(); } });
+  cb.forEach(c => { if (inView(c.x, c.y, 30)) { ctx.fillStyle = '#2ecc71'; ctx.fillRect(c.x - 10, c.y - 10, 20, 20); } });
+  orbs.forEach(o => { if (inView(o.x, o.y, 30)) { ctx.fillStyle = '#a29bfe'; ctx.beginPath(); ctx.arc(o.x, o.y, 11, 0, 7); ctx.fill(); } });
 
  ch.forEach(c => {
 
