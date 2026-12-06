@@ -6211,10 +6211,10 @@ function drw() {
   const inView = (x, y, pad = 120) => x >= cam.x - pad && x <= cam.x + 800 + pad && y >= cam.y - pad && y <= cam.y + 520 + pad;
   const inViewRect = (o) => o.x + (o.w || 40) >= cam.x - 60 && o.x <= cam.x + 860 && o.y + (o.h || 40) >= cam.y - 60 && o.y <= cam.y + 580;
 
-  waters.forEach(w => { if (!inViewRect(w)) return; ctx.fillStyle = 'rgba(9, 132, 227, 0.65)'; ctx.fillRect(w.x, w.y, w.w, w.h); });
-  spads.forEach(s => { if (!inViewRect(s)) return; ctx.fillStyle = 'rgba(254,202,87,0.55)'; ctx.fillRect(s.x, s.y, s.w, s.h); });
-  pads.forEach(p => { if (!inView(p.x, p.y, 40)) return; const cd = pl && pl.pcd > 0; ctx.fillStyle = cd ? '#576574' : '#1dd1a1'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 7); ctx.fill(); });
-  warps.forEach(w => { if (!inView(w.x, w.y, 40)) return; const cd = pl && pl.wcd > 0; ctx.fillStyle = cd ? '#576574' : w.col; ctx.beginPath(); ctx.arc(w.x, w.y, 24, 0, 7); ctx.fill(); });
+  waters.forEach(w => { if (!inViewRect(w)) return; ctx.fillStyle = 'rgba(9, 132, 227, 0.65)'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#74b9ff'; ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h); ctx.fillStyle = '#dfe6e9'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🌊水', w.x + w.w / 2, w.y + w.h / 2 + 4); });
+  spads.forEach(s => { if (!inViewRect(s)) return; ctx.fillStyle = 'rgba(254,202,87,0.55)'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.fillStyle = '#1e272e'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('⚡加速', s.x + s.w / 2, s.y + s.h / 2 + 5); });
+  pads.forEach(p => { if (!inView(p.x, p.y, 40)) return; const cd = pl && pl.pcd > 0; ctx.fillStyle = cd ? '#576574' : '#1dd1a1'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = '#1e272e'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(cd ? '⏳' : '▲', p.x, p.y + 4); });
+  warps.forEach(w => { if (!inView(w.x, w.y, 40)) return; const cd = pl && pl.wcd > 0; ctx.fillStyle = cd ? '#576574' : w.col; ctx.beginPath(); ctx.arc(w.x, w.y, 24, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(cd ? '⏳' : '🌀', w.x, w.y + 4); });
 
   pools.forEach(p => {
     if (!inView(p.x, p.y, 70)) return;
