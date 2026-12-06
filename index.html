@@ -6208,7 +6208,7 @@ function drw() {
 
  ctx.save(); ctx.translate(-cam.x, -cam.y);
 
-  // 壁・草むら・水たまりも「画面に映っているものだけ」描画する（超軽量化）
+  const inView = (x, y, pad = 120) => x >= cam.x - pad && x <= cam.x + 800 + pad && y >= cam.y - pad && y <= cam.y + 520 + pad;
   const inViewRect = (o) => o.x + (o.w || 40) >= cam.x - 60 && o.x <= cam.x + 860 && o.y + (o.h || 40) >= cam.y - 60 && o.y <= cam.y + 580;
 
   waters.forEach(w => { if (!inViewRect(w)) return; ctx.fillStyle = 'rgba(9, 132, 227, 0.65)'; ctx.fillRect(w.x, w.y, w.w, w.h); });
