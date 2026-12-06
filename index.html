@@ -5129,6 +5129,22 @@ function ult(sh, tx, ty) {
     pp.push({ x: sh.x, y: sh.y - 25, t: '🌪️砂嵐展開(味方隠密)!', l: 40, c: '#feca57' });
     return;
   }
+  // ★本家再現ウルト：ミスターPのポーター基地設置（一定間隔でミニロボ出撃）
+  if (sh.k === 'mrp') {
+    const baseObj = mk(sh.x + 24, sh.y, sh.col, sh.tm, false, 'asn', 0, 0, ['spd', 'dmg'], sh.nm + 'のポーター基地', sh.lv, '', true, sh.prst);
+    baseObj.s = 0.001; baseObj.isPorterBase = true; baseObj.spawnT = 180;
+    ch.push(baseObj);
+    pp.push({ x: sh.x, y: sh.y - 25, t: '🐧ポーター基地設置!', l: 35, c: '#0abde3' });
+    return;
+  }
+  // ★本家再現ウルト：アンバーの可燃性オイル投擲（地面にオイルを撒き、火炎弾で引火大炎上）
+  if (sh.k === 'amb') {
+    const ox = sh.x + Math.cos(Math.atan2(ry - sh.y, rx - sh.x)) * 140;
+    const oy = sh.y + Math.sin(Math.atan2(ry - sh.y, rx - sh.x)) * 140;
+    pools.push({ x: ox, y: oy, tm: sh.tm, sh: sh, d: 6, l: 480, isOil: true, ignited: false });
+    pp.push({ x: ox, y: oy - 20, t: '🛢️オイル散布!', l: 35, c: '#ff9f43' });
+    return;
+  }
 
  if (ut === 'heal') {
 
@@ -5295,7 +5311,15 @@ function hit(att, tgt, raw) {
     }
     // ▼ ここに貼り付け ▼
     if (att.k === 'crw') tgt.psnT = 240;
-  }
+    // ★本家再現：ルーは攻撃命中で凍結ゲージ蓄積（100%で完全凍結スタン！）
+    if (att.k === 'lou') {
+      tgt.freeze = (tgt.freeze || 0) + 28;
+      if (tgt.freeze >= 100) {
+        tgt.freeze = 0;
+        tgt.stn = spKey(att) === 'stn2' ? 110 : 80;
+        pp.push({ x: tgt.x, y: tgt.y - 28, t: '🧊完全凍結!!', l: 35, c: '#48dbfb' });
+      }
+    }
 
 
 
@@ -5589,13 +5613,25 @@ function upd() {
 
 
  for (let i = pools.length - 1; i >= 0; i--) {
-
    const p = pools[i]; p.l--;
-
-   if (p.l % 30 === 0) ch.forEach(c => { if (!c.dead && c.tm !== p.tm && Math.hypot(c.x - p.x, c.y - p.y) < 55) hit(p.sh, c, p.d); });
-
+   // ★本家再現：アンバーのオイルに火炎弾(b.fir)が触れると引火して大炎上！
+   if (p.isOil && !p.ignited) {
+     const fireHit = bl.some(b => b.fir && b.sh && b.sh.tm === p.tm && Math.hypot(b.x - p.x, b.y - p.y) < 65);
+     if (fireHit) {
+       p.ignited = true; p.l = 180; p.d = 18;
+       spawnPtc(p.x, p.y, '#ff6b6b', 20, 6);
+       pp.push({ x: p.x, y: p.y - 22, t: '🔥オイル引火炎上!!', l: 35, c: '#ff6b6b' });
+     }
+   }
+   if (p.l % 30 === 0 && (!p.isOil || p.ignited)) {
+     ch.forEach(c => {
+       if (!c.dead && c.tm !== p.tm && Math.hypot(c.x - p.x, c.y - p.y) < 60) {
+         hit(p.sh, c, p.d);
+         if (p.ignited) c.brn = 120;
+       }
+     });
+   }
    if (p.l <= 0) pools.splice(i, 1);
-
  }
 
 
@@ -5672,6 +5708,18 @@ function upd() {
 
    if (c.hct > 0) c.hct--; if (c.shd > 0) c.shd--; if (c.slw > 0) c.slw--; if (c.stn > 0) c.stn--; if (c.inv > 0) c.inv--; if (c.spdB > 0) c.spdB--; if (c.rpd > 0) c.rpd--; if (c.visT > 0) c.visT--;
     if (c.hotdog > 0) c.hotdog--;
+    // ★本家再現：ミスターPのポーター基地から一定間隔でミニロボ出撃
+    if (c.isPorterBase && !c.dead) {
+      c.spawnT = (c.spawnT || 180) - 1;
+      if (c.spawnT <= 0) {
+        c.spawnT = 240;
+        const pBot = mk(c.x + 18, c.y, c.col, c.tm, false, 'asn', 0, 0, ['spd', 'dmg'], 'ポーターロボ', c.lv, '', true, c.prst);
+        pBot.mhp = Math.round(pBot.mhp * 0.55); pBot.hp = pBot.mhp; pBot.r = 13;
+        ch.push(pBot);
+        pp.push({ x: c.x, y: c.y - 24, t: '🐧ロボ出撃!', l: 25, c: '#0abde3' });
+      }
+    }
+
     // ★本家再現第2弾：メロディーの周囲回転音符オーブ（最大3個）
     if (c.k === 'mld' && c.mldNotes > 0 && !c.dead) {
       for (let n = 0; n < c.mldNotes; n++) {
@@ -6267,7 +6315,10 @@ function drw() {
 
 
 
- pools.forEach(p => { ctx.fillStyle = 'rgba(155,89,182,0.45)'; ctx.beginPath(); ctx.arc(p.x, p.y, 55, 0, 7); ctx.fill(); });
+ pools.forEach(p => {
+   ctx.fillStyle = p.isOil ? (p.ignited ? 'rgba(255,107,107,0.6)' : 'rgba(30,39,46,0.75)') : 'rgba(155,89,182,0.45)';
+   ctx.beginPath(); ctx.arc(p.x, p.y, 58, 0, 7); ctx.fill();
+ });
 
  mines.forEach(m => { if (pl && m.tm === pl.tm) { ctx.fillStyle = '#ee5253'; ctx.beginPath(); ctx.arc(m.x, m.y, 10, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke(); } });
 
