@@ -2928,12 +2928,17 @@ function go(id) {
   clearTimeout(window._roomBackTmr);
   if (msg) msg.style.display = 'none';
   if (id === 's3') uiChar();
-  save();
-  document.querySelectorAll('.scr').forEach(s => s.classList.remove('on'));
+  document.querySelectorAll('.scr').forEach(s => {
+    s.classList.remove('on');
+    s.style.display = 'none';
+  });
   const target = document.getElementById(id);
-  if (target) target.classList.add('on');
+  if (target) {
+    target.classList.add('on');
+    target.style.display = 'flex';
+  }
+  save();
 }
-
 function setStg(s, el) { stg = s; document.querySelectorAll('.stg').forEach(b => b.classList.remove('sel')); el.classList.add('sel'); }
 
 function setMd(m) { md = m; inOnlineRoom = false; go('s1'); }function start() { if (md === 'online') { go('s5'); } else { go('g-scr'); play = true; reset(); } }
