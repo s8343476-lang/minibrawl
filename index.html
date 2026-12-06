@@ -1751,7 +1751,7 @@ function renderRankedDraft() {
 
 
 
- Object.keys(C).forEach(k => {
+  Object.keys(C).filter(k => k !== 'suramaru_god' && k !== 'banana_god').forEach(k => {
 
    const lv = getLv(k);
 
@@ -4598,6 +4598,7 @@ function wave(sh, tx, ty, isU) {
  const bf = sh.buff; if (!isU && bf) sh.buff = 0;
 
  let ml = sh.mul * (1 + sh.pwr * 0.12) * (isH ? 1.25 : 1) * (hasGr(sh, 'dmg') && sh.hp <= sh.mhp * 0.5 ? 1.2 : 1);
+  if (ch.some(b => b.isBooster && !b.dead && b.tm === sh.tm && Math.hypot(b.x - sh.x, b.y - sh.y) < 180)) ml *= 1.35;
 
  let flat = (sp === 'atk5' ? 5 : (sp === 'atk6' ? 6 : (sp === 'atk2' ? 2 : 0))) + (sp === 'bush15' && inB(sh) ? 15 : 0) + (bf === 'pow25' ? 25 : 0);
 
@@ -5145,6 +5146,25 @@ function ult(sh, tx, ty) {
     pp.push({ x: ox, y: oy - 20, t: '🛢️オイル散布!', l: 35, c: '#ff9f43' });
     return;
   }
+  // ★本家再現ウルト：ボウの3連トラップ地雷設置
+  if (sh.k === 'bzz2') {
+    const a = Math.atan2(ry - sh.y, rx - sh.x);
+    const cx = sh.x + Math.cos(a) * 160, cy = sh.y + Math.sin(a) * 160;
+    for (let m = -1; m <= 1; m++) {
+      const ma = a + m * 0.5;
+      mines.push({ x: cx + Math.cos(ma) * 32, y: cy + Math.sin(ma) * 32, tm: sh.tm, d: Math.round(42 * sh.mul), sh: sh });
+    }
+    pp.push({ x: cx, y: cy - 25, t: '💣3連トラップ設置!', l: 35, c: '#feca57' });
+    return;
+  }
+  // ★本家再現ウルト：8ビットのダメージブースター設置（範囲内の味方の火力+35%）
+  if (sh.k === 'bit') {
+    const bstObj = mk(sh.x + 22, sh.y, '#00d2d3', sh.tm, false, 'bal', 0, 0, ['shd', 'shd'], sh.nm + 'のブースター', sh.lv, '', true, sh.prst);
+    bstObj.s = 0.001; bstObj.isBooster = true; bstObj.am = 0; bstObj.mam = 0;
+    ch.push(bstObj);
+    pp.push({ x: sh.x, y: sh.y - 25, t: '📡ダメージブースター設置!', l: 35, c: '#00d2d3' });
+    return;
+  }
 
  if (ut === 'heal') {
 
@@ -5320,8 +5340,7 @@ function hit(att, tgt, raw) {
         pp.push({ x: tgt.x, y: tgt.y - 28, t: '🧊完全凍結!!', l: 35, c: '#48dbfb' });
       }
     }
-
-
+  } // ← この閉じカッコ } を1つ追加！
 
   if (tgt.hp <= 0) {
     // ★本家再現：ダグのホットドッグ効果中は倒されてもその場でHP100%復活！
@@ -6085,7 +6104,7 @@ function upd() {
 
    document.getElementById('rs').textContent = '無限リスポーン';
 
-   document.getElementById('st').innerHTML = '<button class="sm" style="background:#ee5253;padding:2px 8px;margin:0;" onclick="go(\\'s1\\')">訓練終了</button>';
+   document.getElementById('st').innerHTML = '<button class="sm" style="background:#ee5253;padding:2px 8px;margin:0;" onclick="go(\'s1\')">訓練終了</button>';
 
  }
 
@@ -6269,7 +6288,7 @@ function end(txt, rank) {
 
  } else {
 
-   msg.innerHTML = txt + '<div style="font-size:13px;color:#0abde3;margin-top:4px;">⭐ MVP: ' + mvp.nm + ' (' + mvp.c.n + ' / 与ダメ:' + mvp.dmgDealt + ') ⭐</div>' + unlockBanner + '<div style="font-size:15px;color:#feca57;margin:6px 0;">' + resLine + '</div><button class="sm" style="background:#ff9f43;color:#1e272e;" onclick="reset()">もう一度</button><button class="sm" onclick="go(\\'s3\\')">キャラ変更</button><button class="sm" onclick="go(\\'s2\\')">モード変更</button><button class="sm" style="background:#1dd1a1;color:#1e272e;" onclick="go(\\'s1\\')">ロビーに戻る</button>';
+   msg.innerHTML = txt + '<div style="font-size:13px;color:#0abde3;margin-top:4px;">⭐ MVP: ' + mvp.nm + ' (' + mvp.c.n + ' / 与ダメ:' + mvp.dmgDealt + ') ⭐</div>' + unlockBanner + '<div style="font-size:15px;color:#feca57;margin:6px 0;">' + resLine + '</div><button class="sm" style="background:#ff9f43;color:#1e272e;" onclick="reset()">もう一度</button><button class="sm" onclick="go(\'s3\')">キャラ変更</button><button class="sm" onclick="go(\'s2\')">モード変更</button><button class="sm" style="background:#1dd1a1;color:#1e272e;" onclick="go(\'s1\')">ロビーに戻る</button>';
 
    msg.style.display = 'block';
 
@@ -6395,6 +6414,8 @@ function drw() {
    if (c.ul >= 100) { ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 5, 0, 7); ctx.stroke(); }
 
    if (c.shd > 0) { ctx.strokeStyle = '#54a0ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 7, 0, 7); ctx.stroke(); }
+    if (c.isBooster) { ctx.strokeStyle = 'rgba(224,86,253,0.75)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y, 180, 0, 7); ctx.stroke(); }
+
     if (c.k === 'mld' && c.mldNotes > 0) {
       for (let n = 0; n < c.mldNotes; n++) {
         const na = (tmr * 0.12) + (Math.PI * 2 / c.mldNotes) * n;
