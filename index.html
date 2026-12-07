@@ -5896,8 +5896,7 @@ function upd() {
 
        else if (curMd === 'heist') { const s = sf.find(x => x.tm !== c.tm); if (s) { tx = s.x; ty = s.y; if (Math.hypot(tx - c.x, ty - c.y) < 380) sht(c, tx, ty, false); } }
 
-       else if (curMd === 'gem' && gm.length > 0 && Math.random() < 0.7) { const g0 = gm.at(0); tx = g0.x; ty = g0.y; }
-
+else if (curMd === 'gem' && gm.length > 0 && Math.random() < 0.7) { const g0 = gm[0]; tx = g0.x; ty = g0.y; }
        else if (nr) { tx = nr.x; ty = nr.y; }
 
        if (!c.ball) {
@@ -6063,13 +6062,9 @@ function upd() {
     }
   } // ← この閉じカッコ } を1つ追加！
 
- for (let i = gm.length - 1; i >= 0; i--) ch.forEach(c => { const g = gm.at(i); if (!c.dead && g && Math.hypot(c.x - g.x, c.y - g.y) < c.r + 16) { c.gm++; gm.splice(i, 1); } });
-
- for (let i = cb.length - 1; i >= 0; i--) ch.forEach(c => { const x = cb.at(i); if (!c.dead && x && Math.hypot(c.x - x.x, c.y - x.y) < c.r + 18) { c.pwr++; c.mhp += 25; c.hp += 25; cb.splice(i, 1); } });
-
- for (let i = orbs.length - 1; i >= 0; i--) ch.forEach(c => { const o = orbs.at(i); if (!c.dead && o && c.tm === o.tm && Math.hypot(c.x - o.x, c.y - o.y) < c.r + 20) { c.hp = Math.min(c.mhp, c.hp + 50); c.ul = Math.min(100, c.ul + 25); pp.push({ x: c.x, y: c.y - 25, t: '魂吸収+50!', l: 30, c: '#a29bfe' }); orbs.splice(i, 1); } });
-
-
+for (let i = gm.length - 1; i >= 0; i--) ch.forEach(c => { const g = gm[i]; if (!c.dead && g && Math.hypot(c.x - g.x, c.y - g.y) < c.r + 16) { c.gm++; gm.splice(i, 1); } });
+for (let i = cb.length - 1; i >= 0; i--) ch.forEach(c => { const x = cb[i]; if (!c.dead && x && Math.hypot(c.x - x.x, c.y - x.y) < c.r + 18) { c.pwr++; c.mhp += 25; c.hp += 25; cb.splice(i, 1); } });
+for (let i = orbs.length - 1; i >= 0; i--) ch.forEach(c => { const o = orbs[i]; if (!c.dead && o && c.tm === o.tm && Math.hypot(c.x - o.x, c.y - o.y) < c.r + 20) { c.hp = Math.min(c.mhp, c.hp + 50); c.ul = Math.min(100, c.ul + 25); pp.push({ x: c.x, y: c.y - 25, t: '魂吸収+50!', l: 30, c: '#a29bfe' }); orbs.splice(i, 1); } });
 
  document.getElementById('hh').textContent = pl.lv < 11 ? 'HC:🔒' : (pl.hct > 0 ? 'HC:発動!' : 'HC:' + Math.floor(pl.hc) + '%');
 
@@ -6109,7 +6104,7 @@ function upd() {
 
  else if (curMd === 'bomb') { document.getElementById('ls').textContent = '青コア:2880m'; document.getElementById('rs').textContent = '赤コア:320m'; document.getElementById('st').textContent = bombObj && bombObj.h ? `設置中:${Math.ceil(bombObj.timer / 60)}秒` : '爆弾を運べ！'; }
 
- else if (curMd === 'royale') { const al = ch.filter(c => !c.dead && !c.isClone); document.getElementById('ls').textContent = '⚡' + pl.pwr; document.getElementById('rs').textContent = '生存:' + al.length + '/10'; document.getElementById('st').textContent = '生き残れ！'; if (al.length === 1) end(al.at(0).nm + ' の1位獲得！👑', 1); }
+else if (curMd === 'royale') { const al = ch.filter(c => !c.dead && !c.isClone); document.getElementById('ls').textContent = '⚡' + pl.pwr; document.getElementById('rs').textContent = '生存:' + al.length + '/10'; document.getElementById('st').textContent = '生き残れ！'; if (al.length === 1) end(al[0].nm + ' の1位獲得！👑', 1); }
 
  else if (curMd === 'duel') { document.getElementById('ls').textContent = '青:⚔️' + bG + '/3'; document.getElementById('rs').textContent = '赤:⚔️' + rG + '/3'; document.getElementById('st').textContent = '3本先取！'; }
 
@@ -6941,7 +6936,7 @@ function drw() {
 
  ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
 
- for (let i = pp.length - 1; i >= 0; i--) { const p = pp.at(i); ctx.fillStyle = p.c; ctx.fillText(p.t, p.x, p.y); p.y -= 0.8; p.l--; if (p.l <= 0) pp.splice(i, 1); }
+for (let i = pp.length - 1; i >= 0; i--) { const p = pp[i]; if (p) { ctx.fillStyle = p.c; ctx.fillText(p.t, p.x, p.y); p.y -= 0.8; p.l--; } if (!p || p.l <= 0) pp.splice(i, 1); }
 
  ctx.restore();
 
