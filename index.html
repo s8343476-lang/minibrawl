@@ -4762,6 +4762,35 @@ function wave(sh, tx, ty, isU) {
    return;
 
  }
+  // ★ジジ＆カグラ専用：周囲高速回転バレエ斬り（spin）
+  if (!isU && sh.c.t === 'spin') {
+    const spinRad = Math.round((rng * 2.2 + 34) * (sp === 'big' ? 1.25 : 1));
+    if (!window.lrFx) window.lrFx = [];
+    window.lrFx.push({ type: 'quake', x: sh.x, y: sh.y, rad: spinRad, col: '#ff9ff3', l: 10 });
+    spawnPtc(sh.x, sh.y, '#ff9ff3', 10, 5);
+
+    for (let wIdx = bwl.length - 1; wIdx >= 0; wIdx--) {
+      const bw = bwl[wIdx];
+      if (col(sh.x, sh.y, spinRad, bw.x, bw.y, bw.w, bw.h)) { bw.hp -= dmg; if (bw.hp <= 0) bwl.splice(wIdx, 1); }
+    }
+    sf.forEach(s => { if (s.tm !== sh.tm && Math.hypot(s.x - sh.x, s.y - sh.y) < spinRad + 36) s.hp -= dmg; });
+    for (let xIdx = bx.length - 1; xIdx >= 0; xIdx--) {
+      const x = bx[xIdx];
+      if (Math.hypot(x.x - sh.x, x.y - sh.y) < spinRad + 22) { x.hp -= dmg; if (x.hp <= 0) { cb.push({ x: x.x, y: x.y }); bx.splice(xIdx, 1); } }
+    }
+    let hitAny = false;
+    ch.forEach(t => {
+      if (t !== sh && !t.dead && t.tm !== sh.tm && Math.hypot(t.x - sh.x, t.y - sh.y) <= spinRad + t.r) {
+        hit(sh, t, dmg);
+        hitAny = true;
+      }
+    });
+    if (hitAny) {
+      const uGain = (sh.c && sh.c.tr === 'fastu' ? 95 : 22) * (hasGr(sh, 'ult') || spKey(sh) === 'ult20' ? 1.2 : 1);
+      sh.ul = Math.min(100, sh.ul + uGain);
+    }
+    return;
+  }
 
  // ★本家再現：ジャッキー＆ダグの円形波動（ダグは敵攻撃＋味方同時回復！）
 
