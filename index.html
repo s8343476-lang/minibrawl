@@ -6547,19 +6547,14 @@ function drw() {
    }
 
    if (sv.sn !== false && c.nm) {
-
-     ctx.font = 'bold 11px sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-
+     ctx.font = 'bold 11px sans-serif';
+     ctx.textAlign = 'center';
      const label = c.nm + (c.lv ? ` Lv.${c.lv}` : '') + (c.prst ? `★${c.prst}` : '');
-
-     ctx.strokeText(label, c.x, c.y - 40);
-
+     ctx.fillStyle = '#1e272e';
+     ctx.fillText(label, c.x + 1, c.y - 39);
      ctx.fillStyle = c.isP ? '#feca57' : (al ? '#48dbfb' : '#ff9ff3');
-
      ctx.fillText(label, c.x, c.y - 40);
-
      if (c.ttl) { ctx.font = 'bold 9px sans-serif'; ctx.fillStyle = '#1dd1a1'; ctx.fillText(`【${c.ttl}】`, c.x, c.y - 52); }
-
    }
 
    if (!c.isP && Math.random() < 0.0008 && !c.pt) { c.pin = ['👍', '😡', '😭'][Math.floor(Math.random() * 3)]; c.pt = 100; }
