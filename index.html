@@ -6347,8 +6347,8 @@ function drw() {
   if (!play) return;
   const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
   ctx.clearRect(0, 0, 800, 520);
-  if (pl) { cam.x = Math.max(0, Math.min(pl.x - 400, MW - 800)); cam.y = Math.max(0, Math.min(pl.y - 260, MH - 520)); }
-  ctx.save(); ctx.translate(-cam.x, -cam.y);
+  const okP = (x, y, r = 120) => x >= cam.x - r && x <= cam.x + 800 + r && y >= cam.y - r && y <= cam.y + 520 + r;
+  const okR = (x, y, w, h) => x + w >= cam.x - 160 && x <= cam.x + 960 && y + h >= cam.y - 160 && y <= cam.y + 680;
 
   waters.forEach(w => { ctx.fillStyle = 'rgba(9, 132, 227, 0.7)'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#74b9ff'; ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h); ctx.fillStyle = '#dfe6e9'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🌊水', w.x + w.w / 2, w.y + w.h / 2 + 4); });
   spads.forEach(s => { ctx.fillStyle = 'rgba(254,202,87,0.65)'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = '#e17055'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); ctx.fillStyle = '#1e272e'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('⚡加速', s.x + s.w / 2, s.y + s.h / 2 + 5); });
@@ -6977,21 +6977,8 @@ function drw() {
        ctx.fillText(fx.icon, fx.x, fx.y - prog * 20);
 
      } else if (fx.type === 'respawn') {
-
-       // LR専用復活エフェクト：天空からの光の柱＋足元の魔法陣リング
-
        const beamW = 46 * (1 - prog);
-
-       const grad = ctx.createLinearGradient(fx.x, fx.y - 240, fx.x, fx.y + 20);
-
-       grad.addColorStop(0, 'rgba(255,255,255,0)');
-
-       grad.addColorStop(0.6, fx.col);
-
-       grad.addColorStop(1, '#ffffff');
-
-       ctx.fillStyle = grad;
-
+       ctx.fillStyle = fx.col;
        ctx.fillRect(fx.x - beamW / 2, fx.y - 240, beamW, 260);
 
        ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 4 * (1 - prog);
@@ -7206,17 +7193,11 @@ for (let i = pp.length - 1; i >= 0; i--) { const p = pp[i]; if (p) { ctx.fillSty
 let lastT = 0;
 
 function loop(t) {
-
- requestAnimationFrame(loop);
-
- if (t - lastT < 15.5) return;
-
- lastT = t;
-
- upd();
-
- drw();
-
+  requestAnimationFrame(loop);
+  if (t - lastT < 22) return;
+  lastT = t;
+  upd();
+  drw();
 }
 
 
