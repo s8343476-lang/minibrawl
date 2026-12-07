@@ -527,7 +527,7 @@
 <div id="msg"></div>
 <script>
 
-const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), msg = document.getElementById('msg');
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d', { alpha: false, desynchronized: true }), msg = document.getElementById('msg');
 
 const MW = 3200, MH = 2080;
 
