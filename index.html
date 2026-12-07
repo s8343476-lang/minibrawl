@@ -1460,29 +1460,97 @@ const customFxThemesByRarity = {
   ]
 };
 
+// ★キャラごとの個性（モチーフ・シルエット形状・専用カラー）を自動判定してULR専用デザインを作る関数
+function getCharUlrMotif(ckey, cObj) {
+  const n = (cObj && cObj.n) || '';
+  const t = (cObj && cObj.t) || 'norm';
+  const tr = (cObj && cObj.tr) || 'none';
+
+  // 1. キャラ名・モチーフ別の完全固有デザイン
+  if (n.includes('ドラゴン') || n.includes('竜') || n.includes('バハムート') || n.includes('ドラコ'))
+    return { title: '滅竜の覇王神', shape: 'dragon', col: '#ff3f34', subCol: '#feca57', icon: '🐉', orbitIcon: '🔥' };
+  if (n.includes('忍者') || n.includes('シノビ') || n.includes('カゼ') || n.includes('カゲロウ') || n.includes('レオン') || n.includes('カエデ'))
+    return { title: '影分身・神速忍王', shape: 'shuriken', col: '#1dd1a1', subCol: '#00d2d3', icon: '🥷', orbitIcon: '💠' };
+  if (n.includes('吸血') || n.includes('モーティス') || n.includes('ブラッド') || n.includes('バンパイア') || n.includes('ノスフェラトゥ') || n.includes('カーミラ'))
+    return { title: '真祖・紅蓮の夜王', shape: 'bat', col: '#8c7ae6', subCol: '#ff4757', icon: '🦇', orbitIcon: '🩸' };
+  if (n.includes('天使') || n.includes('エンジェル') || n.includes('セラフ') || n.includes('フレイヤ') || n.includes('ヴァルキリー'))
+    return { title: '熾天使・天界の聖翼', shape: 'angel', col: '#ffe135', subCol: '#ffffff', icon: '👼', orbitIcon: '✨' };
+  if (n.includes('死神') || n.includes('リーパー') || n.includes('ネクロ') || n.includes('ハデス') || n.includes('アヌビス') || n.includes('シェイド'))
+    return { title: '冥界の絶対死神王', shape: 'scythe', col: '#5f27cd', subCol: '#a29bfe', icon: '💀', orbitIcon: '👻' };
+  if (n.includes('太陽') || n.includes('ソラリス') || n.includes('アポロン') || n.includes('アマテラス') || n.includes('ヘリオス') || n.includes('アンバー'))
+    return { title: '創世の極光太陽神', shape: 'sun', col: '#ff9f43', subCol: '#ffe135', icon: '☀️', orbitIcon: '🔥' };
+  if (n.includes('雷') || n.includes('ゼウス') || n.includes('ライジン') || n.includes('インドラ') || n.includes('トール') || n.includes('テスラ') || n.includes('プラズマ'))
+    return { title: '天罰の轟雷帝王', shape: 'thunder', col: '#feca57', subCol: '#00f2fe', icon: '⚡', orbitIcon: '⚡' };
+  if (n.includes('氷') || n.includes('フロスト') || n.includes('シヴァ') || n.includes('グレイシア') || n.includes('ブリザード') || n.includes('ルー') || n.includes('ユミル'))
+    return { title: '絶対零度・氷結神', shape: 'crystal', col: '#48dbfb', subCol: '#ffffff', icon: '❄️', orbitIcon: '💎' };
+  if (n.includes('海') || n.includes('ポセイドン') || n.includes('ネプチューン') || n.includes('リヴァイアサン') || n.includes('クラーケン') || n.includes('ハンク') || n.includes('バズ'))
+    return { title: '深淵の海皇神', shape: 'trident', col: '#0984e3', subCol: '#00f2fe', icon: '🔱', orbitIcon: '🌊' };
+  if (n.includes('剣') || n.includes('ケンジ') || n.includes('サムライ') || n.includes('アーサー') || n.includes('ランスロット') || n.includes('フェンサー'))
+    return { title: '無双の剣聖・阿修羅', shape: 'blade', col: '#ee5253', subCol: '#dfe6e9', icon: '⚔️', orbitIcon: '🗡️' };
+  if (n.includes('メカ') || n.includes('8ビット') || n.includes('R-T') || n.includes('サイバー') || n.includes('オメガ') || n.includes('メグ') || n.includes('エンジニア'))
+    return { title: '超次元サイバー機神', shape: 'gear', col: '#00d2d3', subCol: '#ff9ff3', icon: '🤖', orbitIcon: '⚙️' };
+  if (n.includes('サボテン') || n.includes('スパイク') || n.includes('スプラウト') || n.includes('ドルイド') || n.includes('シルヴァン') || n.includes('ガイア'))
+    return { title: '世界樹の自然創世神', shape: 'flower', col: '#2ecc71', subCol: '#feca57', icon: '🌺', orbitIcon: '🍃' };
+  if (n.includes('クロウ') || n.includes('フェニックス') || n.includes('ガルーダ') || n.includes('グリフォン') || n.includes('バード'))
+    return { title: '天空の覇王・不死鳥', shape: 'wing', col: '#ff6b6b', subCol: '#feca57', icon: '🦅', orbitIcon: '🪶' };
+  if (n.includes('猫') || n.includes('キット') || n.includes('狐') || n.includes('狼') || n.includes('フェンリル') || n.includes('ケルベロス') || n.includes('ビースト'))
+    return { title: '神獣王・フェンリル極', shape: 'beast', col: '#ff9f43', subCol: '#a29bfe', icon: '🐺', orbitIcon: '🐾' };
+  if (n.includes('王') || n.includes('ゴッド') || n.includes('エンペラー') || n.includes('ギルガメッシュ') || n.includes('オーディン') || n.includes('クロノス'))
+    return { title: '宇宙皇帝・全能神', shape: 'crown', col: '#ffe135', subCol: '#e056fd', icon: '👑', orbitIcon: '🪐' };
+  if (n.includes('バナナ'))
+    return { title: '黄金のバナナ神帝', shape: 'crown', col: '#ffe135', subCol: '#ff9f43', icon: '🍌', orbitIcon: '🍌' };
+
+  // 2. 上記以外のキャラも、攻撃タイプ・特性・IDハッシュから1体ずつ異なる形状＆配色を生成
+  const shapes = ['star8', 'hex_core', 'diamond_wing', 'shuriken', 'crown', 'crystal', 'gear', 'blade'];
+  const cols = ['#00f2fe', '#ff9ff3', '#ffe135', '#1dd1a1', '#ff6b6b', '#a29bfe', '#ff9f43', '#48dbfb'];
+  const icons = ['💠', '🔮', '🌟', '☄️', '🎭', '🃏', '🧿', '💫'];
+  let hash = 0;
+  for (let i = 0; i < ckey.length; i++) hash = (hash * 31 + ckey.charCodeAt(i)) | 0;
+  const idx = Math.abs(hash);
+
+  return {
+    title: `超越覚醒・${n}神`,
+    shape: shapes[idx % shapes.length],
+    col: cols[idx % cols.length],
+    subCol: cols[(idx + 3) % cols.length],
+    icon: icons[idx % icons.length],
+    orbitIcon: icons[(idx + 5) % icons.length]
+  };
+}
+
 function generateAllCharSkins() {
   const charKeys = Object.keys(C);
-  const rars = ['R', 'SR', 'UR', 'LR', 'ULR']; // ← 'ULR' を追加
+  const rars = ['R', 'SR', 'UR', 'LR', 'ULR'];
   charKeys.forEach((ckey, idx) => {
     const charName = C[ckey].n;
     rars.forEach((rar, j) => {
-      const pool = customFxThemesByRarity[rar];
-      const badge = rar === 'ULR' ? '💠ULR' : (rar === 'LR' ? '🌈LR' : (rar === 'UR' ? '🌟UR' : (rar === 'SR' ? '🟣SR' : '🟢R')));
-
-
-      // 1種類目（既存IDを維持してセーブデータを保護）
-      const theme1 = pool[(idx + j) % pool.length];
-      skins[`sp_${ckey}_${rar}`] = {
-        n: `[${badge}]${theme1.prefix}(${charName}専用)`,
-        col: theme1.col, cost: 99999, target: ckey, rar: rar, icon: theme1.icon
-      };
-
-      // 2種類目（新規追加の別バリエーション専用スキン）
-      const theme2 = pool[(idx + j + 3) % pool.length];
-      skins[`sp_${ckey}_${rar}_2`] = {
-        n: `[${badge}]${theme2.prefix}・改(${charName}専用)`,
-        col: theme2.col, cost: 99999, target: ckey, rar: rar, icon: theme2.icon
-      };
+      if (rar === 'ULR') {
+        // ULRは全キャラごとに見た目・形状・色・モチーフが異なる完全固有デザイン！
+        const m = getCharUlrMotif(ckey, C[ckey]);
+        skins[`sp_${ckey}_ULR`] = {
+          n: `[💠ULR]${m.title}(${charName}専用)`,
+          col: m.col, subCol: m.subCol, shape: m.shape,
+          cost: 99999, target: ckey, rar: 'ULR', icon: m.icon, orbitIcon: m.orbitIcon, seed: idx + 1
+        };
+        skins[`sp_${ckey}_ULR_2`] = {
+          n: `[💠ULR]裏・${m.title}(${charName}専用)`,
+          col: m.subCol, subCol: m.col, shape: m.shape,
+          cost: 99999, target: ckey, rar: 'ULR', icon: m.orbitIcon, orbitIcon: m.icon, seed: idx + 101
+        };
+      } else {
+        const pool = customFxThemesByRarity[rar];
+        const badge = rar === 'LR' ? '🌈LR' : (rar === 'UR' ? '🌟UR' : (rar === 'SR' ? '🟣SR' : '🟢R'));
+        const theme1 = pool[(idx + j) % pool.length];
+        skins[`sp_${ckey}_${rar}`] = {
+          n: `[${badge}]${theme1.prefix}(${charName}専用)`,
+          col: theme1.col, cost: 99999, target: ckey, rar: rar, icon: theme1.icon
+        };
+        const theme2 = pool[(idx + j + 3) % pool.length];
+        skins[`sp_${ckey}_${rar}_2`] = {
+          n: `[${badge}]${theme2.prefix}・改(${charName}専用)`,
+          col: theme2.col, cost: 99999, target: ckey, rar: rar, icon: theme2.icon
+        };
+      }
     });
   });
 }
@@ -6346,79 +6414,102 @@ function drw() {
 
    }
 
-   // ★個性的なキャラクターシルエット描画（単なる丸ではなくレア度・役割で形状が変化！）
-   ctx.save();
-   ctx.translate(c.x, c.y);
+   // ★LR以下は今まで通りの丸い見た目、ULRスキン装備時のみ「そのキャラ専用シルエット＆装飾」を描画！
    const rarBody = cSkin ? cSkin.rar : null;
-
    if (rarBody === 'ULR') {
-     // ULR専用：回転する八芒星クリスタルボディ＋4つの浮遊衛星ビット＋頭上エンブレム
-     const rot = (tmr * 0.05) % (Math.PI * 2);
      ctx.save();
-     ctx.rotate(rot);
-     ctx.fillStyle = c.col;
-     ctx.beginPath();
-     for (let p = 0; p < 16; p++) {
-       const rad = (p % 2 === 0) ? c.r + 6 : c.r * 0.68;
-       const angP = (Math.PI / 8) * p;
-       if (p === 0) ctx.moveTo(Math.cos(angP) * rad, Math.sin(angP) * rad);
-       else ctx.lineTo(Math.cos(angP) * rad, Math.sin(angP) * rad);
+     ctx.translate(c.x, c.y);
+     const rot = (tmr * 0.045) % (Math.PI * 2);
+     const shp = cSkin.shape || 'star8';
+     const mainC = cSkin.col || c.col;
+     const subC = cSkin.subCol || '#ffffff';
+     const bitCnt = 2 + ((cSkin.seed || 1) % 4); // キャラごとに衛星数(2〜5個)も変化
+
+     // 1. キャラモチーフ別の背面オーラ＆翼・刃・触手シルエット
+     ctx.save();
+     if (shp === 'angel' || shp === 'wing' || shp === 'bat') {
+       // 天使・鳥・吸血鬼：左右に羽ばたく翼シルエット
+       const flap = Math.sin(tmr * 0.18) * 6;
+       ctx.fillStyle = shp === 'bat' ? '#2c2c54' : subC;
+       ctx.beginPath();
+       ctx.moveTo(-c.r * 0.6, 0);
+       ctx.quadraticCurveTo(-c.r - 22, -16 + flap, -c.r - 16, 12 - flap);
+       ctx.closePath(); ctx.fill();
+       ctx.beginPath();
+       ctx.moveTo(c.r * 0.6, 0);
+       ctx.quadraticCurveTo(c.r + 22, -16 + flap, c.r + 16, 12 - flap);
+       ctx.closePath(); ctx.fill();
+     } else if (shp === 'shuriken' || shp === 'blade' || shp === 'gear') {
+       // 忍者・剣豪・メカ：回転する手裏剣／十字大剣／歯車フレーム
+       ctx.rotate(rot * 1.4);
+       ctx.fillStyle = subC;
+       const blades = shp === 'gear' ? 8 : 4;
+       for (let b = 0; b < blades; b++) {
+         ctx.rotate((Math.PI * 2) / blades);
+         ctx.beginPath();
+         ctx.moveTo(0, -4); ctx.lineTo(c.r + 13, 0); ctx.lineTo(0, 4);
+         ctx.closePath(); ctx.fill();
+       }
+     } else if (shp === 'dragon' || shp === 'beast' || shp === 'scythe') {
+       // 竜・神獣・死神：二本の巨大な角（ホーン）＆牙シルエット
+       ctx.fillStyle = subC;
+       ctx.beginPath();
+       ctx.moveTo(-c.r * 0.6, -c.r * 0.3); ctx.lineTo(-c.r - 10, -c.r - 14); ctx.lineTo(-c.r * 0.1, -c.r * 0.8);
+       ctx.moveTo(c.r * 0.6, -c.r * 0.3); ctx.lineTo(c.r + 10, -c.r - 14); ctx.lineTo(c.r * 0.1, -c.r * 0.8);
+       ctx.fill();
+     } else if (shp === 'sun' || shp === 'flower' || shp === 'star8') {
+       // 太陽・花・八芒星：回転する多角光背
+       ctx.rotate(rot);
+       ctx.fillStyle = subC;
+       ctx.beginPath();
+       for (let p = 0; p < 16; p++) {
+         const rad = (p % 2 === 0) ? c.r + 9 : c.r * 0.72;
+         const ap = (Math.PI / 8) * p;
+         if (p === 0) ctx.moveTo(Math.cos(ap) * rad, Math.sin(ap) * rad);
+         else ctx.lineTo(Math.cos(ap) * rad, Math.sin(ap) * rad);
+       }
+       ctx.closePath(); ctx.fill();
+     } else if (shp === 'crown' || shp === 'trident' || shp === 'thunder') {
+       // 皇帝・海皇・雷神：頭上の三叉王冠エンブレム
+       ctx.fillStyle = subC;
+       ctx.beginPath();
+       ctx.moveTo(-c.r * 0.75, -c.r * 0.7);
+       ctx.lineTo(-c.r * 0.85, -c.r - 12); ctx.lineTo(-c.r * 0.3, -c.r * 0.85);
+       ctx.lineTo(0, -c.r - 15); ctx.lineTo(c.r * 0.3, -c.r * 0.85);
+       ctx.lineTo(c.r * 0.85, -c.r - 12); ctx.lineTo(c.r * 0.75, -c.r * 0.7);
+       ctx.closePath(); ctx.fill();
+     } else {
+       // 氷結・クリスタル・六角コア：回転ヘキサゴン装甲
+       ctx.rotate(-rot);
+       ctx.strokeStyle = subC; ctx.lineWidth = 3.5;
+       ctx.beginPath();
+       for (let h = 0; h < 6; h++) {
+         const ha = (Math.PI / 3) * h;
+         if (h === 0) ctx.moveTo(Math.cos(ha) * (c.r + 7), Math.sin(ha) * (c.r + 7));
+         else ctx.lineTo(Math.cos(ha) * (c.r + 7), Math.sin(ha) * (c.r + 7));
+       }
+       ctx.closePath(); ctx.stroke();
      }
-     ctx.closePath();
-     ctx.fill();
-     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
      ctx.restore();
 
-     // 周囲を公転する4つの神聖ビット
-     for (let bIdx = 0; bIdx < 4; bIdx++) {
-       const ba = rot * 1.6 + (Math.PI / 2) * bIdx;
-       const bx = Math.cos(ba) * (c.r + 14), by = Math.sin(ba) * (c.r + 14);
-       ctx.fillStyle = '#00f2fe'; ctx.beginPath(); ctx.arc(bx, by, 4.5, 0, 7); ctx.fill();
-       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
-     }
-     // コアの円
-     ctx.fillStyle = '#1e272e'; ctx.beginPath(); ctx.arc(0, 0, c.r * 0.72, 0, 7); ctx.fill();
-     ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 2; ctx.stroke();
-   } else if (rarBody === 'LR') {
-     // LR専用：回転する六角形（ヘキサゴン）神聖アーマーボディ
-     ctx.save();
-     ctx.rotate((tmr * 0.03) % (Math.PI * 2));
-     ctx.fillStyle = c.col;
-     ctx.beginPath();
-     for (let h = 0; h < 6; h++) {
-       const ha = (Math.PI / 3) * h;
-       if (h === 0) ctx.moveTo(Math.cos(ha) * (c.r + 4), Math.sin(ha) * (c.r + 4));
-       else ctx.lineTo(Math.cos(ha) * (c.r + 4), Math.sin(ha) * (c.r + 4));
-     }
-     ctx.closePath(); ctx.fill();
-     ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 3; ctx.stroke();
-     ctx.restore();
-     ctx.fillStyle = c.col; ctx.beginPath(); ctx.arc(0, 0, c.r * 0.82, 0, 7); ctx.fill();
-   } else if (rarBody === 'UR') {
-     // UR専用：菱形オーラ＋ツノ付きシルエット
-     ctx.fillStyle = c.col;
-     ctx.beginPath();
-     ctx.moveTo(0, -c.r - 6); ctx.lineTo(c.r + 5, 0); ctx.lineTo(0, c.r + 6); ctx.lineTo(-c.r - 5, 0);
-     ctx.closePath(); ctx.fill();
-     ctx.strokeStyle = '#feca57'; ctx.lineWidth = 2.5; ctx.stroke();
-     ctx.beginPath(); ctx.arc(0, 0, c.r * 0.85, 0, 7); ctx.fill();
-   } else {
-     // 通常・R・SR：役割ごとのアクセント（タンク＝重装甲肩パッド、アサシン＝二本角、サポート＝天使輪）
-     const role = getRole(c);
-     ctx.fillStyle = c.col;
-     if (role === 'タンク') {
-       ctx.fillRect(-c.r - 4, -c.r * 0.55, (c.r + 4) * 2, c.r * 1.1);
-       ctx.strokeStyle = '#222f3e'; ctx.lineWidth = 2; ctx.strokeRect(-c.r - 4, -c.r * 0.55, (c.r + 4) * 2, c.r * 1.1);
-     } else if (role === 'アサシン') {
-       ctx.beginPath();
-       ctx.moveTo(-c.r * 0.7, -c.r * 0.4); ctx.lineTo(-c.r - 5, -c.r - 6); ctx.lineTo(-c.r * 0.1, -c.r * 0.8);
-       ctx.moveTo(c.r * 0.7, -c.r * 0.4); ctx.lineTo(c.r + 5, -c.r - 6); ctx.lineTo(c.r * 0.1, -c.r * 0.8);
-       ctx.fill();
-     } else if (role === 'サポート') {
-       ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 2.5;
-       ctx.beginPath(); ctx.ellipse(0, -c.r - 5, c.r * 0.7, 3.5, 0, 0, Math.PI * 2); ctx.stroke();
-     }
+     // 2. 本体コア（二重リング＋専用カラー）
+     ctx.fillStyle = mainC;
      ctx.beginPath(); ctx.arc(0, 0, c.r, 0, 7); ctx.fill();
+     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+     ctx.strokeStyle = subC; ctx.lineWidth = 1.5;
+     ctx.beginPath(); ctx.arc(0, 0, c.r * 0.72, 0, 7); ctx.stroke();
+
+     // 3. キャラの周囲を公転する専用モチーフアイコン（🐉・🥷・🦇・⚡・🔱など）
+     ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+     for (let bIdx = 0; bIdx < bitCnt; bIdx++) {
+       const ba = rot * 1.5 + ((Math.PI * 2) / bitCnt) * bIdx;
+       const bx = Math.cos(ba) * (c.r + 15), by = Math.sin(ba) * (c.r + 15);
+       ctx.fillText(cSkin.orbitIcon || '💠', bx, by);
+     }
+     ctx.restore();
+   } else {
+     // ★LR以下（R / SR / UR / LR / 通常・汎用）は今まで通りの丸い見た目
+     ctx.fillStyle = c.col; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill();
      ctx.strokeStyle = c.stn > 0 ? '#00d2d3' : (c.king ? '#feca57' : (c.isP ? '#fff' : '#222f3e'));
      ctx.lineWidth = c.isP || c.king ? 3 : 2;
      ctx.stroke();
