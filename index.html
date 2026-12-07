@@ -559,7 +559,20 @@ Object.assign(skins, {
 
 // ▼ ここに1行追加 ▼
 
-skins.banana = { n: '🍌バナナ(限定)', col: '#ffe135', cost: 99999 };
+skins.banana = { n: '[💠ULR]🍌バナナ(限定)', col: '#ffe135', cost: 99999, target: 'banana_god', rar: 'ULR', icon: '🍌' };
+
+// ★追加：キャラとスキンの組み合わせからULR判定を返す共通関数
+function getEffectiveSkin(c) {
+  if (!c) return null;
+  if (c.k === 'suramaru_god' && (!c.sk || c.sk === 'def')) {
+    return { n: '[💠ULR]👑絶対神suramaru._.', col: '#feca57', subCol: '#00f2fe', rar: 'ULR', icon: '👑', orbitIcon: '⚡', customModel: 'suramaru_normal' };
+  }
+  const s = (c.sk && skins[c.sk]) ? skins[c.sk] : null;
+  if (c.k === 'banana_god' && c.sk === 'banana') {
+    return Object.assign({}, s, { rar: 'ULR', customModel: 'banana_eyes' });
+  }
+  return s;
+}
 
 // ★追加：全キャラ共通の汎用スキン（ショップ＆ガチャ対応）
 Object.assign(skins, {
@@ -5415,28 +5428,31 @@ function hit(att, tgt, raw) {
 
    // ▼ この真下に貼り付け ▼
 
-   const attSkin = (att && att.sk && skins[att.sk]) ? skins[att.sk] : null;
-
+   const attSkin = getEffectiveSkin(att);
    if (attSkin && attSkin.rar === 'LR') {
-
      spawnPtc(tgt.x, tgt.y, attSkin.col, 35, 11);
-
      spawnPtc(tgt.x, tgt.y, '#ffe135', 25, 8);
-
      if (!window.lrFx) window.lrFx = [];
-
      window.lrFx.push({ type: 'kill', x: tgt.x, y: tgt.y, col: attSkin.col, icon: attSkin.icon || '🌈', l: 45 });
-
      pp.push({ x: tgt.x, y: tgt.y - 34, t: `${attSkin.icon || '🌈'}神罰K.O.!!`, l: 45, c: '#ffe135' });
-
    }
-    if (attSkin && attSkin.rar === 'ULR') {
-      spawnPtc(tgt.x, tgt.y, '#00f2fe', 35, 12);
-      spawnPtc(tgt.x, tgt.y, '#e056fd', 30, 10);
-      if (!window.lrFx) window.lrFx = [];
-      window.lrFx.push({ type: 'ulr_kill', x: tgt.x, y: tgt.y, col: attSkin.col, icon: attSkin.icon || '💠', l: 60 });
-      pp.push({ x: tgt.x, y: tgt.y - 38, t: `${attSkin.icon || '💠'}次元消滅K.O.!!`, l: 55, c: '#00f2fe' });
-    }
+   if (attSkin && attSkin.rar === 'ULR') {
+     if (!window.lrFx) window.lrFx = [];
+     if (att && att.k === 'banana_god') {
+       spawnPtc(tgt.x, tgt.y, '#ffe135', 35, 11);
+       window.lrFx.push({ type: 'banana_kill', x: tgt.x, y: tgt.y, l: 60 });
+       pp.push({ x: tgt.x, y: tgt.y - 38, t: '🍌バナナスプラッシュK.O.!!', l: 55, c: '#ffe135' });
+     } else if (att && att.k === 'suramaru_god') {
+       spawnPtc(tgt.x, tgt.y, '#d980fa', 40, 13);
+       window.lrFx.push({ type: 'suramaru_kill', x: tgt.x, y: tgt.y, l: 65 });
+       pp.push({ x: tgt.x, y: tgt.y - 40, t: '🃏877次元消滅K.O.!!', l: 60, c: '#eb3b5a' });
+     } else {
+       spawnPtc(tgt.x, tgt.y, '#00f2fe', 35, 12);
+       spawnPtc(tgt.x, tgt.y, '#e056fd', 30, 10);
+       window.lrFx.push({ type: 'ulr_kill', x: tgt.x, y: tgt.y, col: attSkin.col, icon: attSkin.icon || '💠', l: 60 });
+       pp.push({ x: tgt.x, y: tgt.y - 38, t: `${attSkin.icon || '💠'}次元消滅K.O.!!`, l: 55, c: '#00f2fe' });
+     }
+   }
 
    if (tgt.ball && ball) { tgt.ball = false; ball.h = null; }
 
@@ -5722,31 +5738,31 @@ function upd() {
 
    if (c.dead) { if (!c.isClone && curMd !== 'royale' && curMd !== 'ko') { c.rsp--; if (c.rsp <= 0) { c.dead = false; c.hp = c.mhp; c.am = c.mam; c.x = c.tm === 'blue' ? 340 : 2860; c.y = 560 + Math.random() * 960;
 
-     // ▼ この真下に貼り付け ▼
-
-     const rSkin = (c.sk && skins[c.sk]) ? skins[c.sk] : null;
-
+     const rSkin = getEffectiveSkin(c);
      if (rSkin && rSkin.rar === 'LR') {
-
        spawnPtc(c.x, c.y, rSkin.col, 32, 9);
-
        spawnPtc(c.x, c.y, '#ffffff', 20, 6);
-
        if (!window.lrFx) window.lrFx = [];
-
        window.lrFx.push({ type: 'respawn', x: c.x, y: c.y, col: rSkin.col, icon: rSkin.icon || '🌈', l: 50 });
-
        pp.push({ x: c.x, y: c.y - 36, t: `${rSkin.icon || '🌈'}降臨復活!!`, l: 45, c: rSkin.col });
-
      }
-      if (rSkin && rSkin.rar === 'ULR') {
-        spawnPtc(c.x, c.y, '#00f2fe', 35, 10);
-        spawnPtc(c.x, c.y, '#ffffff', 25, 8);
-        if (!window.lrFx) window.lrFx = [];
-        window.lrFx.push({ type: 'ulr_respawn', x: c.x, y: c.y, col: rSkin.col, icon: rSkin.icon || '💠', l: 65 });
-        pp.push({ x: c.x, y: c.y - 40, t: `${rSkin.icon || '💠'}超越神降臨!!`, l: 55, c: '#00f2fe' });
-      }
-
+     if (rSkin && rSkin.rar === 'ULR') {
+       if (!window.lrFx) window.lrFx = [];
+       if (c.k === 'banana_god') {
+         spawnPtc(c.x, c.y, '#ffe135', 30, 9);
+         window.lrFx.push({ type: 'banana_respawn', x: c.x, y: c.y, l: 60 });
+         pp.push({ x: c.x, y: c.y - 40, t: '🍌バナナスリップ復活!!', l: 55, c: '#ffe135' });
+       } else if (c.k === 'suramaru_god') {
+         spawnPtc(c.x, c.y, '#d980fa', 35, 11);
+         window.lrFx.push({ type: 'suramaru_respawn', x: c.x, y: c.y, l: 65 });
+         pp.push({ x: c.x, y: c.y - 42, t: '🃏絶対神877降臨!!', l: 60, c: '#4b7bec' });
+       } else {
+         spawnPtc(c.x, c.y, '#00f2fe', 35, 10);
+         spawnPtc(c.x, c.y, '#ffffff', 25, 8);
+         window.lrFx.push({ type: 'ulr_respawn', x: c.x, y: c.y, col: rSkin.col, icon: rSkin.icon || '💠', l: 65 });
+         pp.push({ x: c.x, y: c.y - 40, t: `${rSkin.icon || '💠'}超越神降臨!!`, l: 55, c: '#00f2fe' });
+       }
+     }
    } } return; }
 
    if (c.jmp > 0) {
@@ -6361,7 +6377,7 @@ function drw() {
 
    // ▼ ここから追加：SR / UR 専用スキンの豪華オーラ演出 ▼
 
-   const cSkin = (c.sk && skins[c.sk]) ? skins[c.sk] : null;
+   const cSkin = getEffectiveSkin(c);
 
    if (cSkin && cSkin.rar === 'SR') {
 
@@ -6425,6 +6441,105 @@ function drw() {
    // ★LR以下は今まで通りの丸い見た目、ULRスキン装備時のみ「そのキャラ専用シルエット＆装飾」を描画！
    const rarBody = cSkin ? cSkin.rar : null;
    if (rarBody === 'ULR') {
+     if (cSkin.customModel === 'banana_eyes') {
+       ctx.save();
+       ctx.translate(c.x, c.y);
+       const sway = Math.sin(tmr * 0.15) * 0.18;
+       ctx.rotate(sway);
+       ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 3;
+       ctx.beginPath(); ctx.arc(0, 0, c.r + 8, 0, Math.PI * 2); ctx.stroke();
+       ctx.fillStyle = '#ffe135';
+       ctx.beginPath();
+       ctx.arc(-4, 0, c.r + 5, -Math.PI * 0.45, Math.PI * 0.45);
+       ctx.quadraticCurveTo(6, 0, -4, -(c.r + 5));
+       ctx.fill();
+       ctx.strokeStyle = '#6c3400'; ctx.lineWidth = 2.5; ctx.stroke();
+       ctx.fillStyle = '#6c3400';
+       ctx.fillRect(-6, -c.r - 8, 5, 5);
+       const lookX = Math.cos(tmr * 0.08) * 1.5;
+       [-5, 4].forEach(ex => {
+         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + 3, -2, 4.5, 0, Math.PI * 2); ctx.fill();
+         ctx.strokeStyle = '#1e272e'; ctx.lineWidth = 1.5; ctx.stroke();
+         ctx.fillStyle = '#1e272e'; ctx.beginPath(); ctx.arc(ex + 3.5 + lookX, -2, 2.3, 0, Math.PI * 2); ctx.fill();
+       });
+       ctx.strokeStyle = '#1e272e'; ctx.lineWidth = 1.8;
+       ctx.beginPath(); ctx.arc(2, 4, 4, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+       ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+       for (let b = 0; b < 3; b++) {
+         const ba = tmr * 0.08 + (Math.PI * 2 / 3) * b;
+         ctx.fillText('🍌', Math.cos(ba) * (c.r + 16), Math.sin(ba) * (c.r + 16));
+       }
+       ctx.restore();
+     } else if (cSkin.customModel === 'suramaru_normal') {
+       ctx.save();
+       ctx.translate(c.x, c.y);
+       const rot = (tmr * 0.05) % (Math.PI * 2);
+       ctx.strokeStyle = '#eb3b5a'; ctx.lineWidth = 3.5;
+       ctx.beginPath(); ctx.arc(0, 0, c.r + 9 + Math.sin(tmr * 0.15) * 2, 0, Math.PI * 2); ctx.stroke();
+       ctx.strokeStyle = '#4b7bec'; ctx.lineWidth = 2.5;
+       ctx.beginPath(); ctx.arc(0, 0, c.r + 14 - Math.sin(tmr * 0.15) * 2, 0, Math.PI * 2); ctx.stroke();
+
+       const bw = c.r * 1.45, bh = c.r * 1.25;
+       ctx.fillStyle = '#d980fa';
+       ctx.strokeStyle = '#111111';
+       ctx.lineWidth = 3.5;
+       ctx.beginPath();
+       if (ctx.roundRect) ctx.roundRect(-bw / 2, -bh * 0.15, bw, bh, 6);
+       else ctx.rect(-bw / 2, -bh * 0.15, bw, bh);
+       ctx.fill();
+       ctx.stroke();
+
+       const lookX = Math.cos(tmr * 0.08) * 1.4;
+       [-bw * 0.2, bw * 0.2].forEach(ex => {
+         ctx.fillStyle = '#ffffff';
+         ctx.beginPath(); ctx.arc(ex, bh * 0.42, c.r * 0.28, 0, Math.PI * 2); ctx.fill();
+         ctx.fillStyle = '#111111';
+         ctx.beginPath(); ctx.arc(ex + lookX, bh * 0.42, c.r * 0.14, 0, Math.PI * 2); ctx.fill();
+         ctx.fillStyle = '#ffffff';
+         ctx.beginPath(); ctx.arc(ex + lookX - 0.8, bh * 0.42 - 0.8, c.r * 0.05, 0, Math.PI * 2); ctx.fill();
+       });
+
+       ctx.save();
+       ctx.rotate(-0.14);
+       ctx.fillStyle = '#4b7bec';
+       ctx.beginPath();
+       ctx.moveTo(-bw * 0.58, -bh * 0.18);
+       ctx.quadraticCurveTo(-bw * 0.42, -bh * 1.05, 0, -bh * 0.55);
+       ctx.lineTo(0, -bh * 0.18);
+       ctx.closePath(); ctx.fill(); ctx.stroke();
+       ctx.fillStyle = '#ffffff';
+       ctx.beginPath(); ctx.arc(-bw * 0.34, -bh * 0.58, 2.3, 0, Math.PI * 2); ctx.fill();
+       ctx.beginPath(); ctx.arc(-bw * 0.22, -bh * 0.36, 2.3, 0, Math.PI * 2); ctx.fill();
+
+       ctx.fillStyle = '#eb3b5a';
+       ctx.beginPath();
+       ctx.moveTo(0, -bh * 0.18);
+       ctx.lineTo(0, -bh * 0.55);
+       ctx.quadraticCurveTo(bw * 0.45, -bh * 1.15, bw * 0.62, -bh * 0.18);
+       ctx.closePath(); ctx.fill(); ctx.stroke();
+       ctx.fillStyle = '#ffffff';
+       ctx.beginPath(); ctx.arc(bw * 0.24, -bh * 0.62, 2.2, 0, Math.PI * 2); ctx.fill();
+       ctx.beginPath(); ctx.arc(bw * 0.40, -bh * 0.55, 2.2, 0, Math.PI * 2); ctx.fill();
+       ctx.beginPath(); ctx.arc(bw * 0.26, -bh * 0.36, 2.2, 0, Math.PI * 2); ctx.fill();
+
+       ctx.fillStyle = '#ffffff';
+       ctx.beginPath(); ctx.arc(-bw * 0.55, -bh * 0.92, c.r * 0.26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+       ctx.beginPath(); ctx.arc(bw * 0.56, -bh * 0.98, c.r * 0.28, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+       ctx.fillStyle = '#ffffff';
+       ctx.beginPath();
+       if (ctx.roundRect) ctx.roundRect(-bw * 0.68, -bh * 0.26, bw * 1.36, bh * 0.36, 4);
+       else ctx.rect(-bw * 0.68, -bh * 0.26, bw * 1.36, bh * 0.36);
+       ctx.fill(); ctx.stroke();
+       ctx.restore();
+
+       ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+       ['🔴', '🔵', '🃏', '👑'].forEach((ic, idx) => {
+         const ba = -rot * 1.4 + (Math.PI / 2) * idx;
+         ctx.fillText(ic, Math.cos(ba) * (c.r + 18), Math.sin(ba) * (c.r + 18));
+       });
+       ctx.restore();
+     } else {
      ctx.save();
      ctx.translate(c.x, c.y);
      const rot = (tmr * 0.045) % (Math.PI * 2);
@@ -6509,13 +6624,14 @@ function drw() {
 
      // 3. キャラの周囲を公転する専用モチーフアイコン（🐉・🥷・🦇・⚡・🔱など）
      ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-     for (let bIdx = 0; bIdx < bitCnt; bIdx++) {
-       const ba = rot * 1.5 + ((Math.PI * 2) / bitCnt) * bIdx;
-       const bx = Math.cos(ba) * (c.r + 15), by = Math.sin(ba) * (c.r + 15);
-       ctx.fillText(cSkin.orbitIcon || '💠', bx, by);
-     }
-     ctx.restore();
-   } else {
+  for (let bIdx = 0; bIdx < bitCnt; bIdx++) {
+    const ba = rot * 1.5 + ((Math.PI * 2) / bitCnt) * bIdx;
+    const bx = Math.cos(ba) * (c.r + 15), by = Math.sin(ba) * (c.r + 15);
+    ctx.fillText(cSkin.orbitIcon || '💠', bx, by);
+  }
+  ctx.restore();
+  } // ← この閉じカッコ } を1つ追加！
+} else {
      // ★LR以下（R / SR / UR / LR / 通常・汎用）は今まで通りの丸い見た目
      ctx.fillStyle = c.col; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill();
      ctx.strokeStyle = c.stn > 0 ? '#00d2d3' : (c.king ? '#feca57' : (c.isP ? '#fff' : '#222f3e'));
@@ -6943,6 +7059,65 @@ function drw() {
        }
        ctx.font = '32px sans-serif'; ctx.textAlign = 'center';
        ctx.fillText('👼', fx.x, fx.y - 35 - p3 * 20);
+     } else if (fx.type === 'banana_kill') {
+       const p3 = 1 - (fx.l / 60);
+       ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 6 * (1 - p3);
+       ctx.beginPath(); ctx.arc(fx.x, fx.y, 20 + p3 * 120, 0, Math.PI * 2); ctx.stroke();
+       ctx.font = '24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+       for (let k = 0; k < 10; k++) {
+         const ka = (Math.PI * 2 / 10) * k + p3 * 2;
+         const dist = p3 * 130;
+         ctx.fillText('🍌', fx.x + Math.cos(ka) * dist, fx.y + Math.sin(ka) * dist);
+       }
+       ctx.font = `${Math.round(36 + p3 * 28)}px sans-serif`;
+       ctx.fillText('🍌', fx.x, fx.y - p3 * 18);
+     } else if (fx.type === 'banana_respawn') {
+       const p3 = 1 - (fx.l / 60);
+       const beamW = 54 * (1 - p3);
+       ctx.fillStyle = 'rgba(255, 225, 53, 0.45)';
+       ctx.fillRect(fx.x - beamW / 2, fx.y - 240, beamW, 260);
+       ctx.font = '22px sans-serif'; ctx.textAlign = 'center';
+       for (let k = 0; k < 6; k++) {
+         const ka = p3 * 5 + (Math.PI * 2 / 6) * k;
+         const bounce = Math.abs(Math.sin(p3 * Math.PI * 3)) * 25;
+         ctx.fillText('🍌', fx.x + Math.cos(ka) * 42, fx.y + Math.sin(ka) * 24 - bounce);
+       }
+     } else if (fx.type === 'suramaru_kill') {
+       const p3 = 1 - (fx.l / 65);
+       const rad = 30 + p3 * 160;
+       ctx.fillStyle = 'rgba(25, 10, 40, 0.9)';
+       ctx.beginPath(); ctx.arc(fx.x, fx.y, Math.max(5, 45 * (1 - p3)), 0, Math.PI * 2); ctx.fill();
+       ctx.strokeStyle = '#eb3b5a'; ctx.lineWidth = 8 * (1 - p3);
+       ctx.beginPath(); ctx.arc(fx.x, fx.y, rad, 0, Math.PI * 2); ctx.stroke();
+       ctx.strokeStyle = '#4b7bec'; ctx.lineWidth = 5 * (1 - p3);
+       for (let k = 0; k < 6; k++) {
+         const ka = (Math.PI / 3) * k + p3;
+         ctx.beginPath();
+         ctx.moveTo(fx.x - Math.cos(ka) * rad * 1.2, fx.y - Math.sin(ka) * rad * 1.2);
+         ctx.lineTo(fx.x + Math.cos(ka) * rad * 1.2, fx.y + Math.sin(ka) * rad * 1.2);
+         ctx.stroke();
+       }
+       ctx.fillStyle = '#d980fa'; ctx.font = `bold ${Math.round(28 + p3 * 24)}px sans-serif`;
+       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+       ctx.fillText('🃏877', fx.x, fx.y - p3 * 22);
+     } else if (fx.type === 'suramaru_respawn') {
+       const p3 = 1 - (fx.l / 65);
+       const beamW = 76 * (1 - p3);
+       ctx.fillStyle = 'rgba(235, 59, 90, 0.45)'; ctx.fillRect(fx.x - beamW / 2, fx.y - 300, beamW, 320);
+       ctx.fillStyle = 'rgba(75, 123, 236, 0.5)'; ctx.fillRect(fx.x - beamW * 0.25, fx.y - 300, beamW * 0.5, 320);
+       const rStar = 36 + p3 * 75;
+       ctx.strokeStyle = '#d980fa'; ctx.lineWidth = 4 * (1 - p3);
+       for (let tri = 0; tri < 2; tri++) {
+         ctx.beginPath();
+         for (let v = 0; v < 3; v++) {
+           const va = p3 * 4 + tri * (Math.PI / 3) + (Math.PI * 2 / 3) * v;
+           const vx = fx.x + Math.cos(va) * rStar, vy = fx.y + Math.sin(va) * rStar;
+           if (v === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
+         }
+         ctx.closePath(); ctx.stroke();
+       }
+       ctx.font = '34px sans-serif'; ctx.textAlign = 'center';
+       ctx.fillText('🃏', fx.x, fx.y - 40 - p3 * 24);
      }
 
 
