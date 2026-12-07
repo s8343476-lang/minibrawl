@@ -6753,7 +6753,6 @@ function drw() {
  rays.forEach(r => { ctx.save(); ctx.strokeStyle = r.col; ctx.lineWidth = r.w; ctx.globalAlpha = r.l / 12; ctx.beginPath(); ctx.moveTo(r.x1, r.y1); ctx.lineTo(r.x2, r.y2); ctx.stroke(); ctx.restore(); });
 
  bl.forEach(b => {
-   if (!inView(b.x, b.y, 80)) return;
    const eqSkin = (b.sh && b.sh.sk && skins[b.sh.sk] && skins[b.sh.sk].target) ? skins[b.sh.sk] : null;
    const rar = eqSkin ? eqSkin.rar : null;
    // ★床の黄色(#feca57)と同化しないよう、高コントラスト色に統一
@@ -6793,7 +6792,7 @@ function drw() {
      ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, (b.ang || 0) - 0.85, (b.ang || 0) + 0.85); ctx.stroke();
    } else {
      // すべての通常弾・スキル弾に濃い黒縁取り（#1e272e）を必ず描画！
-     ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
+     ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 2, 0, 7); ctx.fill();
      ctx.strokeStyle = '#1e272e'; ctx.lineWidth = 2.5; ctx.stroke();
    }
  });
