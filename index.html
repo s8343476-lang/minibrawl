@@ -6357,22 +6357,22 @@ ctx.translate(-cam.x, -cam.y);
   const okP = (x, y, r = 120) => x >= cam.x - r && x <= cam.x + 800 + r && y >= cam.y - r && y <= cam.y + 520 + r;
   const okR = (x, y, w, h) => x + w >= cam.x - 160 && x <= cam.x + 960 && y + h >= cam.y - 160 && y <= cam.y + 680;
 
-  waters.forEach(w => { ctx.fillStyle = 'rgba(9, 132, 227, 0.7)'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#74b9ff'; ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h); ctx.fillStyle = '#dfe6e9'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🌊水', w.x + w.w / 2, w.y + w.h / 2 + 4); });
-  spads.forEach(s => { ctx.fillStyle = 'rgba(254,202,87,0.65)'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = '#e17055'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); ctx.fillStyle = '#1e272e'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('⚡加速', s.x + s.w / 2, s.y + s.h / 2 + 5); });
-pads.forEach(p => { const isCd = pl && pl.pcd > 0; ctx.fillStyle = isCd ? '#576574' : '#1dd1a1'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = '#1e272e'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(isCd ? '⏳' : '▲', p.x, p.y + 4); });
-warps.forEach(w => { const isCd = pl && pl.wcd > 0; ctx.fillStyle = isCd ? '#576574' : w.col; ctx.beginPath(); ctx.arc(w.x, w.y, 24, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(isCd ? '⏳' : '🌀', w.x, w.y + 4); });
-  pools.forEach(p => { ctx.fillStyle = p.isOil ? (p.ignited ? 'rgba(255,107,107,0.6)' : 'rgba(30,39,46,0.75)') : 'rgba(155,89,182,0.5)'; ctx.beginPath(); ctx.arc(p.x, p.y, 58, 0, Math.PI * 2); ctx.fill(); });
-  mines.forEach(m => { if (pl && m.tm === pl.tm) { ctx.fillStyle = '#ee5253'; ctx.beginPath(); ctx.arc(m.x, m.y, 10, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); } });
-  sf.forEach(s => { ctx.fillStyle = s.tm === 'blue' ? '#0abde3' : '#ee5253'; ctx.fillRect(s.x - 36, s.y - 36, 72, 72); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(s.x - 36, s.y - 36, 72, 72); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('金庫', s.x, s.y + 5); });
-  wl.forEach(w => { ctx.fillStyle = '#8395a7'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#222f3e'; ctx.lineWidth = 3; ctx.strokeRect(w.x, w.y, w.w, w.h); });
-  bwl.forEach(w => { ctx.fillStyle = '#e17055'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#222f3e'; ctx.lineWidth = 3; ctx.strokeRect(w.x, w.y, w.w, w.h); });
-  bx.forEach(b => { ctx.fillStyle = '#cd6133'; ctx.fillRect(b.x - 20, b.y - 20, 40, 40); ctx.strokeStyle = '#222f3e'; ctx.lineWidth = 3; ctx.strokeRect(b.x - 20, b.y - 20, 40, 40); ctx.fillStyle = '#feca57'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('📦', b.x, b.y + 4); });
-  gm.forEach(g => { ctx.fillStyle = '#1dd1a1'; ctx.beginPath(); ctx.arc(g.x, g.y, 11, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#1e272e'; ctx.lineWidth = 2.5; ctx.stroke(); });
-  cb.forEach(c => { ctx.fillStyle = '#2ecc71'; ctx.fillRect(c.x - 11, c.y - 11, 22, 22); ctx.strokeStyle = '#1e272e'; ctx.lineWidth = 2.5; ctx.strokeRect(c.x - 11, c.y - 11, 22, 22); });
-  orbs.forEach(o => { ctx.fillStyle = '#a29bfe'; ctx.beginPath(); ctx.arc(o.x, o.y, 11, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); });
+  waters.forEach(w => { if (!okR(w.x, w.y, w.w, w.h)) return; ctx.fillStyle = 'rgba(9, 132, 227, 0.7)'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#74b9ff'; ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h); });
+  spads.forEach(s => { if (!okR(s.x, s.y, s.w, s.h)) return; ctx.fillStyle = 'rgba(254,202,87,0.65)'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = '#e17055'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); });
+  pads.forEach(p => { if (!okP(p.x, p.y, 40)) return; const isCd = pl && pl.pcd > 0; ctx.fillStyle = isCd ? '#576574' : '#1dd1a1'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); });
+  warps.forEach(w => { if (!okP(w.x, w.y, 40)) return; const isCd = pl && pl.wcd > 0; ctx.fillStyle = isCd ? '#576574' : w.col; ctx.beginPath(); ctx.arc(w.x, w.y, 24, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); });
+  pools.forEach(p => { if (!okP(p.x, p.y, 70)) return; ctx.fillStyle = p.isOil ? (p.ignited ? 'rgba(255,107,107,0.6)' : 'rgba(30,39,46,0.75)') : 'rgba(155,89,182,0.5)'; ctx.beginPath(); ctx.arc(p.x, p.y, 58, 0, Math.PI * 2); ctx.fill(); });
+  mines.forEach(m => { if (!okP(m.x, m.y, 20)) return; if (pl && m.tm === pl.tm) { ctx.fillStyle = '#ee5253'; ctx.beginPath(); ctx.arc(m.x, m.y, 10, 0, Math.PI * 2); ctx.fill(); } });
+  sf.forEach(s => { if (!okP(s.x, s.y, 50)) return; ctx.fillStyle = s.tm === 'blue' ? '#0abde3' : '#ee5253'; ctx.fillRect(s.x - 36, s.y - 36, 72, 72); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(s.x - 36, s.y - 36, 72, 72); });
+  wl.forEach(w => { if (!okR(w.x, w.y, w.w, w.h)) return; ctx.fillStyle = '#8395a7'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#222f3e'; ctx.lineWidth = 3; ctx.strokeRect(w.x, w.y, w.w, w.h); });
+  bwl.forEach(w => { if (!okR(w.x, w.y, w.w, w.h)) return; ctx.fillStyle = '#e17055'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#222f3e'; ctx.lineWidth = 3; ctx.strokeRect(w.x, w.y, w.w, w.h); });
+  bx.forEach(b => { if (!okP(b.x, b.y, 30)) return; ctx.fillStyle = '#cd6133'; ctx.fillRect(b.x - 20, b.y - 20, 40, 40); ctx.strokeStyle = '#222f3e'; ctx.lineWidth = 3; ctx.strokeRect(b.x - 20, b.y - 20, 40, 40); });
+  gm.forEach(g => { if (!okP(g.x, g.y, 20)) return; ctx.fillStyle = '#1dd1a1'; ctx.beginPath(); ctx.arc(g.x, g.y, 11, 0, Math.PI * 2); ctx.fill(); });
+  cb.forEach(c => { if (!okP(c.x, c.y, 20)) return; ctx.fillStyle = '#2ecc71'; ctx.fillRect(c.x - 11, c.y - 11, 22, 22); });
+  orbs.forEach(o => { if (!okP(o.x, o.y, 20)) return; ctx.fillStyle = '#a29bfe'; ctx.beginPath(); ctx.arc(o.x, o.y, 11, 0, Math.PI * 2); ctx.fill(); });
 
  ch.forEach(c => {
-   if (c.dead) return;
+   if (c.dead || !okP(c.x, c.y, 90)) return;
    const al = (curMd === 'royale' || curMd === 'duel') ? c.isP : (pl ? c.tm === pl.tm : c.tm === 'blue');
    if (!al && ((inB(c) && !(pl && (hasGr(pl, 'vis') || pl.visT > 0))) || c.inv > 0) && !c.ball && !c.bomb) return;
 
@@ -6705,9 +6705,9 @@ if (sv.sn !== false && c.nm) {
 
  });
 
-// 【修正後】（余分な } を消し、ジジの回転範囲円と通常のエイム線を切り替える）
-
- ctx.fillStyle = 'rgba(16,172,132,0.75)'; bs.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+  // 草むら描画の修正
+  ctx.fillStyle = 'rgba(16,172,132,0.75)';
+  bs.forEach(b => { if (okR(b.x, b.y, b.w, b.h)) ctx.fillRect(b.x, b.y, b.w, b.h); });
 
  if (pl && !pl.dead && !over && (ms.aim || (!joy.act && !('ontouchstart' in window)))) {
 
@@ -6876,6 +6876,7 @@ if (sv.sn !== false && c.nm) {
  rays.forEach(r => { ctx.save(); ctx.strokeStyle = r.col; ctx.lineWidth = r.w; ctx.globalAlpha = r.l / 12; ctx.beginPath(); ctx.moveTo(r.x1, r.y1); ctx.lineTo(r.x2, r.y2); ctx.stroke(); ctx.restore(); });
 
  bl.forEach(b => {
+   if (!okP(b.x, b.y, 40)) return;
    const eqSkin = (b.sh && b.sh.sk && skins[b.sh.sk] && skins[b.sh.sk].target) ? skins[b.sh.sk] : null;
    const rar = eqSkin ? eqSkin.rar : null;
    // ★床の黄色(#feca57)と同化しないよう、高コントラスト色に統一
@@ -7168,20 +7169,12 @@ for (let i = pp.length - 1; i >= 0; i--) { const p = pp[i]; if (p) { ctx.fillSty
 
  sf.forEach(s => { ctx.fillStyle = s.tm === 'blue' ? '#0abde3' : '#ee5253'; ctx.fillRect(mx + s.x * sx - 3, my + s.y * sy - 3, 6, 6); });
 
-
-
  ch.forEach(c => {
-
    if (c.dead) return;
-
    const al = curMd === 'royale' ? c.isP : (pl ? c.tm === pl.tm : c.tm === 'blue');
-
    if (!al && ((inB(c) && !(pl && (hasGr(pl, 'vis') || pl.visT > 0))) || c.inv > 0) && !c.ball && !c.bomb) return;
-
    ctx.fillStyle = c.isP ? '#feca57' : (al ? '#48dbfb' : '#ff6b6b');
-
    ctx.beginPath(); ctx.arc(mx + c.x * sx, my + c.y * sy, c.isP ? 3.5 : 2.5, 0, 7); ctx.fill();
-
  });
 
 
@@ -7200,7 +7193,7 @@ let lastT = 0;
 
 function loop(t) {
   requestAnimationFrame(loop);
-  if (t - lastT < 22) return;
+  if (t - lastT < 30) return; // 約33FPSに固定して発熱・カクつきを防止
   lastT = t;
   upd();
   drw();
