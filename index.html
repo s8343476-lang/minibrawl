@@ -6207,7 +6207,7 @@ function mv(c, dx, dy) {
 
  const l = Math.hypot(dx, dy); if (l === 0) return;
 
- const s = c.s * (l > 1 ? 1 : l) * (c.hct > 0 ? 1.25 : 1) * (c.slw > 0 ? 0.5 : 1) * (hasGr(c, 'spd') && inB(c) ? 1.25 : 1) * (c.spdB > 0 ? 1.55 : 1) * (spKey(c) === 'pinch' && c.hp <= c.mhp * 0.4 ? 1.3 : 1);
+ const s = c.s * (l > 1 ? 1 : l) * (c.hct > 0 ? 1.25 : 1) * (c.slw > 0 ? 0.5 : 1) * (hasGr(c, 'spd') && inB(c) ? 1.25 : 1) * (c.spdB > 0 ? 1.55 : 1) * (spKey(c) === 'pinch' && c.hp <= c.mhp * 0.4 ? 1.3 : 1) * 1.5;
 
  const nx = c.x + (dx / l) * s, ny = c.y + (dy / l) * s;
 
