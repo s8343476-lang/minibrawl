@@ -6681,7 +6681,7 @@ if (sv.sn !== false && c.nm) {
 }
    if (!c.isP && Math.random() < 0.0008 && !c.pt) { c.pin = ['👍', '😡', '😭'][Math.floor(Math.random() * 3)]; c.pt = 100; }
 
-   if (c.pt > 0) { c.pt--; ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x, c.y - 72, 15, 0, 7); ctx.fill(); ctx.stroke(); ctx.font = '18px sans-serif'; ctx.fillText(c.pin, c.x, c.y - 66); }
+   if (c.pt > 0) { c.pt--; ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x, c.y - 72, 15, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#1e272e'; ctx.lineWidth = 2; ctx.stroke(); ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.pin, c.x, c.y - 71); }
 
    if (c.ct > 0) {
 
@@ -6869,7 +6869,7 @@ if (sv.sn !== false && c.nm) {
 
  if (curMd === 'ball' && ball) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ball.x, ball.y, 14, 0, 7); ctx.fill(); ctx.stroke(); }
 
- if (curMd === 'bomb' && bombObj) { ctx.fillStyle = '#222f3e'; ctx.beginPath(); ctx.arc(bombObj.x, bombObj.y, 14, 0, 7); ctx.fill(); ctx.strokeStyle = '#ee5253'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💣', bombObj.x, bombObj.y + 4); }
+ if (curMd === 'bomb' && bombObj) { ctx.fillStyle = '#222f3e'; ctx.beginPath(); ctx.arc(bombObj.x, bombObj.y, 14, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#ee5253'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('💣', bombObj.x, bombObj.y + 1); }
 
  if ((curMd === 'royale' || curMd === 'ko') && gas > 0) { ctx.fillStyle = 'rgba(46,204,113,0.35)'; const gy = gas * 0.65; ctx.fillRect(0, 0, MW, gy); ctx.fillRect(0, MH - gy, MW, gy); ctx.fillRect(0, gy, gas, MH - gy * 2); ctx.fillRect(MW - gas, gy, gas, MH - gy * 2); }
 
@@ -7054,14 +7054,13 @@ if (sv.sn !== false && c.nm) {
        ctx.font = '32px sans-serif'; ctx.textAlign = 'center';
        ctx.fillText('👼', fx.x, fx.y - 35 - p3 * 20);
      } else if (fx.type === 'banana_kill') {
-       const p3 = 1 - (fx.l / 60);
-       ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 6 * (1 - p3);
-       ctx.beginPath(); ctx.arc(fx.x, fx.y, 20 + p3 * 120, 0, Math.PI * 2); ctx.stroke();
-       ctx.font = '24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-       for (let k = 0; k < 10; k++) {
-         const ka = (Math.PI * 2 / 10) * k + p3 * 2;
-         const dist = p3 * 130;
-         ctx.fillText('🍌', fx.x + Math.cos(ka) * dist, fx.y + Math.sin(ka) * dist);
+       const p3 = 1 - (fx.l / 35);
+       if (p3 > 1) { fx.l = 0; }
+       else {
+         ctx.strokeStyle = '#ffe135'; ctx.lineWidth = 5 * (1 - p3);
+         ctx.beginPath(); ctx.arc(fx.x, fx.y, 18 + p3 * 95, 0, Math.PI * 2); ctx.stroke();
+         ctx.font = '26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+         ctx.fillText('🍌', fx.x, fx.y - p3 * 16);
        }
        ctx.font = `${Math.round(36 + p3 * 28)}px sans-serif`;
        ctx.fillText('🍌', fx.x, fx.y - p3 * 18);
