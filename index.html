@@ -6346,7 +6346,8 @@ function end(txt, rank) {
 function drw() {
   if (!play) return;
   const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
-ctx.clearRect(0, 0, 800, 520);
+  ctx.fillStyle = stg === 'glacier' ? '#dff9fb' : (stg === 'magma' ? '#ffbe76' : (stg === 'cyber' ? '#2c3e50' : '#feca57'));
+  ctx.fillRect(0, 0, 800, 520);
 if (pl) {
   cam.x = Math.max(0, Math.min(MW - 800, pl.x - 400));
   cam.y = Math.max(0, Math.min(MH - 520, pl.y - 260));
