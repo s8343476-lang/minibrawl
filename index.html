@@ -4738,7 +4738,7 @@ function wave(sh, tx, ty, isU) {
 
  const dmg = Math.round(((isU ? (isH ? 32 : 24) : sh.c.d) + flat) * ml);
 
- const spd = (isU ? 10 : 8) * (sp === 'bspd' ? 1.25 : 1);
+ const spd = (isU ? 10 : 8) * (sp === 'bspd' ? 1.25 : 1) * 1.5;
 
  const rng = Math.round((isU ? 55 : sh.c.r) * (sp === 'rng' ? 1.2 : 1) * (bf === 'long' ? 1.35 : 1));
 
