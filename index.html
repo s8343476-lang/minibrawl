@@ -7062,8 +7062,6 @@ if (sv.sn !== false && c.nm) {
          ctx.font = '26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
          ctx.fillText('🍌', fx.x, fx.y - p3 * 16);
        }
-       ctx.font = `${Math.round(36 + p3 * 28)}px sans-serif`;
-       ctx.fillText('🍌', fx.x, fx.y - p3 * 18);
      } else if (fx.type === 'banana_respawn') {
        const p3 = 1 - (fx.l / 60);
        const beamW = 54 * (1 - p3);
