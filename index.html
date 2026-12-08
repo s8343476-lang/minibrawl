@@ -6346,14 +6346,20 @@ function end(txt, rank) {
 function drw() {
   if (!play) return;
   const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
-  ctx.clearRect(0, 0, 800, 520);
+ctx.clearRect(0, 0, 800, 520);
+if (pl) {
+  cam.x = Math.max(0, Math.min(MW - 800, pl.x - 400));
+  cam.y = Math.max(0, Math.min(MH - 520, pl.y - 260));
+}
+ctx.save();
+ctx.translate(-cam.x, -cam.y);
   const okP = (x, y, r = 120) => x >= cam.x - r && x <= cam.x + 800 + r && y >= cam.y - r && y <= cam.y + 520 + r;
   const okR = (x, y, w, h) => x + w >= cam.x - 160 && x <= cam.x + 960 && y + h >= cam.y - 160 && y <= cam.y + 680;
 
   waters.forEach(w => { ctx.fillStyle = 'rgba(9, 132, 227, 0.7)'; ctx.fillRect(w.x, w.y, w.w, w.h); ctx.strokeStyle = '#74b9ff'; ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h); ctx.fillStyle = '#dfe6e9'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🌊水', w.x + w.w / 2, w.y + w.h / 2 + 4); });
   spads.forEach(s => { ctx.fillStyle = 'rgba(254,202,87,0.65)'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = '#e17055'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); ctx.fillStyle = '#1e272e'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('⚡加速', s.x + s.w / 2, s.y + s.h / 2 + 5); });
-  pads.forEach(p => { const cd = pl && pl.pcd > 0; ctx.fillStyle = cd ? '#576574' : '#1dd1a1'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = '#1e272e'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(cd ? '⏳' : '▲', p.x, p.y + 4); });
-  warps.forEach(w => { const cd = pl && pl.wcd > 0; ctx.fillStyle = cd ? '#576574' : w.col; ctx.beginPath(); ctx.arc(w.x, w.y, 24, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(cd ? '⏳' : '🌀', w.x, w.y + 4); });
+pads.forEach(p => { const isCd = pl && pl.pcd > 0; ctx.fillStyle = isCd ? '#576574' : '#1dd1a1'; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = '#1e272e'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(isCd ? '⏳' : '▲', p.x, p.y + 4); });
+warps.forEach(w => { const isCd = pl && pl.wcd > 0; ctx.fillStyle = isCd ? '#576574' : w.col; ctx.beginPath(); ctx.arc(w.x, w.y, 24, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(isCd ? '⏳' : '🌀', w.x, w.y + 4); });
   pools.forEach(p => { ctx.fillStyle = p.isOil ? (p.ignited ? 'rgba(255,107,107,0.6)' : 'rgba(30,39,46,0.75)') : 'rgba(155,89,182,0.5)'; ctx.beginPath(); ctx.arc(p.x, p.y, 58, 0, Math.PI * 2); ctx.fill(); });
   mines.forEach(m => { if (pl && m.tm === pl.tm) { ctx.fillStyle = '#ee5253'; ctx.beginPath(); ctx.arc(m.x, m.y, 10, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); } });
   sf.forEach(s => { ctx.fillStyle = s.tm === 'blue' ? '#0abde3' : '#ee5253'; ctx.fillRect(s.x - 36, s.y - 36, 72, 72); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(s.x - 36, s.y - 36, 72, 72); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('金庫', s.x, s.y + 5); });
@@ -6662,17 +6668,16 @@ function drw() {
 
    }
 
-   if (sv.sn !== false && c.nm) {
-     ctx.font = 'bold 11px sans-serif';
-     ctx.textAlign = 'center';
-     const label = c.nm + (c.lv ? ` Lv.${c.lv}` : '') + (c.prst ? `★${c.prst}` : '');
-     ctx.fillStyle = '#1e272e';
-     ctx.fillText(label, c.x + 1, c.y - 39);
-     ctx.fillStyle = c.isP ? '#feca57' : (al ? '#48dbfb' : '#ff9ff3');
-     ctx.fillText(label, c.x, c.y - 40);
-     if (c.ttl) { ctx.font = 'bold 9px sans-serif'; ctx.fillStyle = '#1dd1a1'; ctx.fillText(`【${c.ttl}】`, c.x, c.y - 52); }
-   }
-
+if (sv.sn !== false && c.nm) {
+  ctx.font = 'bold 11px sans-serif';
+  ctx.textAlign = 'center';
+  const label = c.nm + (c.lv ? ` Lv.${c.lv}` : '') + (c.prst ? `★${c.prst}` : '');
+  ctx.fillStyle = '#1e272e';
+  ctx.fillText(label, c.x + 1, c.y - 39);
+  ctx.fillStyle = c.isP ? '#feca57' : (al ? '#48dbfb' : '#ff9ff3');
+  ctx.fillText(label, c.x, c.y - 40);
+  if (c.ttl) { ctx.font = 'bold 9px sans-serif'; ctx.fillStyle = '#1dd1a1'; ctx.fillText(`【${c.ttl}】`, c.x, c.y - 52); }
+}
    if (!c.isP && Math.random() < 0.0008 && !c.pt) { c.pin = ['👍', '😡', '😭'][Math.floor(Math.random() * 3)]; c.pt = 100; }
 
    if (c.pt > 0) { c.pt--; ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x, c.y - 72, 15, 0, 7); ctx.fill(); ctx.stroke(); ctx.font = '18px sans-serif'; ctx.fillText(c.pin, c.x, c.y - 66); }
