@@ -2374,11 +2374,9 @@ function rewardByRarity(rarIdx) {
 
 
 
- // --- ここから下は元のスキン・コイン排出処理をそのまま残す ---
-
  const pickSkinByRar = (targetRar) => {
 
-   const pool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === targetRar);
+   const pool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === targetRar && !skins[k].isEvent && k !== 'login_crown' && k !== 'banana');
 
    if (pool.length === 0) return null;
 
