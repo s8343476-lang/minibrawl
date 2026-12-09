@@ -182,6 +182,8 @@
     <button class="sm" style="background:#ff9ff3;color:#1e272e;padding:6px 10px;" onclick="openShop()">🛒 ショップ</button>
     <button class="sm" style="background:#0abde3;color:#1e272e;padding:6px 10px;" onclick="go('s-help')">📖 使い方</button>
     <button class="sm" style="background:#1dd1a1;color:#1e272e;padding:6px 10px;" onclick="openSet()">⚙️ 設定</button>
+    <button class="sm" style="background:linear-gradient(135deg,#ff6b6b,#feca57);color:#1e272e;padding:6px 10px;" onclick="openEvent()">🎪 イベント</button>
+    <button class="sm" style="background:#54a0ff;color:#1e272e;padding:6px 10px;" onclick="openStats()">📊 戦績</button>
   </div>
 </div>
 
@@ -250,6 +252,23 @@
     ・広大2倍マップ＆エドガー回復：エドガーは攻撃命中で与ダメの35%HP回復！
   </div>
   <button class="sm" style="margin-top:8px;padding:7px 24px;font-size:13px;" onclick="go('s1')">タイトルへ戻る</button>
+</div>
+<div id="s-event" class="scr">
+  <h3 style="margin:0 0 4px 0;color:#feca57;font-size:16px;">🎪 期間限定スペシャルイベント</h3>
+  <div id="ev-banner" style="width:100%;background:linear-gradient(135deg,#ee5253,#ff9f43);padding:10px;border-radius:10px;text-align:center;margin-bottom:6px;"></div>
+  <div style="font-size:12px;color:#1dd1a1;font-weight:bold;margin-bottom:6px;">所持イベントpt: <b id="ev-pt">0</b> pt（イベント勝利で+30pt獲得！）</div>
+  <div id="ev-shop" class="help-box" style="max-height:46vh;"></div>
+  <div style="margin-top:8px;display:flex;gap:8px;">
+    <button class="btn" style="padding:7px 20px;font-size:15px;margin-top:0;background:#1dd1a1;" onclick="startEventBattle()">▶ イベント出撃！</button>
+    <button class="sm" style="padding:7px 18px;" onclick="go('s1')">ロビーに戻る</button>
+  </div>
+</div>
+
+<div id="s-stats" class="scr">
+  <h3 style="margin:0 0 4px 0;color:#54a0ff;font-size:16px;">📊 バトル戦績＆直近10戦履歴</h3>
+  <div id="st-summary" style="font-size:12px;color:#feca57;margin-bottom:6px;"></div>
+  <div id="st-history" class="help-box" style="max-height:54vh;"></div>
+  <button class="sm" style="margin-top:8px;padding:6px 20px;" onclick="go('s1')">ロビーに戻る</button>
 </div>
 
 <div id="s-set" class="scr">
@@ -377,6 +396,12 @@
       </select>
       <!-- ▼ この真下に貼り付け ▼ -->
       <input id="char-q" type="text" placeholder="🔍キャラ名検索" oninput="uiChar()" style="font-size:10px;padding:2px 6px;border-radius:4px;border:1px solid #0abde3;background:#1e272e;color:#fff;width:85px;margin-left:3px;user-select:auto;-webkit-user-select:auto;">
+      <select id="own-f" onchange="uiChar()" style="font-size:10px;padding:2px;border-radius:4px;font-weight:bold;margin-left:3px;">
+        <option value="all">全て表示</option>
+        <option value="fav">⭐お気に入り</option>
+        <option value="owned">✔所持のみ</option>
+        <option value="locked">🔒未所持のみ</option>
+      </select>
     </div>
     <span style="font-size:11px;color:#feca57;font-weight:bold;">🪙<span id="c3-cn">0</span> ｜ ⚡PP:<span id="c3-pp">0</span></span>
   </div>
@@ -7267,6 +7292,425 @@ fitScreen();
 migrateSaveData();
 
 save();
+// =========================================================
+// ▼ MINI BRAWL v9.0 拡張パック（第1回：音・バランス調整・限定スキン） ▼
+// =========================================================
+
+// 1. 効果音エンジン（Web Audio API・外部ファイル不要）
+let audioCtx = null;
+function playSfx(type) {
+  if (sv.sfx === false) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    const now = audioCtx.currentTime;
+    if (type === 'shoot') {
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(520, now); osc.frequency.exponentialRampToValueAtTime(140, now + 0.08);
+      gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now); osc.stop(now + 0.08);
+    } else if (type === 'kill') {
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(330, now); osc.frequency.setValueAtTime(495, now + 0.07); osc.frequency.setValueAtTime(660, now + 0.14);
+      gain.gain.setValueAtTime(0.12, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.start(now); osc.stop(now + 0.26);
+    } else if (type === 'ult') {
+      osc.type = 'square'; osc.frequency.setValueAtTime(220, now); osc.frequency.exponentialRampToValueAtTime(880, now + 0.25);
+      gain.gain.setValueAtTime(0.1, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.start(now); osc.stop(now + 0.25);
+    } else if (type === 'win') {
+      [523, 659, 784, 1046].forEach((f, idx) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.connect(g); g.connect(audioCtx.destination);
+        o.type = 'triangle'; o.frequency.setValueAtTime(f, now + idx * 0.1);
+        g.gain.setValueAtTime(0.12, now + idx * 0.1); g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.1 + 0.25);
+        o.start(now + idx * 0.1); o.stop(now + idx * 0.1 + 0.25);
+      });
+    }
+  } catch (e) {}
+}
+
+// 2. 全キャラバランス調整（低HP底上げ・極端な火力の適正化）
+function applyBalancePatch() {
+  Object.keys(C).forEach(k => {
+    if (k === 'suramaru_god' || k === 'banana_god') return;
+    const c = C[k];
+    if (c._v9Balanced) return;
+    c._v9Balanced = true;
+    if (c.hp < 95) c.hp = 95;
+    if (c.r >= 64 && c.d > 44) c.d = Math.round(c.d * 0.92);
+    if (c.r <= 36 && c.s < 4.0) c.s = +(c.s + 0.25).toFixed(2);
+    if (c.tr === 'fastu') c._fastuRate = 0.55;
+  });
+}
+applyBalancePatch();
+
+// 3. 季節イベント限定スキン＆ログボ限定スキン追加
+Object.assign(skins, {
+  ev_halloween_reaper: { n: '[💠ULR]🎃パンプキン・リーパー(ハロウィン限定)', col: '#ff9f43', subCol: '#8c7ae6', shape: 'scythe', cost: 99999, rar: 'ULR', icon: '🎃', orbitIcon: '👻', isEvent: true },
+  ev_xmas_emperor:     { n: '[💠ULR]🎅サンタ・エンペラー(クリスマス限定)', col: '#ee5253', subCol: '#ffffff', shape: 'crystal', cost: 99999, rar: 'ULR', icon: '🎅', orbitIcon: '🎄', isEvent: true },
+  ev_summer_hanabi:    { n: '[🌈LR]🎇花火の舞姫・夏祭り(サマー限定)', col: '#00d2d3', cost: 99999, rar: 'LR', icon: '🎆', isEvent: true },
+  ev_newyear_shishi:   { n: '[🌈LR]🎍黄金の獅子舞神(お正月限定)', col: '#feca57', cost: 99999, rar: 'LR', icon: '🦁', isEvent: true },
+  login_crown:         { n: '[🌟UR]👑7日皆勤王冠スキン', col: '#feca57', cost: 99999, rar: 'UR', icon: '👑' }
+});
+// =========================================================
+// ▼ MINI BRAWL v9.0 拡張パック（第2回：イベント・ログボ・戦績） ▼
+// =========================================================
+
+// 4. 3日ごとに切り替わる季節・テーマ別イベントシステム
+const eventRotation = [
+  {
+    id: 'ev_halloween',
+    title: '🎃 ハロウィン・ナイトメア',
+    desc: '怪しい紫の夜！敵を倒すと「🎃かぼちゃ爆弾」が出現して周囲を巻き込み大爆発！',
+    md: 'wipe', stg: 'ruins',
+    bgCol: '#2c2142', ptcCol: '#ff9f43',
+    bannerBg: 'linear-gradient(135deg, #5f27cd, #ff9f43)',
+    pumpkinBomb: true
+  },
+  {
+    id: 'ev_xmas',
+    title: '🎄 ホーリー・クリスマス',
+    desc: '銀世界の雪合戦！マップに「🎁プレゼント」が降ってきてHP全回復＆無敵＆ウルト100%！',
+    md: 'gem', stg: 'glacier',
+    bgCol: '#eaf6ff', ptcCol: '#ffffff',
+    bannerBg: 'linear-gradient(135deg, #ee5253, #10ac84)',
+    xmasPresent: true
+  },
+  {
+    id: 'ev_summer',
+    title: '🎆 サマー・花火フェスティバル',
+    desc: '夏祭り大乱闘！移動＆リロード超加速＋攻撃命中で花火が打ち上がる！',
+    md: 'bounty', stg: 'twin',
+    bgCol: '#ffeaa7', ptcCol: '#ff6b6b',
+    bannerBg: 'linear-gradient(135deg, #0984e3, #00cec9)',
+    hanabiMode: true
+  },
+  {
+    id: 'ev_newyear',
+    title: '🎍 迎春・お正月お年玉乱闘',
+    desc: '黄金アリーナで運試し！ウルト超高速チャージ＆バトル報酬コインが2倍！',
+    md: 'zone', stg: 'colo',
+    bgCol: '#f6e58d', ptcCol: '#ff4757',
+    bannerBg: 'linear-gradient(135deg, #eb3b5a, #f7b731)',
+    ultRegen: 0.55, coin2x: true
+  }
+];
+
+function getCurrentEvent() {
+  const now = new Date();
+  const m = now.getMonth() + 1, d = now.getDate();
+  // 実際のハロウィン(10/25〜10/31)やクリスマス(12/18〜12/25)は自動でそのイベントを優先！
+  if (m === 10 && d >= 25) return { ev: eventRotation[0], remDays: 31 - d + 1 };
+  if (m === 12 && d >= 18 && d <= 25) return { ev: eventRotation[1], remDays: 25 - d + 1 };
+  if (m === 1 && d <= 7) return { ev: eventRotation[3], remDays: 7 - d + 1 };
+
+  const daysSinceEpoch = Math.floor(Date.now() / (1000 * 60 * 60 * 24));
+  const periodIdx = Math.floor(daysSinceEpoch / 3);
+  const remDays = 3 - (daysSinceEpoch % 3);
+  return { ev: eventRotation[periodIdx % eventRotation.length], remDays };
+}
+
+function openEvent() {
+  const { ev, remDays } = getCurrentEvent();
+  const banner = document.getElementById('ev-banner');
+  banner.style.background = ev.bannerBg;
+  banner.innerHTML =
+    `<div style="font-size:18px;font-weight:bold;color:#fff;text-shadow:1px 1px 3px #000;">${ev.title}</div>` +
+    `<div style="font-size:12px;color:#fff;margin:4px 0;">${ev.desc}</div>` +
+    `<div style="font-size:11px;background:rgba(0,0,0,0.45);display:inline-block;padding:2px 10px;border-radius:10px;">⏳ 次のイベント切替まであと <b>${remDays}日</b></div>`;
+  document.getElementById('ev-pt').textContent = sv.evPt || 0;
+
+  const evRewards = [
+    { id: 'ev_pp',   n: '⚡パワーポイント +150', cost: 40, fn: () => { sv.pp = (sv.pp || 0) + 150; } },
+    { id: 'ev_cn',   n: '🪙コイン +600', cost: 50, fn: () => { sv.cn = (sv.cn || 0) + 600; } },
+    { id: 'ev_char', n: '🎁未所持キャラ確定解放チケット', cost: 120, fn: () => { const k = unlockRandomChar(true); alert(k ? `🎉 新キャラ「${C[k].n}」を解放しました！` : '全キャラ所持済みのためコイン+1000獲得！'); if (!k) sv.cn += 1000; } },
+    { id: 'ev_sk1',  n: '🎃ハロウィン限定ULR「パンプキン・リーパー」', cost: 250, sk: 'ev_halloween_reaper' },
+    { id: 'ev_sk2',  n: '🎅クリスマス限定ULR「サンタ・エンペラー」', cost: 250, sk: 'ev_xmas_emperor' },
+    { id: 'ev_sk3',  n: '🎆サマー限定LR「花火の舞姫・夏祭り」', cost: 150, sk: 'ev_summer_hanabi' },
+    { id: 'ev_sk4',  n: '🎍お正月限定LR「黄金の獅子舞神」', cost: 150, sk: 'ev_newyear_shishi' }
+  ];
+
+  const box = document.getElementById('ev-shop'); box.innerHTML = '<h4>🎁 イベントpt交換所（季節限定スキン＆豪華報酬）</h4>';
+  evRewards.forEach(it => {
+    const owned = it.sk && sv.sk.includes(it.sk);
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #576574;';
+    row.innerHTML = `<div><b>${it.n}</b></div>`;
+    const btn = document.createElement('button'); btn.className = 'sm';
+    btn.style.background = owned ? '#576574' : ((sv.evPt || 0) >= it.cost ? '#feca57' : '#34495e');
+    btn.style.color = (!owned && (sv.evPt || 0) >= it.cost) ? '#1e272e' : '#fff';
+    btn.textContent = owned ? '獲得済' : `${it.cost} pt`;
+    btn.onclick = () => {
+      if (owned) return;
+      if ((sv.evPt || 0) < it.cost) { alert('イベントptが足りません！'); return; }
+      sv.evPt -= it.cost;
+      if (it.sk) { sv.sk.push(it.sk); skk = it.sk; }
+      if (it.fn) it.fn();
+      save(); openEvent();
+    };
+    row.appendChild(btn); box.appendChild(row);
+  });
+  go('s-event');
+}
+
+function startEventBattle() {
+  const { ev } = getCurrentEvent();
+  window._activeEvent = ev;
+  window._evItems = [];
+  md = ev.md; stg = ev.stg;
+  go('g-scr'); play = true; reset();
+  if (ev.hanabiMode) ch.forEach(c => { c.s *= 1.3; c.rs *= 1.4; });
+}
+
+// 5. 毎日ログインボーナス（7日サイクル）
+function checkDailyLogin() {
+  const today = new Date().toDateString();
+  if (sv.lastLogin === today) return;
+  sv.lastLogin = today;
+  sv.loginDay = ((sv.loginDay || 0) % 7) + 1;
+  const day = sv.loginDay;
+  const rewards = [
+    { txt: '🪙 コイン +300', fn: () => { sv.cn = (sv.cn || 0) + 300; } },
+    { txt: '⚡ パワーポイント +100', fn: () => { sv.pp = (sv.pp || 0) + 100; } },
+    { txt: '🪙 コイン +500 ＆ 🎪イベントpt +30', fn: () => { sv.cn += 500; sv.evPt = (sv.evPt || 0) + 30; } },
+    { txt: '⚡ パワーポイント +250', fn: () => { sv.pp += 250; } },
+    { txt: '🎁 スタードロップ無料1回分（🪙+600）', fn: () => { sv.cn += 600; } },
+    { txt: '🎪 イベントpt +60 ＆ 🪙+800', fn: () => { sv.evPt = (sv.evPt || 0) + 60; sv.cn += 800; } },
+    { txt: '👑 7日目達成！限定スキン「7日皆勤王冠」＆ 🪙+1500 ＆ ⚡+400', fn: () => { sv.cn += 1500; sv.pp += 400; if (!sv.sk.includes('login_crown')) sv.sk.push('login_crown'); } }
+  ];
+  const r = rewards[day - 1];
+  r.fn();
+  save();
+  setTimeout(() => {
+    alert(`📅【毎日ログインボーナス (${day}日目 / 7日)】📅\n\n${r.txt}\n\nを獲得しました！`);
+  }, 400);
+}
+
+// 6. 戦績＆履歴画面
+function openStats() {
+  if (!sv.st) sv.st = { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 };
+  if (!sv.hist) sv.hist = [];
+  document.getElementById('st-summary').textContent =
+    `総勝利: ${sv.st.wins || 0}勝 ｜ 累計撃破: ${sv.st.kills || 0}体 ｜ 最高連勝: ${sv.st.maxStreak || 0}連勝 ｜ イベントpt: ${sv.evPt || 0}`;
+  const box = document.getElementById('st-history');
+  if (sv.hist.length === 0) {
+    box.innerHTML = '<div style="color:#aaa;text-align:center;padding:20px;">まだバトル履歴がありません。バトルをプレイするとここに記録されます！</div>';
+  } else {
+    box.innerHTML = sv.hist.map(h =>
+      `<div style="padding:5px;border-bottom:1px solid #576574;display:flex;justify-content:space-between;">` +
+      `<span><b style="color:${h.win ? '#1dd1a1' : '#ff6b6b'};">${h.win ? 'WIN' : 'LOSE'}</b> [${h.mode}] ${h.char}</span>` +
+      `<span style="color:#feca57;">与ダメ:${h.dmg} ｜ ${h.time}</span></div>`
+    ).join('');
+  }
+  go('s-stats');
+}
+// =========================================================
+// ▼ MINI BRAWL v9.0 拡張パック（第3回：季節ギミック・連続キル・日替わり店） ▼
+// =========================================================
+
+// 7. 既存関数のフック（連続キル演出・ハロウィン/クリスマスギミック・戦績記録）
+let streakKills = 0, streakTimer = 0;
+
+const _origHit = hit;
+hit = function(att, tgt, raw) {
+  const wasAlive = tgt && !tgt.dead;
+  _origHit(att, tgt, raw);
+  if (wasAlive && tgt && tgt.dead) {
+    // 🎃 ハロウィンイベント：撃破地点にかぼちゃ爆弾を設置
+    if (window._activeEvent && window._activeEvent.pumpkinBomb) {
+      if (!window._evItems) window._evItems = [];
+      window._evItems.push({ type: 'pumpkin', x: tgt.x, y: tgt.y, timer: 90, att: att });
+      pp.push({ x: tgt.x, y: tgt.y - 25, t: '🎃かぼちゃ爆弾出現!', l: 35, c: '#ff9f43' });
+    }
+    // 🎆 夏祭りイベント：撃破で花火打ち上げ
+    if (window._activeEvent && window._activeEvent.hanabiMode) {
+      ['#ff6b6b', '#feca57', '#00d2d3', '#ff9ff3'].forEach(col => spawnPtc(tgt.x, tgt.y, col, 6, 9));
+    }
+    if (att && att.isP) {
+      playSfx('kill');
+      streakKills++; streakTimer = 240;
+      const labels = ['', '', '🔥 DOUBLE KILL!!', '⚡ TRIPLE KILL!!', '🌟 QUADRA KILL!!', '👑 RAMPAGE!!'];
+      if (streakKills >= 2) {
+        const txt = labels[Math.min(5, streakKills)];
+        addLog(txt);
+        pp.push({ x: att.x, y: att.y - 48, t: txt, l: 55, c: '#ffe135' });
+      }
+    }
+  }
+};
+
+const _origSht = sht;
+sht = function(sh, tx, ty, isU) {
+  if (sh && sh.isP && !sh.dead && !over) playSfx(isU ? 'ult' : 'shoot');
+  _origSht(sh, tx, ty, isU);
+};
+
+const _origUpd = upd;
+upd = function() {
+  if (streakTimer > 0) { streakTimer--; if (streakTimer <= 0) streakKills = 0; }
+  const ev = window._activeEvent;
+  if (ev && play && !over) {
+    if (ev.ultRegen && pl && !pl.dead) pl.ul = Math.min(100, pl.ul + ev.ultRegen);
+    // 季節のパーティクル（雪・火の粉・花火・桜吹雪）をカメラ周辺に降らせる
+    if (tmr % 8 === 0 && pl) {
+      spawnPtc(pl.x + (Math.random() - 0.5) * 760, pl.y + (Math.random() - 0.5) * 480, ev.ptcCol, 1, 1.5);
+    }
+    // 🎄 クリスマス：一定間隔でプレゼントボックス投下
+    if (ev.xmasPresent && tmr % 240 === 0) {
+      if (!window._evItems) window._evItems = [];
+      const px = 1200 + Math.random() * 800, py = 740 + Math.random() * 600;
+      window._evItems.push({ type: 'present', x: px, y: py, timer: 600 });
+      addLog('🎅 サンタからプレゼントが投下された！');
+    }
+    // イベントアイテム（かぼちゃ爆弾・プレゼント）の更新
+    if (window._evItems) {
+      for (let i = window._evItems.length - 1; i >= 0; i--) {
+        const it = window._evItems[i];
+        it.timer--;
+        if (it.type === 'pumpkin' && it.timer <= 0) {
+          spawnPtc(it.x, it.y, '#ff9f43', 20, 9);
+          ch.forEach(c => {
+            if (!c.dead && Math.hypot(c.x - it.x, c.y - it.y) < 150) {
+              hit(it.att, c, 45);
+              c.stn = 45;
+            }
+          });
+          pp.push({ x: it.x, y: it.y - 20, t: '💥パンプキン大爆発!!', l: 35, c: '#ff9f43' });
+          window._evItems.splice(i, 1);
+        } else if (it.type === 'present') {
+          const picker = ch.find(c => !c.dead && Math.hypot(c.x - it.x, c.y - it.y) < c.r + 22);
+          if (picker) {
+            picker.hp = picker.mhp; picker.shd = 180; picker.ul = 100;
+            spawnPtc(it.x, it.y, '#1dd1a1', 16, 6);
+            pp.push({ x: picker.x, y: picker.y - 30, t: '🎁プレゼント獲得！(全回復＆無敵＆必殺)', l: 45, c: '#1dd1a1' });
+            window._evItems.splice(i, 1);
+          } else if (it.timer <= 0) {
+            window._evItems.splice(i, 1);
+          }
+        }
+      }
+    }
+  }
+  _origUpd();
+};
+
+// イベント専用ステージ雰囲気オーバーレイ＆マップ上の🎃・🎁アイコン描画
+const _origDrw = drw;
+drw = function() {
+  _origDrw();
+  const ev = window._activeEvent;
+  if (!play || !ev) return;
+  ctx.save();
+  ctx.translate(-cam.x, -cam.y);
+  if (ev.id === 'ev_halloween') {
+    ctx.fillStyle = 'rgba(44, 33, 66, 0.32)';
+    ctx.fillRect(cam.x, cam.y, 800, 520);
+  } else if (ev.id === 'ev_xmas') {
+    ctx.fillStyle = 'rgba(223, 249, 251, 0.25)';
+    ctx.fillRect(cam.x, cam.y, 800, 520);
+  }
+  if (window._evItems) {
+    ctx.font = '26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    window._evItems.forEach(it => {
+      const icon = it.type === 'pumpkin' ? '🎃' : '🎁';
+      ctx.fillText(icon, it.x, it.y);
+    });
+  }
+  ctx.restore();
+};
+
+const _origEnd = end;
+end = function(txt, rank) {
+  const wasOver = over;
+  _origEnd(txt, rank);
+  if (!wasOver) {
+    const win = txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐');
+    if (win) playSfx('win');
+    if (window._activeEvent) {
+      const evGain = win ? 30 : 10;
+      sv.evPt = (sv.evPt || 0) + evGain;
+      if (window._activeEvent.coin2x && win) sv.cn = (sv.cn || 0) + 50;
+      window._activeEvent = null;
+      msg.innerHTML += `<div style="color:#ff9ff3;font-size:13px;margin-top:4px;">🎪 イベントpt +${evGain}pt 獲得！(累計: ${sv.evPt}pt)</div>`;
+    }
+    if (!sv.hist) sv.hist = [];
+    const nowStr = new Date().toTimeString().slice(0, 5);
+    sv.hist.unshift({ win, mode: modeNames[md] || md, char: (C[ck] ? C[ck].n : ck), dmg: pl ? (pl.dmgDealt || 0) : 0, time: nowStr });
+    if (sv.hist.length > 10) sv.hist.pop();
+    save();
+  }
+};
+
+// 8. キャラお気に入り登録＆所持フィルター拡張
+const _origUiChar = uiChar;
+uiChar = function() {
+  if (!sv.favs) sv.favs = [];
+  _origUiChar();
+  const ownF = document.getElementById('own-f') ? document.getElementById('own-f').value : 'all';
+  const cl = document.getElementById('cl');
+  const det = document.getElementById('det');
+  if (det) {
+    const isFav = sv.favs.includes(ck);
+    det.innerHTML += `<div style="margin-top:4px;"><button class="sm" style="background:${isFav ? '#feca57;color:#1e272e' : '#34495e'};padding:2px 8px;margin:0;" onclick="toggleFavChar('${ck}')">${isFav ? '⭐ お気に入り解除' : '☆ お気に入り登録'}</button></div>`;
+  }
+  if (ownF !== 'all' && cl) {
+    Array.from(cl.children).forEach(card => {
+      const txt = card.textContent || '';
+      if (txt.includes('＋作成')) return;
+      const isLocked = txt.includes('未所持');
+      const charName = txt.split('Lv.')[0].replace('🔒', '').replace(/★\d+/, '').trim();
+      const cKey = Object.keys(C).find(k => C[k].n === charName);
+      if (ownF === 'fav' && (!cKey || !sv.favs.includes(cKey))) card.style.display = 'none';
+      if (ownF === 'owned' && isLocked) card.style.display = 'none';
+      if (ownF === 'locked' && !isLocked) card.style.display = 'none';
+    });
+  }
+};
+
+function toggleFavChar(k) {
+  if (!sv.favs) sv.favs = [];
+  const idx = sv.favs.indexOf(k);
+  if (idx >= 0) sv.favs.splice(idx, 1);
+  else sv.favs.push(k);
+  save(); uiChar();
+}
+
+// 9. ショップの日替わり半額セール枠を追加
+const _origOpenShop = openShop;
+openShop = function() {
+  _origOpenShop();
+  const sl = document.getElementById('shop-list');
+  const daySeed = Math.floor(Date.now() / (1000 * 60 * 60 * 24));
+  const charKeys = Object.keys(C).filter(k => k !== 'suramaru_god' && k !== 'banana_god');
+  const pickCk = charKeys[daySeed % charKeys.length];
+  const dailySkId = `sp_${pickCk}_UR`;
+  if (skins[dailySkId]) {
+    const owned = sv.sk.includes(dailySkId);
+    const d = document.createElement('div'); d.className = 'crd';
+    d.style.borderColor = '#ff6b6b';
+    d.innerHTML = `<div style="color:#ff6b6b;font-size:10px;">🔥本日限定特価</div><div style="color:#feca57;font-size:10px;">${skins[dailySkId].n.split('(')[0]}</div><div style="font-size:9px;color:#ccc;">(${C[pickCk].n}専用)</div>`;
+    const b = document.createElement('button'); b.className = 'opt';
+    b.textContent = owned ? '所持済' : '🪙350 (半額!)';
+    b.onclick = () => {
+      if (owned) return;
+      if ((sv.cn || 0) < 350) { alert('コインが足りません！'); return; }
+      sv.cn -= 350; sv.sk.push(dailySkId); skk = dailySkId; save(); openShop();
+    };
+    d.appendChild(b);
+    sl.insertBefore(d, sl.firstChild);
+  }
+};
+
+const _origGo = go;
+go = function(id) {
+  if (id === 's1') window._activeEvent = null;
+  _origGo(id);
+};
+
+// 起動時に毎日ログボをチェック
+checkDailyLogin();
 
 requestAnimationFrame(loop);
 </script>
