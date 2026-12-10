@@ -7824,6 +7824,268 @@ go = function(id) {
   if (id === 's1') window._activeEvent = null;
   _origGo(id);
 };
+// =========================================================
+// ▼ MINI BRAWL イベント10種＆専用キャラ10体【第1回 / 全5回】 ▼
+// =========================================================
+eventRotation.length = 0;
+eventRotation.push(
+  { id: 'ev_halloween', title: '🎃 ハロウィン・ナイトメア', desc: '敵撃破で「🎃かぼちゃ爆弾」が出現し周囲を巻き込み大爆発！', md: 'wipe', stg: 'ruins', bgCol: '#2c2142', ptcCol: '#ff9f43', bannerBg: 'linear-gradient(135deg, #5f27cd, #ff9f43)', pumpkinBomb: true },
+  { id: 'ev_xmas', title: '🎄 ホーリー・クリスマス', desc: 'マップに「🎁プレゼント」が降下！拾うとHP全回復＆無敵＆必殺100%！', md: 'gem', stg: 'glacier', bgCol: '#eaf6ff', ptcCol: '#ffffff', bannerBg: 'linear-gradient(135deg, #ee5253, #10ac84)', xmasPresent: true },
+  { id: 'ev_summer', title: '🎆 サマー・花火フェスティバル', desc: '夏祭り大乱闘！移動＆リロード超加速＋撃破で花火が打ち上がる！', md: 'bounty', stg: 'twin', bgCol: '#ffeaa7', ptcCol: '#ff6b6b', bannerBg: 'linear-gradient(135deg, #0984e3, #00cec9)', hanabiMode: true },
+  { id: 'ev_newyear', title: '🎍 迎春・お正月お年玉乱闘', desc: '黄金アリーナで運試し！ウルト超高速チャージ＆バトル勝利コイン2倍！', md: 'zone', stg: 'colo', bgCol: '#f6e58d', ptcCol: '#ff4757', bannerBg: 'linear-gradient(135deg, #eb3b5a, #f7b731)', ultRegen: 0.55, coin2x: true },
+  { id: 'ev_sakura', title: '🌸 春爛漫・桜吹雪の決戦', desc: '桜舞う戦場！全キャラが毎秒HP自動回復し、長期戦の総力バトルに！', md: 'ko', stg: 'bush', bgCol: '#ffdde1', ptcCol: '#ff9ff3', bannerBg: 'linear-gradient(135deg, #ff9ff3, #ee5253)', sakuraRegen: true },
+  { id: 'ev_valentine', title: '🍫 バレンタイン・スウィート大戦', desc: '甘い罠の乱闘！攻撃を当てた敵をスロウ（減速）状態にする特別ルール！', md: 'gem', stg: 'arena', bgCol: '#6c3400', ptcCol: '#ff6b81', bannerBg: 'linear-gradient(135deg, #833471, #e55039)', sweetSlow: true },
+  { id: 'ev_moon', title: '🌕 十五夜・月見うさぎ祭', desc: 'お月見パワーで超軽量化！全員の移動速度が1.4倍になり超ハイスピード戦！', md: 'ball', stg: 'sky', bgCol: '#2f3542', ptcCol: '#ffe135', bannerBg: 'linear-gradient(135deg, #2c3e50, #f1c40f)', moonSpeed: true },
+  { id: 'ev_cyber', title: '⚡ サイバー・ネオンオーバーロード', desc: '電脳空間バトル！全員のガジェット回数が無限＆リロード速度2倍！', md: 'wipe', stg: 'cyber', bgCol: '#1e272e', ptcCol: '#00f2fe', bannerBg: 'linear-gradient(135deg, #00d2d3, #5f27cd)', cyberInfGad: true },
+  { id: 'ev_dragon', title: '🐉 ドラゴン・ラグナロク決戦', desc: '終末の竜王戦！全員の攻撃力1.5倍＆戦場にランダム隕石が降り注ぐ！', md: 'heist', stg: 'magma', bgCol: '#4a1c1c', ptcCol: '#ff4757', bannerBg: 'linear-gradient(135deg, #eb2f06, #fa983a)', dragonMeteor: true },
+  { id: 'ev_atlantis', title: '🌊 深海アトランティス・秘宝戦', desc: '海の神殿決戦！全キャラが水上歩行可能になり、必殺技チャージ速度2倍！', md: 'zone', stg: 'bridge', bgCol: '#0a3d62', ptcCol: '#48dbfb', bannerBg: 'linear-gradient(135deg, #0c2461, #1e90ff)', seaWalk: true }
+);
+
+window._forceEventIdx = null;
+getCurrentEvent = function() {
+  if (window._forceEventIdx !== null && eventRotation[window._forceEventIdx]) {
+    return { ev: eventRotation[window._forceEventIdx], remDays: 2 };
+  }
+  const now = new Date();
+  const m = now.getMonth() + 1, d = now.getDate();
+  if (m === 1 && d <= 7) return { ev: eventRotation[3], remDays: 7 - d + 1 };
+  if (m === 2 && d >= 10 && d <= 15) return { ev: eventRotation[5], remDays: 15 - d + 1 };
+  if ((m === 3 && d >= 25) || (m === 4 && d <= 10)) return { ev: eventRotation[4], remDays: 3 };
+  if (m === 8 && d >= 10 && d <= 20) return { ev: eventRotation[2], remDays: 20 - d + 1 };
+  if (m === 9 && d >= 15 && d <= 25) return { ev: eventRotation[6], remDays: 25 - d + 1 };
+  if (m === 10 && d >= 25) return { ev: eventRotation[0], remDays: 31 - d + 1 };
+  if (m === 12 && d >= 18 && d <= 25) return { ev: eventRotation[1], remDays: 25 - d + 1 };
+
+  const daysSinceEpoch = Math.floor(Date.now() / (1000 * 60 * 60 * 24));
+  const periodIdx = Math.floor(daysSinceEpoch / 2);
+  const remDays = 2 - (daysSinceEpoch % 2);
+  return { ev: eventRotation[periodIdx % eventRotation.length], remDays };
+};
+// =========================================================
+// ▼ MINI BRAWL イベント10種＆専用キャラ10体【第2回 / 全5回】 ▼
+// =========================================================
+Object.assign(C, {
+  ev_char_halloween: { n: '🎃ジャック・オ・ランタン', hp: 165, s: 3.9, d: 28, r: 52, p: 1, sp: 0, b: 1, am: 3, rs: 1.15, t: 'lob', tr: 'vmp', ut: 'meteor', evIcon: '🎃', evCol: '#ff9f43', isEventChar: true, ds: '【ハロウィン】爆発かぼちゃ投擲/超巨大パンプキンメテオ', g: ['4秒透明', '周囲炎の輪'], gk: ['invis', 'fring'], u: ['爆風拡大', '攻撃+5'], uk: ['big', 'atk5'], _tankBuffed: true },
+  ev_char_xmas:      { n: '🎅サンタクロース・極', hp: 190, s: 3.7, d: 18, r: 48, p: 3, sp: 0.14, b: 1, am: 3, rs: 1.15, t: 'ice', tr: 'heal', ut: 'aegis', evIcon: '🎁', evCol: '#ee5253', isEventChar: true, ds: '【クリスマス】3連プレゼント氷結弾/聖夜の無敵大回復', g: ['周囲50回復', '冷気爆発'], gk: ['aheal', 'nova'], u: ['治癒2倍', '鈍足敵+10'], uk: ['heal2', 'slw10'], _tankBuffed: true },
+  ev_char_summer:    { n: '🎆花火師・ハナビ', hp: 130, s: 4.3, d: 24, r: 56, p: 1, sp: 0, b: 1, am: 3, rs: 1.25, t: 'split', tr: 'fastu', ut: 'nova', evIcon: '🎆', evCol: '#00d2d3', isEventChar: true, ds: '【サマー】打ち上げ花火6分裂弾/大輪スターマイン24連ノヴァ', g: ['ダッシュ', 'ウルト+50%'], gk: ['dash', 'ult50'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true },
+  ev_char_newyear:   { n: '🎍獅子舞・シシオー', hp: 220, s: 4.1, d: 29, r: 36, p: 3, sp: 0.16, b: 1, am: 3, rs: 1.2, t: 'dashatk', tr: 'life', ut: 'storm', evIcon: '🦁', evCol: '#feca57', isEventChar: true, ds: '【お正月】黄金獅子舞突進＆命中35%回復/招福雷撃ストーム', g: ['HP70回復', '全リロード'], gk: ['heal70', 'rldall'], u: ['攻撃+5', '速度UP'], uk: ['atk5', 'spd'], _tankBuffed: true },
+  ev_char_sakura:    { n: '🌸桜剣姫・サクラ', hp: 145, s: 4.5, d: 26, r: 38, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.25, t: 'slash', tr: 'life', ut: 'dash', evIcon: '🌸', evCol: '#ff9ff3', isEventChar: true, ds: '【春爛漫】桜花三日月斬り3連＆命中回復/神速桜吹雪突進', g: ['ダッシュ', '周囲50回復'], gk: ['dash', 'aheal'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true },
+  ev_char_valentine: { n: '🍫ショコラティエ・カカオ', hp: 140, s: 3.8, d: 22, r: 50, p: 2, sp: 0.08, b: 1, am: 3, rs: 1.15, t: 'stn', tr: 'heal', ut: 'pull', evIcon: '🍫', evCol: '#e55039', isEventChar: true, ds: '【バレンタイン】魅惑のチョコ停止弾2連/スイート重力引き寄せ', g: ['周囲50回復', '4秒透明'], gk: ['aheal', 'invis'], u: ['停止延長', '治癒2倍'], uk: ['stn2', 'heal2'], _tankBuffed: true },
+  ev_char_moon:      { n: '🐰月兎神・ツクヨミ姫', hp: 125, s: 4.7, d: 25, r: 54, p: 1, sp: 0, b: 2, am: 4, rs: 1.35, t: 'norm', tr: 'auto', ut: 'tp', evIcon: '🍡', evCol: '#ffe135', isEventChar: true, ds: '【十五夜】月見団子2連高速弾/月面ワープ急襲スタン', g: ['後方ジャンプ', 'ダッシュ'], gk: ['bjump', 'dash'], u: ['速度UP', 'リロード加速'], uk: ['spd', 'rld'], _tankBuffed: true },
+  ev_char_cyber:     { n: '🤖電脳機神・サイバーΩ', hp: 160, s: 4.1, d: 24, r: 60, p: 2, sp: 0.06, b: 2, am: 4, rs: 1.25, t: 'ray_pierce', tr: 'fastu', ut: 'beam', evIcon: '⚡', evCol: '#00f2fe', isEventChar: true, ds: '【サイバー】壁貫通電脳レーザー4連/オーバーロード極太砲', g: ['全リロード', '半減盾'], gk: ['rldall', 'shd'], u: ['攻撃+5', '射程UP'], uk: ['atk5', 'rng'], _tankBuffed: true },
+  ev_char_dragon:    { n: '🐉紅蓮竜帝・バハムート', hp: 250, s: 3.7, d: 27, r: 44, p: 3, sp: 0.14, b: 2, am: 3, rs: 1.15, t: 'fire', tr: 'tank', ut: 'nuke', evIcon: '🔥', evCol: '#ff4757', isEventChar: true, ds: '【ドラゴン】灼熱6連ドラゴンブレス/全画面メテオ大爆発', g: ['周囲炎の輪', 'HP70回復'], gk: ['fring', 'heal70'], u: ['炎上延長', 'HP+30'], uk: ['fire2', 'hp30'], _tankBuffed: true },
+  ev_char_atlantis:  { n: '🧜海皇神・ポセイドン極', hp: 200, s: 3.8, d: 25, r: 50, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.15, t: 'chn', tr: 'water', ut: 'pull', evIcon: '🔱', evCol: '#1e90ff', isEventChar: true, ds: '【深海秘宝】水上支配＆連鎖トライデント雷撃/大渦ブラックホール', g: ['冷気爆発', '半減盾'], gk: ['nova', 'shd'], u: ['HP+30', '攻撃+5'], uk: ['hp30', 'atk5'], _tankBuffed: true }
+});
+
+const eventCharMap = {
+  ev_halloween: 'ev_char_halloween', ev_xmas: 'ev_char_xmas',
+  ev_summer: 'ev_char_summer', ev_newyear: 'ev_char_newyear',
+  ev_sakura: 'ev_char_sakura', ev_valentine: 'ev_char_valentine',
+  ev_moon: 'ev_char_moon', ev_cyber: 'ev_char_cyber',
+  ev_dragon: 'ev_char_dragon', ev_atlantis: 'ev_char_atlantis'
+};
+
+unlockRandomChar = function(excludeSpecial = true) {
+  if (!sv.unlocked) sv.unlocked = ['bal', 'shg', 'snp'];
+  const locked = Object.keys(C).filter(k => {
+    if (sv.unlocked.includes(k)) return false;
+    if (excludeSpecial && (k === 'suramaru_god' || k === 'banana_god' || C[k].isEventChar)) return false;
+    return true;
+  });
+  if (locked.length === 0) return null;
+  const pick = locked[Math.floor(Math.random() * locked.length)];
+  sv.unlocked.push(pick);
+  return pick;
+};
+// =========================================================
+// ▼ MINI BRAWL イベント10種＆専用キャラ10体【第3回 / 全5回】 ▼
+// =========================================================
+const evRewardItems = [
+  { id: 'ev_pp',   n: '⚡パワーポイント +150', cost: 40, fn: () => { sv.pp = (sv.pp || 0) + 150; } },
+  { id: 'ev_cn',   n: '🪙コイン +600', cost: 50, fn: () => { sv.cn = (sv.cn || 0) + 600; } },
+  { id: 'ev_char', n: '🎁未所持キャラ確定解放チケット', cost: 120, fn: () => { const k = unlockRandomChar(true); if (!k) sv.cn += 1000; return k ? `新キャラ「${C[k].n}」` : 'コイン+1000'; } },
+  { id: 'ev_sk1',  n: '🎃ハロウィン限定ULR「パンプキン・リーパー」', cost: 250, sk: 'ev_halloween_reaper' },
+  { id: 'ev_sk2',  n: '🎅クリスマス限定ULR「サンタ・エンペラー」', cost: 250, sk: 'ev_xmas_emperor' },
+  { id: 'ev_sk3',  n: '🎆サマー限定LR「花火の舞姫・夏祭り」', cost: 150, sk: 'ev_summer_hanabi' },
+  { id: 'ev_sk4',  n: '🎍お正月限定LR「黄金の獅子舞神」', cost: 150, sk: 'ev_newyear_shishi' }
+];
+
+function claimEventReward(idx) {
+  const it = evRewardItems[idx];
+  if (!it) return;
+  if (it.sk && sv.sk.includes(it.sk)) return;
+  if ((sv.evPt || 0) < it.cost) {
+    alert(`イベントptが足りません！（必要: ${it.cost} pt / 現在: ${sv.evPt || 0} pt）`);
+    return;
+  }
+  sv.evPt -= it.cost;
+  let extraName = '';
+  if (it.sk) { sv.sk.push(it.sk); skk = it.sk; }
+  if (it.fn) {
+    const res = it.fn();
+    if (typeof res === 'string') extraName = `（${res}）`;
+  }
+  save();
+  openEvent();
+  alert(`🎉 ${it.cost} pt を消費して\n「${it.n}${extraName}」を獲得しました！`);
+}
+
+function claimEventChar(evCk) {
+  const evChar = C[evCk];
+  if (!evChar) return;
+  if (!sv.unlocked) sv.unlocked = ['bal', 'shg', 'snp'];
+  if (sv.unlocked.includes(evCk)) {
+    ck = evCk; skk = 'def'; gi = 0; si = 0;
+    save(); openEvent();
+    alert(`✨ イベント専用キャラ「${evChar.n}」をセットしました！`);
+    return;
+  }
+  if ((sv.evPt || 0) < 80) {
+    alert(`イベントptが足りません！（必要: 80 pt / 現在: ${sv.evPt || 0} pt）`);
+    return;
+  }
+  sv.evPt -= 80;
+  sv.unlocked.push(evCk);
+  ck = evCk; skk = 'def'; gi = 0; si = 0;
+  save(); openEvent();
+  alert(`🎉 80 pt を消費して\nイベント専用キャラ「${evChar.n}」を獲得＆セットしました！`);
+}
+// =========================================================
+// ▼ MINI BRAWL イベント10種＆専用キャラ10体【第4回 / 全5回】 ▼
+// =========================================================
+openEvent = function() {
+  const { ev, remDays } = getCurrentEvent();
+  const banner = document.getElementById('ev-banner');
+  banner.style.background = ev.bannerBg;
+  const selectorHtml = `<select onchange="window._forceEventIdx=(this.value===''?null:parseInt(this.value,10));openEvent();" style="margin-top:5px;padding:3px 6px;border-radius:6px;font-size:11px;font-weight:bold;background:#1e272e;color:#feca57;border:1px solid #fff;">` +
+    `<option value="" ${window._forceEventIdx === null ? 'selected' : ''}>🔄 自動ローテーション（現在開催中）</option>` +
+    eventRotation.map((e, idx) => `<option value="${idx}" ${window._forceEventIdx === idx ? 'selected' : ''}>${e.title}</option>`).join('') +
+    `</select>`;
+
+  banner.innerHTML =
+    `<div style="font-size:18px;font-weight:bold;color:#fff;text-shadow:1px 1px 3px #000;">${ev.title}</div>` +
+    `<div style="font-size:12px;color:#fff;margin:4px 0;">${ev.desc}</div>` +
+    `<div style="font-size:11px;background:rgba(0,0,0,0.45);display:inline-block;padding:2px 10px;border-radius:10px;">⏳ 次のイベント切替まであと <b>${remDays}日</b></div><br>` +
+    selectorHtml;
+  document.getElementById('ev-pt').textContent = sv.evPt || 0;
+
+  const box = document.getElementById('ev-shop');
+  let html = '<h4>🎁 イベントpt交換所（右のポイントボタンを押して交換！）</h4>';
+
+  const evCk = eventCharMap[ev.id];
+  const evChar = C[evCk];
+  if (evChar) {
+    const owned = sv.unlocked && sv.unlocked.includes(evCk);
+    const canBuy = (sv.evPt || 0) >= 80;
+    const btnBg = owned ? '#2ecc71' : (canBuy ? '#feca57' : '#34495e');
+    const btnCol = (owned || canBuy) ? '#1e272e' : '#fff';
+    const btnTxt = owned ? '✔解放済(使う)' : '80 pt';
+    html += `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;margin-bottom:6px;border:2px solid #feca57;border-radius:8px;background:rgba(254,202,87,0.18);">` +
+      `<div style="padding-right:6px;"><b style="color:#feca57;font-size:13px;">⭐限定キャラ「${evChar.n}」</b><br><span style="font-size:10px;color:#dfe6e9;">${evChar.ds}（スキン不要で攻撃が${evChar.evIcon}に変化！）</span></div>` +
+      `<button class="sm" style="background:${btnBg};color:${btnCol};padding:7px 12px;font-size:12px;white-space:nowrap;flex-shrink:0;" ontouchstart="event.preventDefault();claimEventChar('${evCk}')" onclick="claimEventChar('${evCk}')">${btnTxt}</button></div>`;
+  }
+
+  evRewardItems.forEach((it, idx) => {
+    const owned = it.sk && sv.sk.includes(it.sk);
+    const canBuy = (sv.evPt || 0) >= it.cost;
+    const btnBg = owned ? '#576574' : (canBuy ? '#feca57' : '#34495e');
+    const btnCol = (!owned && canBuy) ? '#1e272e' : '#fff';
+    const btnTxt = owned ? '獲得済' : `${it.cost} pt`;
+    html += `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #576574;">` +
+      `<div style="padding-right:6px;"><b>${it.n}</b></div>` +
+      `<button class="sm" style="background:${btnBg};color:${btnCol};padding:6px 12px;font-size:12px;white-space:nowrap;flex-shrink:0;" ontouchstart="event.preventDefault();claimEventReward(${idx})" onclick="claimEventReward(${idx})">${btnTxt}</button></div>`;
+  });
+
+  box.innerHTML = html;
+  go('s-event');
+};
+
+startEventBattle = function() {
+  const { ev } = getCurrentEvent();
+  const targetEvCk = eventCharMap[ev.id];
+  window._activeEvent = ev;
+  window._evItems = [];
+  md = ev.md; stg = ev.stg;
+  go('g-scr'); play = true; reset();
+
+  ch.forEach(c => {
+    if (c.tm === 'red' && targetEvCk && C[targetEvCk]) {
+      const ref = C[targetEvCk];
+      const mul = c.mul || 1;
+      c.k = targetEvCk; c.c = ref; c.nm = ref.n; c.col = ref.evCol || '#ee5253';
+      c.mhp = Math.round(ref.hp * mul); c.hp = c.mhp;
+      c.s = ref.s * 0.92; c.mam = ref.am || 3; c.am = c.mam; c.rs = ref.rs || 1.0;
+    }
+    if (ev.hanabiMode) { c.s *= 1.3; c.rs *= 1.4; }
+    if (ev.moonSpeed)  { c.s *= 1.4; }
+    if (ev.cyberInfGad) { c.gd = 99; c.rs *= 1.8; }
+    if (ev.dragonMeteor) { c.mul *= 1.5; }
+    if (ev.seaWalk) { c.c = Object.assign({}, c.c, { tr: 'water' }); }
+  });
+};
+// =========================================================
+// ▼ MINI BRAWL イベント10種＆専用キャラ10体【第5回 / 全5回】 ▼
+// =========================================================
+const _origHitV10 = hit;
+hit = function(att, tgt, raw) {
+  _origHitV10(att, tgt, raw);
+  if (window._activeEvent && window._activeEvent.sweetSlow && tgt && !tgt.dead) {
+    tgt.slw = 120;
+  }
+};
+
+const _origUpdV10 = upd;
+upd = function() {
+  const ev = window._activeEvent;
+  if (ev && play && !over) {
+    if (ev.sakuraRegen && tmr % 30 === 0) {
+      ch.forEach(c => { if (!c.dead && c.hp < c.mhp) c.hp = Math.min(c.mhp, c.hp + 5); });
+    }
+    if (ev.cyberInfGad && pl && !pl.dead) {
+      pl.gd = 99;
+      const ghEl = document.getElementById('gh');
+      if (ghEl) ghEl.textContent = 'ガジェ:∞';
+    }
+    if (ev.seaWalk) {
+      ch.forEach(c => { if (!c.dead && c.ul < 100) c.ul = Math.min(100, c.ul + 0.35); });
+    }
+    if (ev.dragonMeteor && tmr % 120 === 0) {
+      const mx = 600 + Math.random() * 2000, my = 400 + Math.random() * 1280;
+      spawnPtc(mx, my, '#ff4757', 22, 9);
+      ch.forEach(c => { if (!c.dead && Math.hypot(c.x - mx, c.y - my) < 140) hit(null, c, 35); });
+      pp.push({ x: mx, y: my - 20, t: '☄️竜の隕石落下!', l: 35, c: '#ff4757' });
+    }
+  }
+  _origUpdV10();
+};
+
+const _origDrwV10 = drw;
+drw = function() {
+  _origDrwV10();
+  if (!play) return;
+  ctx.save();
+  ctx.translate(-cam.x, -cam.y);
+  bl.forEach(b => {
+    const cDef = b.sh && b.sh.c;
+    if (cDef && cDef.evIcon && (!b.sh.sk || b.sh.sk === 'def')) {
+      ctx.font = b.isU ? '28px sans-serif' : '21px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cDef.evIcon, b.x, b.y);
+    }
+  });
+  ch.forEach(c => {
+    if (c.dead || !c.c || !c.c.evIcon) return;
+    const al = pl ? c.tm === pl.tm : c.tm === 'blue';
+    if (!al && inB(c) && !(pl && (hasGr(pl, 'vis') || pl.visT > 0))) return;
+    ctx.font = '18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(c.c.evIcon, c.x, c.y);
+  });
+  ctx.restore();
+};
+
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
