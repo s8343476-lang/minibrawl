@@ -8594,6 +8594,18 @@ upd = function() {
   _origUpdBat();
 };
 
+// 5. 専用ウルト「bat_shock3」＆通常攻撃の紫色化（範囲拡大・間隔0.8s延長）
+const _origWaveBat = wave;
+wave = function(sh, tx, ty, isU) {
+  const beforeLen = window.lrFx ? window.lrFx.length : 0;
+  _origWaveBat(sh, tx, ty, isU);
+  if (sh && sh.k === 'suramaru_bat' && window.lrFx) {
+    for (let i = beforeLen; i < window.lrFx.length; i++) {
+      window.lrFx[i].col = '#9b59b6';
+    }
+  }
+};
+
 const _origUltBat = ult;
 ult = function(sh, tx, ty) {
   if (sh && !sh.dead && sh.stn <= 0 && !sh.ball && !sh.bomb && sh.c && sh.c.ut === 'bat_shock3') {
@@ -8604,28 +8616,27 @@ ult = function(sh, tx, ty) {
     if (sh.ul < 100) return;
     sh.ul = 0;
     sh.inv = 0;
-    const rad = 165;
+    const rad = 250; // 通常攻撃より大幅に広い範囲（250px）
     const uDmg = Math.round(60 * sh.mul);
 
     for (let waveIdx = 0; waveIdx < 3; waveIdx++) {
       setTimeout(() => {
         if (!play || over || sh.dead) return;
         if (!window.lrFx) window.lrFx = [];
-        window.lrFx.push({ type: 'quake', x: sh.x, y: sh.y, rad: rad, col: '#ff4757', l: 14 });
-        spawnPtc(sh.x, sh.y, '#1e272e', 18, 8);
-        if (waveIdx === 0) pp.push({ x: sh.x, y: sh.y - 32, t: '🦇超音波3連衝撃波!!', l: 40, c: '#ff4757' });
+        window.lrFx.push({ type: 'quake', x: sh.x, y: sh.y, rad: rad, col: '#9b59b6', l: 14 });
+        if (waveIdx === 0) pp.push({ x: sh.x, y: sh.y - 32, t: '🦇紫闇3連衝撃波!!', l: 40, c: '#a29bfe' });
 
         ch.forEach(e => {
           if (!e.dead && e.tm !== sh.tm && Math.hypot(e.x - sh.x, e.y - sh.y) <= rad + e.r) {
             hit(sh, e, uDmg);
             const ka = Math.atan2(e.y - sh.y, e.x - sh.x);
-            e.x = Math.max(e.r, Math.min(MW - e.r, e.x + Math.cos(ka) * 45));
-            e.y = Math.max(e.r, Math.min(MH - e.r, e.y + Math.sin(ka) * 45));
+            e.x = Math.max(e.r, Math.min(MW - e.r, e.x + Math.cos(ka) * 50));
+            e.y = Math.max(e.r, Math.min(MH - e.r, e.y + Math.sin(ka) * 50));
             unstuck(e);
             e.stn = Math.max(e.stn || 0, 60);
           }
         });
-      }, waveIdx * 240);
+      }, waveIdx * 1040); // これまで(240ms)より0.8秒遅い1040ms(約1.04秒)間隔で3回発動
     }
     return;
   }
