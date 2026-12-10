@@ -441,7 +441,7 @@ document.write('<scr' + 'ipt src="https://unpkg.com' + '/mqtt/dist/mqtt.min.js">
     <div style="margin-bottom:4px;">名前: <input id="mk-n" type="text" maxlength="8" value="マイキャラ" style="padding:3px;border-radius:4px;border:none;width:130px;font-weight:bold;user-select:auto;-webkit-user-select:auto;"></div>
     <div style="margin-bottom:3px;">HP: <span id="v-hp">120</span> <input id="mk-hp" type="range" min="60" max="350" step="10" value="120" oninput="document.getElementById('v-hp').textContent=this.value" style="width:100%;"></div>
     <div style="margin-bottom:3px;">攻撃力: <span id="v-d">25</span> <input id="mk-d" type="range" min="5" max="60" step="1" value="25" oninput="document.getElementById('v-d').textContent=this.value" style="width:100%;"></div>
-    <div style="margin-bottom:3px;">速度: <span id="v-s">3.4</span> <input id="mk-s" type="range" min="2.5" max="4.9" step="0.1" value="3.4" oninput="document.getElementById('v-s').textContent=this.value" style="width:100%;"></div>
+    <div style="margin-bottom:3px;">速度: <span id="v-s">34</span> <input id="mk-s" type="range" min="3.0" max="7.0" step="0.1" value="3.4" oninput="document.getElementById('v-s').textContent=Math.round(this.value*10)" style="width:100%;"></div>
     <div style="margin-bottom:3px;">射程: <span id="v-r">45</span> <input id="mk-r" type="range" min="16" max="75" step="5" value="45" oninput="document.getElementById('v-r').textContent=this.value" style="width:100%;"></div>
     <div style="margin-bottom:3px;">同時弾数: <span id="v-p">1</span>発 <input id="mk-p" type="range" min="1" max="6" step="1" value="1" oninput="document.getElementById('v-p').textContent=this.value" style="width:100%;"></div>
     <div style="margin-bottom:3px;">弾倉(最大弾数): <span id="v-am">3</span>発 <input id="mk-am" type="range" min="1" max="20" step="1" value="3" oninput="document.getElementById('v-am').textContent=this.value" style="width:100%;"></div>
@@ -8374,7 +8374,7 @@ function openCreateNewChar() {
   document.getElementById('mk-n').value = 'マイキャラ';
   document.getElementById('mk-hp').value = 120; document.getElementById('v-hp').textContent = '120';
   document.getElementById('mk-d').value = 25;  document.getElementById('v-d').textContent = '25';
-  document.getElementById('mk-s').value = 3.4; document.getElementById('v-s').textContent = '3.4';
+  document.getElementById('mk-s').value = 3.4; document.getElementById('v-s').textContent = '34';
   document.getElementById('mk-r').value = 45;  document.getElementById('v-r').textContent = '45';
   document.getElementById('mk-p').value = 1;   document.getElementById('v-p').textContent = '1';
   document.getElementById('mk-am').value = 3;  document.getElementById('v-am').textContent = '3';
@@ -8402,7 +8402,7 @@ function editCustomChar(targetId) {
   document.getElementById('mk-n').value = c.n || 'マイキャラ';
   document.getElementById('mk-hp').value = c.hp || 120; document.getElementById('v-hp').textContent = c.hp || 120;
   document.getElementById('mk-d').value = c.d || 25;    document.getElementById('v-d').textContent = c.d || 25;
-  document.getElementById('mk-s').value = c.s || 3.4;   document.getElementById('v-s').textContent = c.s || 3.4;
+  document.getElementById('mk-s').value = c.s || 3.4;   document.getElementById('v-s').textContent = Math.round((c.s || 3.4) * 10);
   document.getElementById('mk-r').value = c.r || 45;    document.getElementById('v-r').textContent = c.r || 45;
   document.getElementById('mk-p').value = c.p || 1;     document.getElementById('v-p').textContent = c.p || 1;
   document.getElementById('mk-am').value = c.am || 3;   document.getElementById('v-am').textContent = c.am || 3;
