@@ -8632,37 +8632,21 @@ ult = function(sh, tx, ty) {
   _origUltBat(sh, tx, ty);
 };
 
-// 6. 超軽量キルエフェクト（倒した敵の位置からコウモリ1匹が飛び立つだけ）
 window._batKillFx = [];
 const _origHitBat = hit;
 hit = function(att, tgt, raw) {
   const wasAlive = tgt && !tgt.dead;
   _origHitBat(att, tgt, raw);
+  if (att && !att.dead && att.k === 'suramaru_bat') {
+    const extraHeal = Math.max(40, Math.round(raw * 0.65));
+    att.hp = Math.min(att.mhp, att.hp + extraHeal);
+  }
   if (wasAlive && tgt && tgt.dead && att && att.k === 'suramaru_bat') {
     if (window._batKillFx.length > 8) window._batKillFx.shift();
     window._batKillFx.push({ x: tgt.x, y: tgt.y, l: 30 });
   }
 };
 
-const _origDrwBatFx = drw;
-drw = function() {
-  _origDrwBatFx();
-  if (!play || !window._batKillFx || window._batKillFx.length === 0) return;
-  ctx.save();
-  ctx.translate(-cam.x, -cam.y);
-  ctx.font = '24px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (let i = window._batKillFx.length - 1; i >= 0; i--) {
-    const fx = window._batKillFx[i];
-    fx.l--;
-    fx.y -= 1.4;
-    if (fx.l <= 0) { window._batKillFx.splice(i, 1); continue; }
-    ctx.globalAlpha = fx.l / 30;
-    ctx.fillText('🦇', fx.x, fx.y);
-  }
-  ctx.restore();
-};
 
 
 // 起動時に毎日ログボをチェック
