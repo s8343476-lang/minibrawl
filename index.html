@@ -8507,6 +8507,149 @@ uiChar = function() {
       `</div>`;
   }
 };
+// =========================================================
+// ▼ マイキャラの後から再編集（リメイク）＆複製・削除機能 ▼
+// =========================================================
+window._editingCustomId = null;
+
+function openCreateNewChar() {
+  window._editingCustomId = null;
+  document.getElementById('mk-n').value = 'マイキャラ';
+  document.getElementById('mk-hp').value = 120; document.getElementById('v-hp').textContent = '120';
+  document.getElementById('mk-d').value = 25;  document.getElementById('v-d').textContent = '25';
+  document.getElementById('mk-s').value = 3.4; document.getElementById('v-s').textContent = '3.4';
+  document.getElementById('mk-r').value = 45;  document.getElementById('v-r').textContent = '45';
+  document.getElementById('mk-p').value = 1;   document.getElementById('v-p').textContent = '1';
+  document.getElementById('mk-am').value = 3;  document.getElementById('v-am').textContent = '3';
+  document.getElementById('mk-rs').value = 1.0;document.getElementById('v-rs').textContent = '1.0';
+  document.getElementById('mk-t').value = 'norm';
+  document.getElementById('mk-tr').value = 'none';
+  document.getElementById('mk-ut').value = 'fan';
+  document.getElementById('mk-g1').value = 'dash';
+  document.getElementById('mk-g2').value = 'heal55';
+  document.getElementById('mk-u1').value = 'atk5';
+  document.getElementById('mk-u2').value = 'hp25';
+  document.getElementById('mk-col').value = '#0abde3';
+  document.getElementById('mk-subcol').value = '#feca57';
+  document.getElementById('mk-shape').value = 'round';
+  document.getElementById('mk-bodyicon').value = '⚔️';
+  document.getElementById('mk-atkicon').value = '';
+  switchMkTab('stat');
+  go('s4');
+}
+
+function editCustomChar(targetId) {
+  const c = C[targetId];
+  if (!c) return;
+  window._editingCustomId = targetId;
+  document.getElementById('mk-n').value = c.n || 'マイキャラ';
+  document.getElementById('mk-hp').value = c.hp || 120; document.getElementById('v-hp').textContent = c.hp || 120;
+  document.getElementById('mk-d').value = c.d || 25;    document.getElementById('v-d').textContent = c.d || 25;
+  document.getElementById('mk-s').value = c.s || 3.4;   document.getElementById('v-s').textContent = c.s || 3.4;
+  document.getElementById('mk-r').value = c.r || 45;    document.getElementById('v-r').textContent = c.r || 45;
+  document.getElementById('mk-p').value = c.p || 1;     document.getElementById('v-p').textContent = c.p || 1;
+  document.getElementById('mk-am').value = c.am || 3;   document.getElementById('v-am').textContent = c.am || 3;
+  document.getElementById('mk-rs').value = c.rs || 1.0; document.getElementById('v-rs').textContent = c.rs || 1.0;
+  document.getElementById('mk-t').value = c.t || 'norm';
+  document.getElementById('mk-tr').value = c.tr || 'none';
+  document.getElementById('mk-ut').value = c.ut || 'fan';
+  if (c.gk) {
+    document.getElementById('mk-g1').value = c.gk[0] || 'dash';
+    document.getElementById('mk-g2').value = c.gk[1] || 'heal55';
+  }
+  if (c.uk) {
+    document.getElementById('mk-u1').value = c.uk[0] || 'atk5';
+    document.getElementById('mk-u2').value = c.uk[1] || 'hp25';
+  }
+  const lk = c.customLook || { col: c.evCol || '#0abde3', subCol: '#feca57', shape: 'round', bodyIcon: '⚔️', atkIcon: '' };
+  document.getElementById('mk-col').value = lk.col || '#0abde3';
+  document.getElementById('mk-subcol').value = lk.subCol || '#feca57';
+  document.getElementById('mk-shape').value = lk.shape || 'round';
+  document.getElementById('mk-bodyicon').value = lk.bodyIcon || '';
+  document.getElementById('mk-atkicon').value = lk.atkIcon || '';
+  switchMkTab('stat');
+  go('s4');
+}
+
+function deleteCustomChar(targetId) {
+  const c = C[targetId];
+  if (!c) return;
+  if (!confirm(`マイキャラ「${c.n}」を削除しますか？`)) return;
+  delete C[targetId];
+  if (sv.my) delete sv.my[targetId];
+  if (sv.unlocked) sv.unlocked = sv.unlocked.filter(k => k !== targetId);
+  if (ck === targetId) ck = 'bal';
+  save();
+  uiChar();
+}
+
+// 保存処理：新規作成と再編集（上書き保存）の両方に対応
+saveCustomChar = function() {
+  const nm = (document.getElementById('mk-n').value || 'マイキャラ').trim();
+  const hp = parseInt(document.getElementById('mk-hp').value, 10) || 120;
+  const d = parseInt(document.getElementById('mk-d').value, 10) || 25;
+  const s = parseFloat(document.getElementById('mk-s').value) || 3.4;
+  const r = parseInt(document.getElementById('mk-r').value, 10) || 45;
+  const p = parseInt(document.getElementById('mk-p').value, 10) || 1;
+  const am = parseInt(document.getElementById('mk-am').value, 10) || 3;
+  const rs = parseFloat(document.getElementById('mk-rs').value) || 1.0;
+  const t = document.getElementById('mk-t').value || 'norm';
+  const tr = document.getElementById('mk-tr').value || 'none';
+  const ut = document.getElementById('mk-ut').value || 'fan';
+
+  const g1 = document.getElementById('mk-g1').value || 'dash';
+  const g2 = document.getElementById('mk-g2').value || 'heal55';
+  const u1 = document.getElementById('mk-u1').value || 'atk5';
+  const u2 = document.getElementById('mk-u2').value || 'hp25';
+
+  const col = document.getElementById('mk-col').value || '#0abde3';
+  const subCol = document.getElementById('mk-subcol').value || '#feca57';
+  const shape = document.getElementById('mk-shape').value || 'round';
+  const bodyIcon = document.getElementById('mk-bodyicon').value || '';
+  const atkIcon = document.getElementById('mk-atkicon').value || '';
+
+  const id = window._editingCustomId || ('cus_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+  const nc = {
+    n: nm, hp: hp, s: s, d: d, r: r, p: p,
+    sp: p > 1 ? 0.14 : 0, b: 1, am: am, rs: rs,
+    t: t, tr: tr, ut: ut,
+    ds: `カスタム (弾倉${am}/リロ${rs}倍)`,
+    g: [mkGadNames[g1] || 'ダッシュ', mkGadNames[g2] || 'HP55回復'], gk: [g1, g2],
+    u: [mkSpNames[u1] || '攻撃+5', mkSpNames[u2] || 'HP+25'], uk: [u1, u2],
+    customLook: { col, subCol, shape, bodyIcon, atkIcon },
+    evIcon: atkIcon || bodyIcon || undefined,
+    evCol: col,
+    _tankBuffed: true
+  };
+  C[id] = nc;
+  if (!sv.my) sv.my = {};
+  sv.my[id] = nc;
+  if (!sv.unlocked) sv.unlocked = ['bal', 'shg', 'snp'];
+  if (!sv.unlocked.includes(id)) sv.unlocked.push(id);
+  ck = id; skk = 'def'; gi = 0; si = 0;
+  window._editingCustomId = null;
+  switchMkTab('stat');
+  save(); uiChar(); go('s3');
+};
+
+// キャラ選択画面（uiChar）に「＋作成」の初期化＆自作キャラ選択時の「🛠️作り直す（再編集）」「🗑️削除」ボタンを追加
+const _origUiCharCustomEdit = uiChar;
+uiChar = function() {
+  _origUiCharCustomEdit();
+  const cl = document.getElementById('cl');
+  if (cl && cl.lastElementChild && cl.lastElementChild.textContent.includes('＋作成')) {
+    cl.lastElementChild.onclick = () => openCreateNewChar();
+  }
+  const det = document.getElementById('det');
+  const isCustom = ck && (ck.startsWith('cus_') || (sv.my && sv.my[ck]));
+  if (det && isCustom) {
+    det.innerHTML +=
+      `<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">` +
+      `<button class="sm" style="background:#0abde3;color:#1e272e;padding:3px 10px;margin:0;" onclick="editCustomChar('${ck}')">🛠️ このキャラを作り直す（性能・見た目編集）</button>` +
+      `<button class="sm" style="background:#ee5253;color:#fff;padding:3px 8px;margin:0;" onclick="deleteCustomChar('${ck}')">🗑️ 削除</button>` +
+      `</div>`;
+  }
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
