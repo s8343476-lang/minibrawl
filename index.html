@@ -432,16 +432,22 @@ document.write('<scr' + 'ipt src="https://unpkg.com' + '/mqtt/dist/mqtt.min.js">
 
 <div id="s4" class="scr">
   <h3 style="margin:0 0 4px 0;color:#feca57;font-size:15px;">🛠️ オリジナルキャラ作成</h3>
-  <div style="width:100%;max-width:420px;background:#1e272e;padding:8px;border-radius:8px;border:2px solid #576574;font-size:11px;max-height:68vh;overflow-y:auto;">
+  <div style="display:flex;gap:6px;margin-bottom:6px;width:100%;max-width:420px;">
+    <button id="tab-mk-stat" class="sm" style="flex:1;margin:0;padding:6px;background:#0abde3;color:#1e272e;font-size:12px;" onclick="switchMkTab('stat')">⚔️ ① 性能の設定</button>
+    <button id="tab-mk-look" class="sm" style="flex:1;margin:0;padding:6px;background:#34495e;color:#fff;font-size:12px;" onclick="switchMkTab('look')">🎨 ② 見た目の設定</button>
+  </div>
+
+  <!-- ① 性能設定パネル -->
+  <div id="mk-panel-stat" style="width:100%;max-width:420px;background:#1e272e;padding:8px;border-radius:8px;border:2px solid #0abde3;font-size:11px;max-height:62vh;overflow-y:auto;">
     <div style="margin-bottom:4px;">名前: <input id="mk-n" type="text" maxlength="8" value="マイキャラ" style="padding:3px;border-radius:4px;border:none;width:130px;font-weight:bold;user-select:auto;-webkit-user-select:auto;"></div>
-    <div style="margin-bottom:3px;">HP: <span id="v-hp">120</span> <input id="mk-hp" type="range" min="60" max="300" step="10" value="120" oninput="document.getElementById('v-hp').textContent=this.value" style="width:100%;"></div>
+    <div style="margin-bottom:3px;">HP: <span id="v-hp">120</span> <input id="mk-hp" type="range" min="60" max="350" step="10" value="120" oninput="document.getElementById('v-hp').textContent=this.value" style="width:100%;"></div>
     <div style="margin-bottom:3px;">攻撃力: <span id="v-d">25</span> <input id="mk-d" type="range" min="5" max="60" step="1" value="25" oninput="document.getElementById('v-d').textContent=this.value" style="width:100%;"></div>
-    <div style="margin-bottom:3px;">速度: <span id="v-s">3.4</span> <input id="mk-s" type="range" min="2.5" max="4.8" step="0.1" value="3.4" oninput="document.getElementById('v-s').textContent=this.value" style="width:100%;"></div>
+    <div style="margin-bottom:3px;">速度: <span id="v-s">3.4</span> <input id="mk-s" type="range" min="2.5" max="4.9" step="0.1" value="3.4" oninput="document.getElementById('v-s').textContent=this.value" style="width:100%;"></div>
     <div style="margin-bottom:3px;">射程: <span id="v-r">45</span> <input id="mk-r" type="range" min="16" max="75" step="5" value="45" oninput="document.getElementById('v-r').textContent=this.value" style="width:100%;"></div>
     <div style="margin-bottom:3px;">同時弾数: <span id="v-p">1</span>発 <input id="mk-p" type="range" min="1" max="6" step="1" value="1" oninput="document.getElementById('v-p').textContent=this.value" style="width:100%;"></div>
     <div style="margin-bottom:3px;">弾倉(最大弾数): <span id="v-am">3</span>発 <input id="mk-am" type="range" min="1" max="20" step="1" value="3" oninput="document.getElementById('v-am').textContent=this.value" style="width:100%;"></div>
     <div style="margin-bottom:4px;">リロード速度: <span id="v-rs">1.0</span>倍 <input id="mk-rs" type="range" min="0.6" max="3.5" step="0.1" value="1.0" oninput="document.getElementById('v-rs').textContent=this.value" style="width:100%;"></div>
-    <div style="margin-bottom:4px;">攻撃タイプ:
+    <div style="margin-bottom:4px;">通常攻撃タイプ:
       <select id="mk-t" style="padding:3px;border-radius:4px;font-weight:bold;">
         <option value="norm">通常ショット</option><option value="slash">三日月斬撃波</option><option value="spin">高速回転バレエ斬り</option><option value="dashatk">突進ステップ斬り</option><option value="ray">即着弾ビーム光線</option><option value="ray_pierce">壁貫通即着弾レーザー</option><option value="split">分裂クラスター弾</option><option value="lob">壁越し爆弾</option><option value="las">貫通レーザー</option><option value="heal">味方回復弾</option><option value="fire">炎上ダメージ</option><option value="ice">鈍足冷気弾</option><option value="stn">時空フリーズ弾</option><option value="chn">連鎖ライトニング</option><option value="psn">猛毒エリア弾</option>
       </select>
@@ -460,32 +466,181 @@ document.write('<scr' + 'ipt src="https://unpkg.com' + '/mqtt/dist/mqtt.min.js">
         <option value="initg">Lv1からガジェ解放＆+2回</option>
       </select>
     </div>
-    <div>必殺技(ウルト):
+    <div style="margin-bottom:4px;">必殺技(ウルト):
       <select id="mk-ut" style="padding:3px;border-radius:4px;font-weight:bold;">
-        <option value="fan">5方向一斉射撃</option>
-        <option value="beam">極太貫通ビーム</option>
-        <option value="meteor">超巨大隕石爆撃</option>
-        <option value="nova">全方位16連ノヴァ</option>
-        <option value="dash">無敵神速突進斬り</option>
-        <option value="heal">味方全体大回復</option>
-        <option value="pull">敵引き寄せ重力弾</option>
-        <option value="storm">広範囲雷撃嵐</option>
-        <option value="clone">味方分身デコイ召喚</option>
-        <option value="tp">指定地点ワープ衝撃波</option>
-        <option value="aegis">無敵聖域＆全回復</option>
-        <option value="slowfield">時空減速フィールド</option>
-        <option value="rapid">無限リロード連射状態</option>
-        <option value="drain">生命吸収デスビーム</option>
-        <option value="turret">自動迎撃タレット召喚</option>
-        <option value="nuke">画面全体メテオ大爆発</option>
+        <option value="fan">5方向一斉射撃</option><option value="beam">極太貫通ビーム</option><option value="meteor">超巨大隕石爆撃</option><option value="nova">全方位16連ノヴァ</option><option value="dash">無敵神速突進斬り</option><option value="heal">味方全体大回復</option><option value="pull">敵引き寄せ重力弾</option><option value="storm">広範囲雷撃嵐</option><option value="clone">味方分身デコイ召喚</option><option value="tp">指定地点ワープ衝撃波</option><option value="aegis">無敵聖域＆全回復</option><option value="slowfield">時空減速フィールド</option><option value="rapid">無限リロード連射状態</option><option value="drain">生命吸収デスビーム</option><option value="turret">自動迎撃タレット召喚</option><option value="nuke">画面全体メテオ大爆発</option>
+      </select>
+    </div>
+    <div style="margin-bottom:4px;">🟢ガジェット① / ②:
+      <select id="mk-g1" style="padding:2px;border-radius:4px;font-weight:bold;">
+        <option value="dash">ダッシュ</option><option value="heal55">HP55回復</option><option value="heal70">HP70回復</option><option value="aheal">周囲50回復</option><option value="shd">半減シールド</option><option value="invis">4秒透明</option><option value="bjump">後方ジャンプ</option><option value="ammo">弾薬+2</option><option value="rldall">全リロード</option><option value="ult50">ウルト+50%</option><option value="mine">足元地雷</option><option value="nova">冷気爆発</option><option value="fring">周囲炎の輪</option><option value="g_clone">分身デコイ生成</option>
+      </select>
+      <select id="mk-g2" style="padding:2px;border-radius:4px;font-weight:bold;">
+        <option value="heal55" selected>HP55回復</option><option value="dash">ダッシュ</option><option value="heal70">HP70回復</option><option value="aheal">周囲50回復</option><option value="shd">半減シールド</option><option value="invis">4秒透明</option><option value="bjump">後方ジャンプ</option><option value="ammo">弾薬+2</option><option value="rldall">全リロード</option><option value="ult50">ウルト+50%</option><option value="mine">足元地雷</option><option value="nova">冷気爆発</option><option value="fring">周囲炎の輪</option><option value="g_clone">分身デコイ生成</option>
+      </select>
+    </div>
+    <div>🟡スタパ① / ②:
+      <select id="mk-u1" style="padding:2px;border-radius:4px;font-weight:bold;">
+        <option value="atk5">攻撃+5</option><option value="hp30">HP+30</option><option value="spd">速度UP</option><option value="rld">リロード加速</option><option value="regen">自動再生</option><option value="vmp5">命中HP5回復</option><option value="killfull">撃破時全回復</option><option value="def15">被ダメ15%減</option><option value="rng">射程UP</option><option value="big">爆風拡大</option>
+      </select>
+      <select id="mk-u2" style="padding:2px;border-radius:4px;font-weight:bold;">
+        <option value="hp25" selected>HP+25</option><option value="atk5">攻撃+5</option><option value="hp30">HP+30</option><option value="spd">速度UP</option><option value="rld">リロード加速</option><option value="regen">自動再生</option><option value="vmp5">命中HP5回復</option><option value="killfull">撃破時全回復</option><option value="def15">被ダメ15%減</option><option value="rng">射程UP</option><option value="big">爆風拡大</option>
       </select>
     </div>
   </div>
+
+  <!-- ② 見た目設定パネル -->
+  <div id="mk-panel-look" style="display:none;width:100%;max-width:420px;background:#1e272e;padding:10px;border-radius:8px;border:2px solid #ff9ff3;font-size:12px;max-height:62vh;overflow-y:auto;">
+    <div style="text-align:center;margin-bottom:8px;">
+      <div style="font-size:11px;color:#ccc;margin-bottom:4px;">プレビュー</div>
+      <div id="mk-prev" style="width:64px;height:64px;border-radius:50%;background:#0abde3;border:4px solid #fff;margin:0 auto;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 0 15px rgba(255,255,255,0.4);">⚔️</div>
+    </div>
+    <div style="margin-bottom:8px;">🎨 メインカラー:
+      <input id="mk-col" type="color" value="#0abde3" oninput="updMkPreview()" style="vertical-align:middle;width:50px;height:26px;border:none;border-radius:4px;cursor:pointer;">
+      サブカラー:
+      <input id="mk-subcol" type="color" value="#feca57" oninput="updMkPreview()" style="vertical-align:middle;width:50px;height:26px;border:none;border-radius:4px;cursor:pointer;">
+    </div>
+    <div style="margin-bottom:8px;">💠 体のシルエット形状:
+      <select id="mk-shape" onchange="updMkPreview()" style="padding:4px;border-radius:4px;font-weight:bold;">
+        <option value="round">標準サークル（丸型）</option>
+        <option value="crown">👑 王冠エンブレム</option>
+        <option value="angel">👼 天使の聖翼</option>
+        <option value="bat">🦇 悪魔・吸血鬼の翼</option>
+        <option value="dragon">🐉 ドラゴンの双角</option>
+        <option value="shuriken">💠 回転手裏剣フレーム</option>
+        <option value="gear">⚙️ サイバー歯車装甲</option>
+        <option value="star8">🌟 八芒星オーラ</option>
+        <option value="crystal">❄️ 六角クリスタル結界</option>
+      </select>
+    </div>
+    <div style="margin-bottom:8px;">✨ 本体エンブレム（中心アイコン）:
+      <select id="mk-bodyicon" onchange="updMkPreview()" style="padding:4px;border-radius:4px;font-weight:bold;">
+        <option value="">なし</option>
+        <option value="⚔️" selected>⚔️ 剣</option><option value="👑">👑 王冠</option><option value="🔥">🔥 炎</option><option value="❄️">❄️ 氷</option><option value="⚡">⚡ 稲妻</option><option value="🐉">🐉 竜</option><option value="🥷">🥷 忍者</option><option value="🦇">🦇 コウモリ</option><option value="👼">👼 天使</option><option value="💀">💀 死神</option><option value="🤖">🤖 メカ</option><option value="🌸">🌸 桜</option><option value="🌟">🌟 星</option><option value="💎">💎 ダイヤ</option>
+      </select>
+    </div>
+    <div>💥 攻撃の弾アイコン（スキンなしで変化）:
+      <select id="mk-atkicon" onchange="updMkPreview()" style="padding:4px;border-radius:4px;font-weight:bold;">
+        <option value="">通常弾（色のみ反映）</option>
+        <option value="🔥">🔥 ファイアボール</option>
+        <option value="❄️">❄️ 氷の結晶</option>
+        <option value="⚡">⚡ ライトニング</option>
+        <option value="🗡️">🗡️ 飛ぶ刃</option>
+        <option value="🌸">🌸 桜吹雪</option>
+        <option value="🌟">🌟 スター弾</option>
+        <option value="💀">💀 スカル弾</option>
+        <option value="💣">💣 爆弾</option>
+        <option value="🐉">🐉 竜弾</option>
+        <option value="💎">💎 宝石弾</option>
+        <option value="🍌">🍌 バナナ</option>
+      </select>
+    </div>
+  </div>
+
   <div style="margin-top:6px;">
     <button class="sm" onclick="go('s3')">キャンセル</button>
     <button class="btn" style="padding:6px 22px;font-size:15px;margin-top:0;" onclick="saveCustomChar()">保存して使う！</button>
   </div>
 </div>
+// =========================================================
+// ▼ オリジナルキャラ作成：性能／見た目タブ切替＆保存・描画処理 ▼
+// =========================================================
+function switchMkTab(tab) {
+  const isStat = tab === 'stat';
+  document.getElementById('mk-panel-stat').style.display = isStat ? 'block' : 'none';
+  document.getElementById('mk-panel-look').style.display = isStat ? 'none' : 'block';
+  document.getElementById('tab-mk-stat').style.background = isStat ? '#0abde3' : '#34495e';
+  document.getElementById('tab-mk-stat').style.color = isStat ? '#1e272e' : '#fff';
+  document.getElementById('tab-mk-look').style.background = !isStat ? '#ff9ff3' : '#34495e';
+  document.getElementById('tab-mk-look').style.color = !isStat ? '#1e272e' : '#fff';
+  if (!isStat) updMkPreview();
+}
+
+function updMkPreview() {
+  const prev = document.getElementById('mk-prev');
+  if (!prev) return;
+  const col = document.getElementById('mk-col').value || '#0abde3';
+  const subCol = document.getElementById('mk-subcol').value || '#feca57';
+  const bIcon = document.getElementById('mk-bodyicon').value || '';
+  prev.style.background = col;
+  prev.style.borderColor = subCol;
+  prev.textContent = bIcon;
+}
+
+const mkGadNames = { dash: 'ダッシュ', heal55: 'HP55回復', heal70: 'HP70回復', aheal: '周囲50回復', shd: '半減シールド', invis: '4秒透明', bjump: '後方ジャンプ', ammo: '弾薬+2', rldall: '全リロード', ult50: 'ウルト+50%', mine: '足元地雷', nova: '冷気爆発', fring: '周囲炎の輪', g_clone: '分身デコイ生成' };
+const mkSpNames = { atk5: '攻撃+5', hp30: 'HP+30', hp25: 'HP+25', spd: '速度UP', rld: 'リロード加速', regen: '自動再生', vmp5: '命中HP5回復', killfull: '撃破時全回復', def15: '被ダメ15%減', rng: '射程UP', big: '爆風拡大' };
+
+saveCustomChar = function() {
+  const nm = (document.getElementById('mk-n').value || 'マイキャラ').trim();
+  const hp = parseInt(document.getElementById('mk-hp').value, 10) || 120;
+  const d = parseInt(document.getElementById('mk-d').value, 10) || 25;
+  const s = parseFloat(document.getElementById('mk-s').value) || 3.4;
+  const r = parseInt(document.getElementById('mk-r').value, 10) || 45;
+  const p = parseInt(document.getElementById('mk-p').value, 10) || 1;
+  const am = parseInt(document.getElementById('mk-am').value, 10) || 3;
+  const rs = parseFloat(document.getElementById('mk-rs').value) || 1.0;
+  const t = document.getElementById('mk-t').value || 'norm';
+  const tr = document.getElementById('mk-tr').value || 'none';
+  const ut = document.getElementById('mk-ut').value || 'fan';
+
+  const g1 = document.getElementById('mk-g1').value || 'dash';
+  const g2 = document.getElementById('mk-g2').value || 'heal55';
+  const u1 = document.getElementById('mk-u1').value || 'atk5';
+  const u2 = document.getElementById('mk-u2').value || 'hp25';
+
+  const col = document.getElementById('mk-col').value || '#0abde3';
+  const subCol = document.getElementById('mk-subcol').value || '#feca57';
+  const shape = document.getElementById('mk-shape').value || 'round';
+  const bodyIcon = document.getElementById('mk-bodyicon').value || '';
+  const atkIcon = document.getElementById('mk-atkicon').value || '';
+
+  const id = 'cus_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  const nc = {
+    n: nm, hp: hp, s: s, d: d, r: r, p: p,
+    sp: p > 1 ? 0.14 : 0, b: 1, am: am, rs: rs,
+    t: t, tr: tr, ut: ut,
+    ds: `カスタム (弾倉${am}/リロ${rs}倍)`,
+    g: [mkGadNames[g1] || 'ダッシュ', mkGadNames[g2] || 'HP55回復'], gk: [g1, g2],
+    u: [mkSpNames[u1] || '攻撃+5', mkSpNames[u2] || 'HP+25'], uk: [u1, u2],
+    customLook: { col, subCol, shape, bodyIcon, atkIcon },
+    evIcon: atkIcon || bodyIcon || undefined,
+    evCol: col,
+    _tankBuffed: true
+  };
+  C[id] = nc;
+  if (!sv.my) sv.my = {};
+  sv.my[id] = nc;
+  if (!sv.unlocked) sv.unlocked = ['bal', 'shg', 'snp'];
+  if (!sv.unlocked.includes(id)) sv.unlocked.push(id);
+  ck = id; skk = 'def'; gi = 0; si = 0;
+  switchMkTab('stat');
+  save(); uiChar(); go('s3');
+};
+
+const _origGetEffSkinCustom = getEffectiveSkin;
+getEffectiveSkin = function(c) {
+  if (c && c.c && c.c.customLook && (!c.sk || c.sk === 'def')) {
+    const lk = c.c.customLook;
+    if (lk.shape && lk.shape !== 'round') {
+      return {
+        n: c.c.n, col: lk.col, subCol: lk.subCol, shape: lk.shape,
+        rar: 'ULR', icon: lk.atkIcon || lk.bodyIcon || '💠',
+        orbitIcon: lk.bodyIcon || '✨', seed: 3
+      };
+    }
+  }
+  return _origGetEffSkinCustom(c);
+};
+
+const _origMkCustom = mk;
+mk = function(x, y, col, tm, isP, k, gI, sI, gr, pName, lvVal, ttlVal, isClone, prstVal) {
+  const obj = _origMkCustom(x, y, col, tm, isP, k, gI, sI, gr, pName, lvVal, ttlVal, isClone, prstVal);
+  if (obj && obj.c && obj.c.customLook && (!obj.sk || obj.sk === 'def')) {
+    obj.col = obj.c.customLook.col;
+  }
+  return obj;
+};
+
 
 <div id="s5" class="scr">
   <h3 style="margin:0 0 6px 0;color:#0abde3;font-size:15px;">🌐 オンライン通信対戦</h3>
