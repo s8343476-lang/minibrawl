@@ -7864,19 +7864,71 @@ getCurrentEvent = function() {
 // =========================================================
 // ▼ MINI BRAWL イベント10種＆専用キャラ10体【第2回 / 全5回】 ▼
 // =========================================================
+// =========================================================
+// ▼ イベント専用キャラ10体 全員超強化アップデート ▼
+// =========================================================
 Object.assign(C, {
-  ev_char_halloween: { n: '🎃ジャック・オ・ランタン', hp: 165, s: 3.9, d: 28, r: 52, p: 1, sp: 0, b: 1, am: 3, rs: 1.15, t: 'lob', tr: 'vmp', ut: 'meteor', evIcon: '🎃', evCol: '#ff9f43', isEventChar: true, ds: '【ハロウィン】爆発かぼちゃ投擲/超巨大パンプキンメテオ', g: ['4秒透明', '周囲炎の輪'], gk: ['invis', 'fring'], u: ['爆風拡大', '攻撃+5'], uk: ['big', 'atk5'], _tankBuffed: true },
-  ev_char_xmas:      { n: '🎅サンタクロース・極', hp: 190, s: 3.7, d: 18, r: 48, p: 3, sp: 0.14, b: 1, am: 3, rs: 1.15, t: 'ice', tr: 'heal', ut: 'aegis', evIcon: '🎁', evCol: '#ee5253', isEventChar: true, ds: '【クリスマス】3連プレゼント氷結弾/聖夜の無敵大回復', g: ['周囲50回復', '冷気爆発'], gk: ['aheal', 'nova'], u: ['治癒2倍', '鈍足敵+10'], uk: ['heal2', 'slw10'], _tankBuffed: true },
-  ev_char_summer:    { n: '🎆花火師・ハナビ', hp: 130, s: 4.3, d: 24, r: 56, p: 1, sp: 0, b: 1, am: 3, rs: 1.25, t: 'split', tr: 'fastu', ut: 'nova', evIcon: '🎆', evCol: '#00d2d3', isEventChar: true, ds: '【サマー】打ち上げ花火6分裂弾/大輪スターマイン24連ノヴァ', g: ['ダッシュ', 'ウルト+50%'], gk: ['dash', 'ult50'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true },
-  ev_char_newyear:   { n: '🎍獅子舞・シシオー', hp: 220, s: 4.1, d: 29, r: 36, p: 3, sp: 0.16, b: 1, am: 3, rs: 1.2, t: 'dashatk', tr: 'life', ut: 'storm', evIcon: '🦁', evCol: '#feca57', isEventChar: true, ds: '【お正月】黄金獅子舞突進＆命中35%回復/招福雷撃ストーム', g: ['HP70回復', '全リロード'], gk: ['heal70', 'rldall'], u: ['攻撃+5', '速度UP'], uk: ['atk5', 'spd'], _tankBuffed: true },
-  ev_char_sakura:    { n: '🌸桜剣姫・サクラ', hp: 145, s: 4.5, d: 26, r: 38, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.25, t: 'slash', tr: 'life', ut: 'dash', evIcon: '🌸', evCol: '#ff9ff3', isEventChar: true, ds: '【春爛漫】桜花三日月斬り3連＆命中回復/神速桜吹雪突進', g: ['ダッシュ', '周囲50回復'], gk: ['dash', 'aheal'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true },
-  ev_char_valentine: { n: '🍫ショコラティエ・カカオ', hp: 140, s: 3.8, d: 22, r: 50, p: 2, sp: 0.08, b: 1, am: 3, rs: 1.15, t: 'stn', tr: 'heal', ut: 'pull', evIcon: '🍫', evCol: '#e55039', isEventChar: true, ds: '【バレンタイン】魅惑のチョコ停止弾2連/スイート重力引き寄せ', g: ['周囲50回復', '4秒透明'], gk: ['aheal', 'invis'], u: ['停止延長', '治癒2倍'], uk: ['stn2', 'heal2'], _tankBuffed: true },
-  ev_char_moon:      { n: '🐰月兎神・ツクヨミ姫', hp: 125, s: 4.7, d: 25, r: 54, p: 1, sp: 0, b: 2, am: 4, rs: 1.35, t: 'norm', tr: 'auto', ut: 'tp', evIcon: '🍡', evCol: '#ffe135', isEventChar: true, ds: '【十五夜】月見団子2連高速弾/月面ワープ急襲スタン', g: ['後方ジャンプ', 'ダッシュ'], gk: ['bjump', 'dash'], u: ['速度UP', 'リロード加速'], uk: ['spd', 'rld'], _tankBuffed: true },
-  ev_char_cyber:     { n: '🤖電脳機神・サイバーΩ', hp: 160, s: 4.1, d: 24, r: 60, p: 2, sp: 0.06, b: 2, am: 4, rs: 1.25, t: 'ray_pierce', tr: 'fastu', ut: 'beam', evIcon: '⚡', evCol: '#00f2fe', isEventChar: true, ds: '【サイバー】壁貫通電脳レーザー4連/オーバーロード極太砲', g: ['全リロード', '半減盾'], gk: ['rldall', 'shd'], u: ['攻撃+5', '射程UP'], uk: ['atk5', 'rng'], _tankBuffed: true },
-  ev_char_dragon:    { n: '🐉紅蓮竜帝・バハムート', hp: 250, s: 3.7, d: 27, r: 44, p: 3, sp: 0.14, b: 2, am: 3, rs: 1.15, t: 'fire', tr: 'tank', ut: 'nuke', evIcon: '🔥', evCol: '#ff4757', isEventChar: true, ds: '【ドラゴン】灼熱6連ドラゴンブレス/全画面メテオ大爆発', g: ['周囲炎の輪', 'HP70回復'], gk: ['fring', 'heal70'], u: ['炎上延長', 'HP+30'], uk: ['fire2', 'hp30'], _tankBuffed: true },
-  ev_char_atlantis:  { n: '🧜海皇神・ポセイドン極', hp: 200, s: 3.8, d: 25, r: 50, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.15, t: 'chn', tr: 'water', ut: 'pull', evIcon: '🔱', evCol: '#1e90ff', isEventChar: true, ds: '【深海秘宝】水上支配＆連鎖トライデント雷撃/大渦ブラックホール', g: ['冷気爆発', '半減盾'], gk: ['nova', 'shd'], u: ['HP+30', '攻撃+5'], uk: ['hp30', 'atk5'], _tankBuffed: true }
+  ev_char_halloween: {
+    n: '🎃ジャック・オ・ランタン', hp: 230, s: 4.2, d: 38, r: 58, p: 2, sp: 0.10, b: 1, am: 4, rs: 1.35,
+    t: 'lob', tr: 'life', ut: 'meteor', evIcon: '🎃', evCol: '#ff9f43', isEventChar: true,
+    ds: '【強化】2連爆発かぼちゃ投擲＆命中35%回復/超巨大パンプキンメテオ',
+    g: ['4秒透明', '周囲炎の輪'], gk: ['invis', 'fring'], u: ['爆風拡大', '攻撃+5'], uk: ['big', 'atk5'], _tankBuffed: true
+  },
+  ev_char_xmas: {
+    n: '🎅サンタクロース・極', hp: 260, s: 4.0, d: 24, r: 54, p: 4, sp: 0.14, b: 1, am: 4, rs: 1.35,
+    t: 'ice', tr: 'heal', ut: 'aegis', evIcon: '🎁', evCol: '#ee5253', isEventChar: true,
+    ds: '【強化】4連プレゼント氷結弾＆治癒吸収/聖夜の無敵大回復',
+    g: ['周囲50回復', '冷気爆発'], gk: ['aheal', 'nova'], u: ['治癒2倍', '鈍足敵+10'], uk: ['heal2', 'slw10'], _tankBuffed: true
+  },
+  ev_char_summer: {
+    n: '🎆花火師・ハナビ', hp: 185, s: 4.6, d: 32, r: 62, p: 2, sp: 0.08, b: 1, am: 4, rs: 1.45,
+    t: 'split', tr: 'fastu', ut: 'nova', evIcon: '🎆', evCol: '#00d2d3', isEventChar: true,
+    ds: '【強化】2連打ち上げ花火12分裂＆超高速ウルト/大輪スターマイン24連ノヴァ',
+    g: ['ダッシュ', 'ウルト+50%'], gk: ['dash', 'ult50'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true
+  },
+  ev_char_newyear: {
+    n: '🎍獅子舞・シシオー', hp: 160, s: 4.4, d: 38, r: 42, p: 4, sp: 0.16, b: 1, am: 4, rs: 1.4,
+    t: 'dashatk', tr: 'life', ut: 'storm', evIcon: '🦁', evCol: '#feca57', isEventChar: true,
+    ds: '【強化】黄金獅子舞4連突進＆命中35%回復/招福雷撃ストーム',
+    g: ['HP70回復', '全リロード'], gk: ['heal70', 'rldall'], u: ['攻撃+5', '速度UP'], uk: ['atk5', 'spd'], _tankBuffed: true
+  },
+  ev_char_sakura: {
+    n: '🌸桜剣姫・サクラ', hp: 205, s: 4.8, d: 34, r: 44, p: 4, sp: 0.12, b: 1, am: 4, rs: 1.45,
+    t: 'slash', tr: 'life', ut: 'dash', evIcon: '🌸', evCol: '#ff9ff3', isEventChar: true,
+    ds: '【強化】最速4.8＆桜花三日月斬り4連＆命中回復/神速桜吹雪突進',
+    g: ['ダッシュ', '周囲50回復'], gk: ['dash', 'aheal'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true
+  },
+  ev_char_valentine: {
+    n: '🍫ショコラティエ・カカオ', hp: 195, s: 4.1, d: 29, r: 56, p: 3, sp: 0.10, b: 1, am: 4, rs: 1.35,
+    t: 'stn', tr: 'life', ut: 'pull', evIcon: '🍫', evCol: '#e55039', isEventChar: true,
+    ds: '【強化】魅惑のチョコ停止弾3連＆命中回復/スイート重力引き寄せ',
+    g: ['周囲50回復', '4秒透明'], gk: ['aheal', 'invis'], u: ['停止延長', '治癒2倍'], uk: ['stn2', 'heal2'], _tankBuffed: true
+  },
+  ev_char_moon: {
+    n: '🐰月兎神・ツクヨミ姫', hp: 180, s: 4.9, d: 33, r: 60, p: 2, sp: 0.05, b: 2, am: 4, rs: 1.5,
+    t: 'norm', tr: 'fastu', ut: 'tp', evIcon: '🍡', evCol: '#ffe135', isEventChar: true,
+    ds: '【強化】超速4.9＆月見団子4連高速弾＆高速ウルト/月面ワープ急襲',
+    g: ['後方ジャンプ', 'ダッシュ'], gk: ['bjump', 'dash'], u: ['速度UP', 'リロード加速'], uk: ['spd', 'rld'], _tankBuffed: true
+  },
+  ev_char_cyber: {
+    n: '🤖電脳機神・サイバーΩ', hp: 225, s: 4.4, d: 31, r: 66, p: 3, sp: 0.06, b: 2, am: 4, rs: 1.45,
+    t: 'ray_pierce', tr: 'fastu', ut: 'beam', evIcon: '⚡', evCol: '#00f2fe', isEventChar: true,
+    ds: '【強化】壁貫通電脳レーザー6連＆超高速ウルト/オーバーロード極太砲',
+    g: ['全リロード', '半減盾'], gk: ['rldall', 'shd'], u: ['攻撃+5', '射程UP'], uk: ['atk5', 'rng'], _tankBuffed: true
+  },
+  ev_char_dragon: {
+    n: '🐉紅蓮竜帝・バハムート', hp: 340, s: 4.0, d: 35, r: 50, p: 4, sp: 0.14, b: 2, am: 4, rs: 1.35,
+    t: 'fire', tr: 'life', ut: 'nuke', evIcon: '🔥', evCol: '#ff4757', isEventChar: true,
+    ds: '【強化】HP340＆灼熱8連ドラゴンブレス＆命中回復/全画面メテオ大爆発',
+    g: ['周囲炎の輪', 'HP70回復'], gk: ['fring', 'heal70'], u: ['炎上延長', 'HP+30'], uk: ['fire2', 'hp30'], _tankBuffed: true
+  },
+  ev_char_atlantis: {
+    n: '🧜海皇神・ポセイドン極', hp: 275, s: 4.1, d: 33, r: 56, p: 4, sp: 0.12, b: 1, am: 4, rs: 1.35,
+    t: 'chn', tr: 'water', ut: 'pull', evIcon: '🔱', evCol: '#1e90ff', isEventChar: true,
+    ds: '【強化】水上支配＆4連連鎖トライデント雷撃/大渦ブラックホール',
+    g: ['冷気爆発', '半減盾'], gk: ['nova', 'shd'], u: ['HP+30', '攻撃+5'], uk: ['hp30', 'atk5'], _tankBuffed: true
+  }
 });
-
 const eventCharMap = {
   ev_halloween: 'ev_char_halloween', ev_xmas: 'ev_char_xmas',
   ev_summer: 'ev_char_summer', ev_newyear: 'ev_char_newyear',
