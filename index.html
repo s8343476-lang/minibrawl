@@ -8594,13 +8594,14 @@ upd = function() {
   _origUpdBat();
 };
 
-// 5. 専用ウルト「bat_shock3」＆通常攻撃の紫色化（範囲拡大・間隔0.8s延長）
+// 5. コウモリ専用：紫色の多重エコー（超音波波紋）攻撃＆3連ウルト
 const _origWaveBat = wave;
 wave = function(sh, tx, ty, isU) {
   const beforeLen = window.lrFx ? window.lrFx.length : 0;
   _origWaveBat(sh, tx, ty, isU);
   if (sh && sh.k === 'suramaru_bat' && window.lrFx) {
     for (let i = beforeLen; i < window.lrFx.length; i++) {
+      window.lrFx[i].type = 'bat_sonar';
       window.lrFx[i].col = '#9b59b6';
     }
   }
@@ -8616,15 +8617,15 @@ ult = function(sh, tx, ty) {
     if (sh.ul < 100) return;
     sh.ul = 0;
     sh.inv = 0;
-    const rad = 250; // 通常攻撃より大幅に広い範囲（250px）
+    const rad = 250;
     const uDmg = Math.round(60 * sh.mul);
 
     for (let waveIdx = 0; waveIdx < 3; waveIdx++) {
       setTimeout(() => {
         if (!play || over || sh.dead) return;
         if (!window.lrFx) window.lrFx = [];
-        window.lrFx.push({ type: 'quake', x: sh.x, y: sh.y, rad: rad, col: '#9b59b6', l: 14 });
-        if (waveIdx === 0) pp.push({ x: sh.x, y: sh.y - 32, t: '🦇紫闇3連衝撃波!!', l: 40, c: '#a29bfe' });
+        window.lrFx.push({ type: 'bat_sonar', x: sh.x, y: sh.y, rad: rad, col: '#9b59b6', l: 16 });
+        if (waveIdx === 0) pp.push({ x: sh.x, y: sh.y - 32, t: '🦇超音波3連エコー!!', l: 40, c: '#d980fa' });
 
         ch.forEach(e => {
           if (!e.dead && e.tm !== sh.tm && Math.hypot(e.x - sh.x, e.y - sh.y) <= rad + e.r) {
@@ -8636,7 +8637,7 @@ ult = function(sh, tx, ty) {
             e.stn = Math.max(e.stn || 0, 60);
           }
         });
-      }, waveIdx * 1040); // これまで(240ms)より0.8秒遅い1040ms(約1.04秒)間隔で3回発動
+      }, waveIdx * 1040);
     }
     return;
   }
