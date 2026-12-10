@@ -8138,6 +8138,105 @@ drw = function() {
   ctx.restore();
 };
 
+// =========================================================
+// ▼ BGM自動再生エンジン＆設定からの音量調整機能 ▼
+// =========================================================
+let bgmTimer = null, bgmStep = 0, bgmMode = 'lobby';
+
+function getBgmGain() {
+  const vol = (sv && sv.bgm !== undefined) ? sv.bgm : 50;
+  return (vol / 100) * 0.12;
+}
+
+function setBgmVol(v) {
+  sv.bgm = parseInt(v, 10) || 0;
+  save();
+  if (sv.bgm <= 0) {
+    stopBgm();
+  } else if (!bgmTimer) {
+    startBgm(play && !over ? 'battle' : 'lobby');
+  }
+}
+
+function playBgmNote(freq, dur, waveType = 'triangle') {
+  const gVal = getBgmGain();
+  if (gVal <= 0 || !freq) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = waveType;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(gVal, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0008, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+
+function startBgm(mode = 'lobby') {
+  if (bgmTimer && bgmMode === mode) return;
+  stopBgm();
+  bgmMode = mode;
+  bgmStep = 0;
+  const lobbyNotes  =;
+  const battleNotes =;
+  const intervalMs = mode === 'battle' ? 190 : 280;
+
+  bgmTimer = setInterval(() => {
+    if (getBgmGain() <= 0) return;
+    const seq = bgmMode === 'battle' ? battleNotes : lobbyNotes;
+    const freq = seq[bgmStep % seq.length];
+    if (freq > 0) playBgmNote(freq, intervalMs / 1000 * 0.9, bgmMode === 'battle' ? 'square' : 'triangle');
+    bgmStep++;
+  }, intervalMs);
+}
+
+function stopBgm() {
+  if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+}
+
+// 設定画面を開いたとき・保存したときにBGM音量を反映
+const _origOpenSetBgm = openSet;
+openSet = function() {
+  _origOpenSetBgm();
+  const v = sv.bgm !== undefined ? sv.bgm : 50;
+  const el = document.getElementById('set-bgm');
+  const txt = document.getElementById('v-bgm');
+  if (el) el.value = v;
+  if (txt) txt.textContent = v;
+};
+
+const _origSaveSetBgm = saveSettings;
+saveSettings = function() {
+  const el = document.getElementById('set-bgm');
+  if (el) sv.bgm = parseInt(el.value, 10) || 0;
+  _origSaveSetBgm();
+};
+
+// 画面遷移・バトル開始・終了に合わせてBGMを自動切替
+const _origGoBgm = go;
+go = function(id) {
+  _origGoBgm(id);
+  if (id === 'g-scr') startBgm('battle');
+  else startBgm('lobby');
+};
+
+const _origEndBgm = end;
+end = function(txt, rank) {
+  _origEndBgm(txt, rank);
+  startBgm('lobby');
+};
+
+// 初回タップ・クリック時にブラウザの音声ロックを解除してBGM開始
+['touchstart', 'mousedown', 'keydown'].forEach(evName => {
+  window.addEventListener(evName, () => {
+    if (getBgmGain() > 0 && !bgmTimer) startBgm(play && !over ? 'battle' : 'lobby');
+  }, { once: true });
+});
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
