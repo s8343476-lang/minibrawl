@@ -8620,6 +8620,11 @@ ult = function(sh, tx, ty) {
     const rad = 250;
     const uDmg = Math.round(60 * sh.mul);
 
+    // ウルト発動中状態（3連発が終わる約2.2秒＝135フレーム間）
+    sh._batUltT = 135;
+    if (!sh._batOrigSpd) sh._batOrigSpd = sh.s;
+    sh.s = sh._batOrigSpd * 0.7; // スピード30%低下
+
     for (let waveIdx = 0; waveIdx < 3; waveIdx++) {
       setTimeout(() => {
         if (!play || over || sh.dead) return;
@@ -8637,6 +8642,12 @@ ult = function(sh, tx, ty) {
             e.stn = Math.max(e.stn || 0, 60);
           }
         });
+
+        // 3発目が終わったらスピードを元に戻す
+        if (waveIdx === 2) {
+          sh._batUltT = 0;
+          if (sh._batOrigSpd) sh.s = sh._batOrigSpd;
+        }
       }, waveIdx * 1040);
     }
     return;
@@ -8648,6 +8659,10 @@ window._batKillFx = [];
 const _origHitBat = hit;
 hit = function(att, tgt, raw) {
   const wasAlive = tgt && !tgt.dead;
+  // ウルト中のsuramaruコウモリは受けるダメージ30%低下
+  if (tgt && tgt.k === 'suramaru_bat' && tgt._batUltT > 0) {
+    raw = raw * 0.7;
+  }
   _origHitBat(att, tgt, raw);
   if (att && !att.dead && att.k === 'suramaru_bat') {
     const extraHeal = Math.max(40, Math.round(raw * 0.65));
@@ -8657,6 +8672,59 @@ hit = function(att, tgt, raw) {
     if (window._batKillFx.length > 8) window._batKillFx.shift();
     window._batKillFx.push({ x: tgt.x, y: tgt.y, l: 30 });
   }
+};
+const _origDrwBatFx = drw;
+drw = function() {
+  _origDrwBatFx();
+  if (!play) return;
+  const hasSonar = window.lrFx && window.lrFx.some(fx => fx.type === 'bat_sonar');
+  const hasKill = window._batKillFx && window._batKillFx.length > 0;
+  if (!hasSonar && !hasKill) return;
+
+  ctx.save();
+  ctx.translate(-cam.x, -cam.y);
+
+  // 紫色の3重超音波リング（bat_sonar）描画
+  if (hasSonar) {
+    for (let i = 0; i < window.lrFx.length; i++) {
+      const fx = window.lrFx[i];
+      if (fx.type !== 'bat_sonar') continue;
+      const p = 1 - (fx.l / 16);
+      const r1 = fx.rad * (0.2 + p * 0.8);
+      const r2 = r1 * 0.72;
+      const r3 = r1 * 0.44;
+      ctx.globalAlpha = Math.max(0, 1 - p);
+
+      ctx.strokeStyle = '#8e44ad';
+      ctx.lineWidth = Math.max(1.5, 5 * (1 - p));
+      ctx.beginPath(); ctx.arc(fx.x, fx.y, r1, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.strokeStyle = '#d980fa';
+      ctx.lineWidth = Math.max(1.2, 3.5 * (1 - p));
+      ctx.beginPath(); ctx.arc(fx.x, fx.y, r2, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.strokeStyle = '#a29bfe';
+      ctx.lineWidth = Math.max(1, 2.5 * (1 - p));
+      ctx.beginPath(); ctx.arc(fx.x, fx.y, r3, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  // 超軽量キルエフェクト（コウモリ1匹）
+  if (hasKill) {
+    ctx.font = '24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = window._batKillFx.length - 1; i >= 0; i--) {
+      const fx = window._batKillFx[i];
+      fx.l--;
+      fx.y -= 1.4;
+      if (fx.l <= 0) { window._batKillFx.splice(i, 1); continue; }
+      ctx.globalAlpha = fx.l / 30;
+      ctx.fillText('🦇', fx.x, fx.y);
+    }
+  }
+
+  ctx.restore();
 };
 
 
