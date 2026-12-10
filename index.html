@@ -4,7 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>MINI BRAWL v8.10</title>
-<script src="mqtt.min.js"></script>
+<script>
+document.write('<scr' + 'ipt src="https://unpkg.com' + '/mqtt/dist/mqtt.min.js"></scr' + 'ipt>');
+</script>
 <style>
 
  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
@@ -184,8 +186,10 @@
     <button class="sm" style="background:#1dd1a1;color:#1e272e;padding:6px 10px;" onclick="openSet()">⚙️ 設定</button>
     <button class="sm" style="background:linear-gradient(135deg,#ff6b6b,#feca57);color:#1e272e;padding:6px 10px;" onclick="openEvent()">🎪 イベント</button>
     <button class="sm" style="background:#54a0ff;color:#1e272e;padding:6px 10px;" onclick="openStats()">📊 戦績</button>
+    <button class="sm" style="background:linear-gradient(135deg,#1dd1a1,#0abde3);color:#1e272e;padding:6px 10px;" onclick="openDailyModal()">📅 毎日報酬</button>
   </div>
 </div>
+
 
 <div id="s-ms" class="scr">
   <h3 style="margin:0 0 4px 0;color:#a29bfe;font-size:16px;">🎯 デイリーミッション＆やりこみ実績</h3>
@@ -268,6 +272,12 @@
   <h3 style="margin:0 0 4px 0;color:#54a0ff;font-size:16px;">📊 バトル戦績＆直近10戦履歴</h3>
   <div id="st-summary" style="font-size:12px;color:#feca57;margin-bottom:6px;"></div>
   <div id="st-history" class="help-box" style="max-height:54vh;"></div>
+  <button class="sm" style="margin-top:8px;padding:6px 20px;" onclick="go('s1')">ロビーに戻る</button>
+</div>
+<div id="s-daily" class="scr">
+  <h3 style="margin:0 0 4px 0;color:#1dd1a1;font-size:16px;">📅 毎日ログインボーナス（7日サイクル）</h3>
+  <div id="dl-timer" style="font-size:12px;color:#feca57;font-weight:bold;margin-bottom:6px;"></div>
+  <div id="dl-list" class="help-box" style="max-height:54vh;"></div>
   <button class="sm" style="margin-top:8px;padding:6px 20px;" onclick="go('s1')">ロビーに戻る</button>
 </div>
 
@@ -2982,8 +2992,56 @@ function go(id) {
 }
 function setStg(s, el) { stg = s; document.querySelectorAll('.stg').forEach(b => b.classList.remove('sel')); el.classList.add('sel'); }
 
-function setMd(m) { md = m; inOnlineRoom = false; go('s1'); }function start() { if (md === 'online') { go('s5'); } else { go('g-scr'); play = true; reset(); } }
+function setMd(m) {
+  md = m;
+  inOnlineRoom = false;
+  if (m === 'online') { go('s5'); return; }
+  go('s1');
+}
 
+function initMqtt(onReady) {
+  const st = document.getElementById('net-st');
+  const connectBroker = (idx = 0) => {
+    const brokers = [
+      'wss://broker.emqx.io' + ':8084/mqtt',
+      'wss://https://hivemq.com' + ':8884/mqtt',
+      'wss://test.mosquitto.org' + ':8081'
+    ];
+    if (idx >= brokers.length) {
+      st.textContent = '❌ 通信サーバーに接続できませんでした（時間をおいて再試行してください）';
+      return;
+    }
+    if (client) { try { client.end(true); } catch (e) {} }
+    st.textContent = `サーバー接続中... (${idx + 1}/${brokers.length})`;
+    let connected = false;
+    client = mqtt.connect(brokers[idx], { connectTimeout: 4500, reconnectPeriod: 0 });
+    const fallbackTmr = setTimeout(() => {
+      if (!connected) { try { client.end(true); } catch (e) {} connectBroker(idx + 1); }
+    }, 4800);
+    client.on('connect', () => {
+      connected = true;
+      clearTimeout(fallbackTmr);
+      onReady();
+    });
+    client.on('error', () => {
+      if (!connected) { clearTimeout(fallbackTmr); try { client.end(true); } catch (e) {} connectBroker(idx + 1); }
+    });
+    client.on('message', (topic, message) => {
+      try { handleNetData(JSON.parse(message.toString())); } catch (e) {}
+    });
+  };
+
+  if (typeof mqtt === 'undefined') {
+    st.textContent = '通信モジュール読込中...';
+    const sc = document.createElement('script');
+    sc.src = 'https://unpkg.com' + '/mqtt/dist/mqtt.min.js';
+    sc.onload = () => connectBroker(0);
+    sc.onerror = () => { st.textContent = '❌ mqtt.min.js の読み込みに失敗しました'; };
+    document.head.appendChild(sc);
+  } else {
+    connectBroker(0);
+  }
+}
 function saveCustomChar() {
 
  const nm = (document.getElementById('mk-n').value || 'マイキャラ').trim();
@@ -3376,16 +3434,20 @@ function uiChar() {
 }
 
 
-
-const keys = {}, ms = { x: 1600, y: 1040, aim: false, u: false, hold: false }, joy = { act: false, dx: 0, dy: 0, id: null };
-
-window.onkeydown = e => { if (!play) return; keys[e.key.toLowerCase()] = true; if (e.code === 'Space') { e.preventDefault(); ult(pl, ms.x, ms.y); } if (e.key.toLowerCase() === 'e') gad(pl); if (e.key.toLowerCase() === 'q') hc(pl); };
-
+const keys = {}, ms = { x: 1600, y: 1040, ang: 0, aim: false, u: false, hold: false }, joy = { act: false, dx: 0, dy: 0, id: null };
+window.onkeydown = e => { if (!play) return; keys[e.key.toLowerCase()] = true; if (e.code === 'Space') { e.preventDefault(); ult(pl, pl.x + Math.cos(ms.ang) * 200, pl.y + Math.sin(ms.ang) * 200); } if (e.key.toLowerCase() === 'e') gad(pl); if (e.key.toLowerCase() === 'q') hc(pl); };
 window.onkeyup = e => { keys[e.key.toLowerCase()] = false; };
+cv.onmousemove = e => {
+  if (joy.act || ms.aim) return;
+  const r = cv.getBoundingClientRect();
+  const wx = (e.clientX - r.left) * (800 / r.width) + cam.x;
+  const wy = (e.clientY - r.top) * (520 / r.height) + cam.y;
+  ms.x = wx; ms.y = wy;
+  if (pl) ms.ang = Math.atan2(wy - pl.y, wx - pl.x);
+};
+cv.onmousedown = e => { if (!play || over) return; if (e.button === 0) { ms.hold = true; sht(pl, pl.x + Math.cos(ms.ang) * 200, pl.y + Math.sin(ms.ang) * 200, false); } if (e.button === 2) ult(pl, pl.x + Math.cos(ms.ang) * 200, pl.y + Math.sin(ms.ang) * 200); };
+window.onmouseup = e => { if (e.button === 0) ms.hold = false; };
 
-cv.onmousemove = e => { const r = cv.getBoundingClientRect(); ms.x = (e.clientX - r.left) * (800 / r.width) + cam.x; ms.y = (e.clientY - r.top) * (520 / r.height) + cam.y; };
-
-cv.onmousedown = e => { if (!play || over) return; if (e.button === 0) { ms.hold = true; sht(pl, ms.x, ms.y, false); } if (e.button === 2) ult(pl, ms.x, ms.y); };
 
 window.onmouseup = e => { if (e.button === 0) ms.hold = false; };
 
@@ -3402,15 +3464,45 @@ function mvJ(cx, cy) { const r = jz.getBoundingClientRect(), dx = cx - (r.left +
 function aim(c) { if (c.ball) return { x: MW - 10, y: MH / 2 }; if (c.bomb) return { x: 2960, y: 1040 }; let nr = null, m = 9999; ch.forEach(e => { if (e.tm !== c.tm && !e.dead && !inB(e)) { const d = Math.hypot(e.x - c.x, e.y - c.y); if (d < m) { m = d; nr = e; } } }); return nr ? { x: nr.x, y: nr.y } : { x: c.x + 100, y: c.y }; }
 
 function bBtn(id, isU, fn) {
-
  const b = document.getElementById(id); let sx = 0, sy = 0, mv = false, tid = null;
-
- b.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches.item(0); tid = t.identifier; sx = t.clientX; sy = t.clientY; mv = false; ms.mv = false; ms.aim = true; ms.u = isU; const a = aim(pl); ms.x = a.x; ms.y = a.y; }, { passive: false });
-
- b.addEventListener('touchmove', e => { e.preventDefault(); for (let t of e.changedTouches) if (t.identifier === tid) { const dx = t.clientX - sx, dy = t.clientY - sy; if (Math.hypot(dx, dy) > 8) { mv = true; ms.mv = true; ms.x = pl.x + dx * 5; ms.y = pl.y + dy * 5; } } }, { passive: false });  const endB = e => { e.preventDefault(); for (let t of e.changedTouches) if (t.identifier === tid) { tid = null; ms.aim = false; if (!play || over) return; if (!mv) { const a = aim(pl); ms.x = a.x; ms.y = a.y; } fn(); } };
-
- b.addEventListener('touchend', endB, { passive: false }); b.addEventListener('touchcancel', endB, { passive: false });
-
+ b.addEventListener('touchstart', e => {
+   e.preventDefault();
+   const t = e.changedTouches.item(0);
+   tid = t.identifier; sx = t.clientX; sy = t.clientY;
+   mv = false; ms.mv = false; ms.aim = true; ms.u = isU;
+   const a = aim(pl);
+   ms.ang = Math.atan2(a.y - pl.y, a.x - pl.x);
+   ms.x = pl.x + Math.cos(ms.ang) * 200;
+   ms.y = pl.y + Math.sin(ms.ang) * 200;
+ }, { passive: false });
+ b.addEventListener('touchmove', e => {
+   e.preventDefault();
+   for (let t of e.changedTouches) if (t.identifier === tid) {
+     const dx = t.clientX - sx, dy = t.clientY - sy;
+     if (Math.hypot(dx, dy) > 8) {
+       mv = true; ms.mv = true;
+       ms.ang = Math.atan2(dy, dx);
+       ms.x = pl.x + Math.cos(ms.ang) * 200;
+       ms.y = pl.y + Math.sin(ms.ang) * 200;
+     }
+   }
+ }, { passive: false });
+ const endB = e => {
+   e.preventDefault();
+   for (let t of e.changedTouches) if (t.identifier === tid) {
+     tid = null; ms.aim = false;
+     if (!play || over) return;
+     if (!mv) {
+       const a = aim(pl);
+       ms.ang = Math.atan2(a.y - pl.y, a.x - pl.x);
+     }
+     ms.x = pl.x + Math.cos(ms.ang) * 200;
+     ms.y = pl.y + Math.sin(ms.ang) * 200;
+     fn();
+   }
+ };
+ b.addEventListener('touchend', endB, { passive: false });
+ b.addEventListener('touchcancel', endB, { passive: false });
 }
 
 bBtn('ba', false, () => sht(pl, ms.x, ms.y, false)); bBtn('bu', true, () => ult(pl, ms.x, ms.y));
@@ -3493,30 +3585,60 @@ function syncPeerCustomChars(peers) {
 
 }
 
-function initMqtt(onReady) {
-
- const st = document.getElementById('net-st');
-
- if (typeof mqtt === 'undefined') { st.textContent = 'エラー: mqtt.min.jsが見つかりません'; return; }
-
- if (client) { try { client.end(true); } catch (e) {} }
-
- st.textContent = 'サーバー接続中...';
-
- client = mqtt.connect('wss://test.mosquitto.org:8081', { connectTimeout: 8000 });
-
- client.on('connect', () => { onReady(); });
-
- client.on('error', err => { st.textContent = 'エラー: ' + (err.message || '接続拒否'); });
-
- client.on('close', () => { if (!client.connected && !inOnlineRoom) st.textContent = '接続が切断されました'; });
-
- client.on('message', (topic, message) => { try { handleNetData(JSON.parse(message.toString())); } catch (e) {} });
-
+function setMd(m) {
+  md = m;
+  inOnlineRoom = false;
+  if (m === 'online') { go('s5'); return; }
+  go('s1');
 }
 
+function initMqtt(onReady) {
+  const st = document.getElementById('net-st');
+  const connectBroker = (idx = 0) => {
+    const h1 = 'broker.emqx.io', p1 = ':8084/mqtt';
+    const h2 = 'broker.' + 'hivemq.' + 'com', p2 = ':8884/mqtt';
+    const h3 = 'test.mosquitto.org', p3 = ':8081';
+    const brokers = [
+      'wss://' + h1 + p1,
+      'wss://' + h2 + p2,
+      'wss://' + h3 + p3
+    ];
+    if (idx >= brokers.length) {
+      st.textContent = '❌ 通信サーバーに接続できませんでした（時間をおいて再試行してください）';
+      return;
+    }
+    if (client) { try { client.end(true); } catch (e) {} }
+    st.textContent = `サーバー接続中... (${idx + 1}/${brokers.length})`;
+    let connected = false;
+    client = mqtt.connect(brokers[idx], { connectTimeout: 4500, reconnectPeriod: 0 });
+    const fallbackTmr = setTimeout(() => {
+      if (!connected) { try { client.end(true); } catch (e) {} connectBroker(idx + 1); }
+    }, 4800);
+    client.on('connect', () => {
+      connected = true;
+      clearTimeout(fallbackTmr);
+      onReady();
+    });
+    client.on('error', () => {
+      if (!connected) { clearTimeout(fallbackTmr); try { client.end(true); } catch (e) {} connectBroker(idx + 1); }
+    });
+    client.on('message', (topic, message) => {
+      try { handleNetData(JSON.parse(message.toString())); } catch (e) {}
+    });
+  };
 
-
+  if (typeof mqtt === 'undefined') {
+    st.textContent = '通信モジュール読込中...';
+    const sc = document.createElement('script');
+    const cdnHost = 'unpkg.com';
+    sc.src = 'https://' + cdnHost + '/mqtt/dist/mqtt.min.js';
+    sc.onload = () => connectBroker(0);
+    sc.onerror = () => { st.textContent = '❌ mqtt.min.js の読み込みに失敗しました'; };
+    document.head.appendChild(sc);
+  } else {
+    connectBroker(0);
+  }
+}
 function hostRoom() {
 
  onMode = document.getElementById('on-md').value;
@@ -4429,27 +4551,16 @@ const ks = Object.keys(C).filter(k => k !== 'suramaru_god' && k !== 'banana_god'
  } else if (curMd === 'duel') { pl = mk(200, 520, pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm); ch.push(pl); ch.push(mk(1400, 520, '#ee5253', 'red', false, rk(), 0, 0, ['dmg', 'shd'], null, null)); }
 
  else if (curMd === 'train') {
-
    pl = mk(400, 520, pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm);
-
    ch.push(pl);
-
    [260, 520, 780].forEach((yy, idx) => {
-
      const dummy = mk(950, yy, '#95a5a6', 'red', false, 'bal', 0, 0, ['shd', 'shd'], 'サンドバッグ' + (idx + 1), 1, '', false, 0);
-
      dummy.s = 0; dummy.mhp = 1000; dummy.hp = 1000;
-
      ch.push(dummy);
-
    });
-
    const bigBot = mk(1300, 520, '#e67e22', 'red', false, 'tnk', 0, 0, ['shd', 'dmg'], '訓練用大型ロボ', 5, '', false, 0);
-
    bigBot.r = 32; bigBot.s = 1.5; bigBot.mhp = 3000; bigBot.hp = 3000;
-
    ch.push(bigBot);
-
  } else {
 
    pl = mk(170, 520, pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm); ch.push(pl);
@@ -6203,13 +6314,12 @@ else if (curMd === 'royale') { const al = ch.filter(c => !c.dead && !c.isClone);
  }
 
  else if (curMd === 'train') {
-
    document.getElementById('ls').textContent = '訓練場モード';
-
    document.getElementById('rs').textContent = '無限リスポーン';
-
-   document.getElementById('st').innerHTML = '<button class="sm" style="background:#ee5253;padding:2px 8px;margin:0;" onclick="go(\'s1\')">訓練終了</button>';
-
+   const stEl = document.getElementById('st');
+   if (!stEl.querySelector('button')) {
+     stEl.innerHTML = '<button class="sm" style="background:#ee5253;padding:4px 12px;margin:0;pointer-events:auto;" ontouchstart="event.preventDefault();go(\'s1\')" onclick="go(\'s1\')">訓練終了</button>';
+   }
  }
 
 
@@ -6786,8 +6896,7 @@ if (sv.sn !== false && c.nm) {
 
    } else {
 
-     const a = Math.atan2(ms.y - pl.y, ms.x - pl.x);
-
+const a = (ms.aim && !ms.mv) ? Math.atan2(aim(pl).y - pl.y, aim(pl).x - pl.x) : ms.ang;
      const sp = spKey(pl);
 
      const bf = !ms.u ? pl.buff : 0;
@@ -7462,47 +7571,56 @@ function startEventBattle() {
   if (ev.hanabiMode) ch.forEach(c => { c.s *= 1.3; c.rs *= 1.4; });
 }
 
-// 5. 毎日ログインボーナス（7日サイクル）
-function checkDailyLogin() {
-  const today = new Date().toDateString();
-  if (sv.lastLogin === today) return;
-  sv.lastLogin = today;
-  sv.loginDay = ((sv.loginDay || 0) % 7) + 1;
-  const day = sv.loginDay;
-  const rewards = [
-    { txt: '🪙 コイン +300', fn: () => { sv.cn = (sv.cn || 0) + 300; } },
-    { txt: '⚡ パワーポイント +100', fn: () => { sv.pp = (sv.pp || 0) + 100; } },
-    { txt: '🪙 コイン +500 ＆ 🎪イベントpt +30', fn: () => { sv.cn += 500; sv.evPt = (sv.evPt || 0) + 30; } },
-    { txt: '⚡ パワーポイント +250', fn: () => { sv.pp += 250; } },
-    { txt: '🎁 スタードロップ無料1回分（🪙+600）', fn: () => { sv.cn += 600; } },
-    { txt: '🎪 イベントpt +60 ＆ 🪙+800', fn: () => { sv.evPt = (sv.evPt || 0) + 60; sv.cn += 800; } },
-    { txt: '👑 7日目達成！限定スキン「7日皆勤王冠」＆ 🪙+1500 ＆ ⚡+400', fn: () => { sv.cn += 1500; sv.pp += 400; if (!sv.sk.includes('login_crown')) sv.sk.push('login_crown'); } }
-  ];
-  const r = rewards[day - 1];
-  r.fn();
-  save();
-  setTimeout(() => {
-    alert(`📅【毎日ログインボーナス (${day}日目 / 7日)】📅\n\n${r.txt}\n\nを獲得しました！`);
-  }, 400);
+const dailyRewardList = [
+  { day: 1, txt: '🪙 コイン +300', fn: () => { sv.cn = (sv.cn || 0) + 300; } },
+  { day: 2, txt: '⚡ パワーポイント +100', fn: () => { sv.pp = (sv.pp || 0) + 100; } },
+  { day: 3, txt: '🪙 コイン +500 ＆ 🎪イベントpt +30', fn: () => { sv.cn += 500; sv.evPt = (sv.evPt || 0) + 30; } },
+  { day: 4, txt: '⚡ パワーポイント +250', fn: () => { sv.pp += 250; } },
+  { day: 5, txt: '🎁 スタードロップ無料1回分（🪙+600）', fn: () => { sv.cn += 600; } },
+  { day: 6, txt: '🎪 イベントpt +60 ＆ 🪙+800', fn: () => { sv.evPt = (sv.evPt || 0) + 60; sv.cn += 800; } },
+  { day: 7, txt: '👑 7日目達成！限定スキン「7日皆勤王冠」＆ 🪙+1500 ＆ ⚡+400', fn: () => { sv.cn += 1500; sv.pp += 400; if (!sv.sk.includes('login_crown')) sv.sk.push('login_crown'); } }
+];
+
+function getNextDailyResetText() {
+  const now = new Date();
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+  const diffMs = Math.max(0, nextMidnight - now);
+  const hrs = Math.floor(diffMs / (1000 * 60 * 60));
+  const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+  return `⏳ 次の報酬まであと ${hrs}時間 ${mins}分（毎日0:00更新）`;
 }
 
-// 6. 戦績＆履歴画面
-function openStats() {
-  if (!sv.st) sv.st = { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 };
-  if (!sv.hist) sv.hist = [];
-  document.getElementById('st-summary').textContent =
-    `総勝利: ${sv.st.wins || 0}勝 ｜ 累計撃破: ${sv.st.kills || 0}体 ｜ 最高連勝: ${sv.st.maxStreak || 0}連勝 ｜ イベントpt: ${sv.evPt || 0}`;
-  const box = document.getElementById('st-history');
-  if (sv.hist.length === 0) {
-    box.innerHTML = '<div style="color:#aaa;text-align:center;padding:20px;">まだバトル履歴がありません。バトルをプレイするとここに記録されます！</div>';
-  } else {
-    box.innerHTML = sv.hist.map(h =>
-      `<div style="padding:5px;border-bottom:1px solid #576574;display:flex;justify-content:space-between;">` +
-      `<span><b style="color:${h.win ? '#1dd1a1' : '#ff6b6b'};">${h.win ? 'WIN' : 'LOSE'}</b> [${h.mode}] ${h.char}</span>` +
-      `<span style="color:#feca57;">与ダメ:${h.dmg} ｜ ${h.time}</span></div>`
-    ).join('');
+function checkDailyLogin(showPopup = true) {
+  const today = new Date().toDateString();
+  if (sv.lastLogin === today) return false;
+  sv.lastLogin = today;
+  sv.loginDay = ((sv.loginDay || 0) % 7) + 1;
+  const r = dailyRewardList[sv.loginDay - 1];
+  r.fn();
+  save();
+  if (showPopup) {
+    setTimeout(() => openDailyModal(true), 250);
   }
-  go('s-stats');
+  return true;
+}
+
+function openDailyModal(justClaimed = false) {
+  const claimedNow = checkDailyLogin(false);
+  const todayDone = sv.lastLogin === new Date().toDateString();
+  const curDay = sv.loginDay || 1;
+  document.getElementById('dl-timer').textContent =
+    (justClaimed || claimedNow ? `🎉 ${curDay}日目の報酬を受け取りました！ ｜ ` : `現在 ${curDay}日目 受取済 ｜ `) + getNextDailyResetText();
+
+  const box = document.getElementById('dl-list');
+  box.innerHTML = dailyRewardList.map(r => {
+    const isCurrent = r.day === curDay && todayDone;
+    const isPast = r.day < curDay;
+    const badge = isCurrent ? '✅ 本日受取済！' : (isPast ? '✔ 完了' : (r.day === (curDay % 7) + 1 ? '🔜 次回の報酬' : '🔒 未到達'));
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #576574;background:${isCurrent ? 'rgba(29,209,161,0.18)' : 'transparent'};">` +
+      `<div><b style="color:#feca57;">${r.day}日目</b>：${r.txt}</div>` +
+      `<span style="font-size:11px;font-weight:bold;color:${isCurrent ? '#1dd1a1' : '#ccc'};">${badge}</span></div>`;
+  }).join('');
+  go('s-daily');
 }
 // =========================================================
 // ▼ MINI BRAWL v9.0 拡張パック（第3回：季節ギミック・連続キル・日替わり店） ▼
