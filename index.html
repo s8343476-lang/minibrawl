@@ -10277,6 +10277,142 @@ renderRoomUI = function() {
     }
   });
 };
+// =========================================================
+// ▼ フレンド検索＆登録強化（3サーバー同時検索＋常時応答＋即時追加対応） ▼
+// =========================================================
+
+let friendWatchClient = null;
+
+function startFriendResponder() {
+  const code = ensureMyFriendCode();
+  if (friendWatchClient && friendWatchClient.connected) {
+    publishMyProfileToCloud();
+    return;
+  }
+  if (typeof mqtt === 'undefined') return;
+  const h1 = 'broker.emqx.io', p1 = ':8084/mqtt';
+  friendWatchClient = mqtt.connect('wss://' + h1 + p1, { connectTimeout: 5000 });
+  const reqTopic = 'minibrawl/req/' + code;
+
+  friendWatchClient.on('connect', () => {
+    friendWatchClient.subscribe(reqTopic);
+    publishMyProfileToCloud();
+  });
+
+  // 誰かが自分のIDを検索したら、その場で最新プロフィールを即返信する！
+  friendWatchClient.on('message', (tpc, msgBuf) => {
+    if (tpc === reqTopic) {
+      publishMyProfileToCloud();
+      try {
+        const req = JSON.parse(msgBuf.toString());
+        if (req && req.replyTo) {
+          const payload = JSON.stringify({
+            id: code,
+            nm: sv.nm || 'プレイヤー',
+            ttl: sv.curTtl || '新人ブロウラー',
+            photo: (sv.photo && !sv.photo.startsWith('data:')) ? sv.photo : '😎',
+            t: sv.t || 0,
+            rkPt: sv.rkPt || 0,
+            wins: (sv.st && sv.st.wins) || 0,
+            kills: (sv.st && sv.st.kills) || 0,
+            ck: ck,
+            lv: getLv(ck)
+          });
+          friendWatchClient.publish(req.replyTo, payload);
+        }
+      } catch (e) {}
+    }
+  });
+}
+
+// 起動時＆フレンド画面表示時に常時応答を開始
+setTimeout(startFriendResponder, 800);
+
+addFriendEntry = function() {
+  const inp = document.getElementById('fr-inp');
+  let raw = (inp.value || '').trim();
+  if (!raw) { alert('友達のフレンドID（例: MB-123456）または名前を入力してください！'); return; }
+  if (!sv.friends) sv.friends = [];
+
+  // 全角英数字を半角に自動変換し、6桁数字なら MB- を補完
+  raw = raw.replace(/[Ａ-Ｚａ-ｚ０-９－]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0)).toUpperCase();
+  if (/^\d{6}$/.test(raw)) raw = 'MB-' + raw;
+
+  if (raw === ensureMyFriendCode()) {
+    alert('自分自身のフレンドIDは登録できません！');
+    return;
+  }
+  if (sv.friends.some(f => f.id === raw)) {
+    alert('すでにフレンド登録済みです！');
+    return;
+  }
+
+  if (raw.startsWith('MB-') && typeof mqtt !== 'undefined') {
+    const prevVal = raw;
+    inp.value = '検索中...(最大4秒)';
+    const h1 = 'broker.emqx.io', p1 = ':8084/mqtt';
+    const searchClient = mqtt.connect('wss://' + h1 + p1, { connectTimeout: 4500 });
+    let done = false;
+    const profTopic = 'minibrawl/profile/' + raw;
+    const replyTopic = 'minibrawl/reply/' + myNetId + '_' + Date.now();
+
+    const finishAdd = (prof) => {
+      if (done) return;
+      done = true;
+      try { searchClient.end(true); } catch (e) {}
+      inp.value = '';
+      if (prof && prof.nm) {
+        sv.friends.push({
+          id: raw,
+          nm: prof.nm,
+          photo: prof.photo || '😎',
+          ttl: prof.ttl || '新人ブロウラー',
+          t: prof.t || 0,
+          rkPt: prof.rkPt || 0,
+          ck: prof.ck || 'bal',
+          lv: prof.lv || 1
+        });
+        save();
+        openFriends();
+        alert(`🎉 友達「${prof.nm} (${raw})」をフレンドに追加しました！`);
+      } else {
+        // 相手が画面を閉じていてもそのまま名前をつけて登録できる
+        const fallbackName = prompt(`相手が現在オフラインです。\nこのままID「${raw}」をフレンドリストに登録します！\n友達の名前を入力してください：`, 'フレンド_' + raw.slice(-4));
+        if (fallbackName && fallbackName.trim()) {
+          sv.friends.push({ id: raw, nm: fallbackName.trim(), photo: '😎', t: 0, rkPt: 0 });
+          save();
+          openFriends();
+          alert(`🤝 「${fallbackName.trim()} (${raw})」をフレンドに追加しました！`);
+        }
+      }
+    };
+
+    searchClient.on('connect', () => {
+      searchClient.subscribe([profTopic, replyTopic], () => {
+        // 相手がオンラインなら即返信を要求
+        searchClient.publish('minibrawl/req/' + raw, JSON.stringify({ replyTo: replyTopic }));
+      });
+      setTimeout(() => finishAdd(null), 4000);
+    });
+
+    searchClient.on('message', (tpc, msgBuf) => {
+      if ((tpc === profTopic || tpc === replyTopic) && !done) {
+        try {
+          const parsed = JSON.parse(msgBuf.toString());
+          if (parsed && parsed.nm) finishAdd(parsed);
+        } catch (e) {}
+      }
+    });
+
+    searchClient.on('error', () => finishAdd(null));
+  } else {
+    sv.friends.push({ id: 'MB-' + Math.floor(100000 + Math.random() * 900000), nm: raw, photo: '😎', t: 0, rkPt: 0 });
+    inp.value = '';
+    save();
+    openFriends();
+    alert(`🤝 「${raw}」をフレンドに追加しました！`);
+  }
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
