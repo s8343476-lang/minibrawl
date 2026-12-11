@@ -362,6 +362,10 @@ document.write('<scr' + 'ipt src="https://unpkg.com' + '/mqtt/dist/mqtt.min.js">
 </div>
     <div class="crd" style="border-color:#1dd1a1;" onclick="setMd('ko')">💀 ノックアウト<br><span style="font-size:9px;color:#1dd1a1;">復活なし3vs3殲滅戦</span></div>
     <div class="crd" style="border-color:#ff9ff3;" onclick="setMd('wipe')">🔥 ワイプアウト<br><span style="font-size:9px;color:#ff9ff3;">先に10キルで勝利</span></div>    <div class="crd" style="border-color:#feca57;" onclick="setMd('train')">🎯 訓練場<br><span style="font-size:9px;color:#feca57;">試し撃ち＆無限復活</span></div>
+    <div class="crd" style="border-color:#ff9f43;" onclick="setMd('duel3')">🛡️ デュエル(3体)<br><span style="font-size:9px;color:#ff9f43;">3キャラ交代戦</span></div>
+    <div class="crd" style="border-color:#ff9ff3;" onclick="setMd('color_br')">🌈 カラフルバトロワ<br><span style="font-size:9px;color:#ff9ff3;">ランダムアイテム出現</span></div>
+    <div class="crd" style="border-color:#feca57;" onclick="setMd('megapig')">🐷 メガピッグ<br><span style="font-size:9px;color:#feca57;">特殊ルール大乱闘</span></div>
+    <div class="crd" style="border-color:#ee5253;" onclick="setMd('bossrush')">🌊 ボスラッシュ<br><span style="font-size:9px;color:#ee5253;">ウェーブ防衛戦</span></div>
   </div>
   <button class="btn" style="padding:6px 24px;font-size:15px;margin-top:6px;" onclick="go('s1')">ロビーに戻る</button>
 </div>
@@ -8727,6 +8731,862 @@ drw = function() {
   ctx.restore();
 };
 
+// =========================================================
+// ▼ MINI BRAWL 超大型拡張パック【第1回 / 全4回】 ▼
+// =========================================================
+
+// 1. 新キャラクター6体追加＋全キャラ専用スキン自動補完
+Object.assign(C, {
+  chronos_x: { n: '⏳クロノス・ゼロ', hp: 135, s: 4.3, d: 28, r: 54, p: 2, sp: 0.06, b: 1, am: 3, rs: 1.25, t: 'stn', tr: 'fastu', ut: 'slowfield', ds: '【新】時空停止2連弾＆高速ウルト/永遠の時間停止フィールド', g: ['時空停止波', 'ダッシュ'], gk: ['stnwv', 'dash'], u: ['停止延長', '速度UP'], uk: ['stn2', 'spd'], _tankBuffed: true },
+  valkyrie_s: { n: '🪽セラフィナ・極', hp: 165, s: 4.5, d: 26, r: 38, p: 3, sp: 0.12, b: 1, am: 4, rs: 1.3, t: 'slash', tr: 'life', ut: 'aegis', ds: '【新】聖翼3連斬り＆命中35%回復/天使の無敵聖域', g: ['周囲50回復', 'ダッシュ'], gk: ['aheal', 'dash'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true },
+  void_reaper: { n: '🕳️ヴォイド・リーパー', hp: 145, s: 4.4, d: 32, r: 34, p: 1, sp: 0, b: 2, am: 3, rs: 1.25, t: 'dashatk', tr: 'vmp', ut: 'pull', ds: '【新】虚空2連突進斬り/ブラックホール引き寄せ', g: ['4秒透明', '全リロード'], gk: ['invis', 'rldall'], u: ['撃破時全回復', '攻撃+5'], uk: ['killfull', 'atk5'], _tankBuffed: true },
+  mech_odin: { n: '🤖機神オーディンΩ', hp: 280, s: 3.3, d: 30, r: 62, p: 2, sp: 0.05, b: 1, am: 3, rs: 1.1, t: 'ray_pierce', tr: 'tank', ut: 'beam', ds: '【新】重装甲HP280＆壁貫通2連レーザー/神槍グングニル砲', g: ['半減盾', 'HP70回復'], gk: ['shd', 'heal70'], u: ['HP+30', '攻撃+5'], uk: ['hp30', 'atk5'], _tankBuffed: true },
+  flora_queen: { n: '🌺アルラウネ女王', hp: 150, s: 3.9, d: 24, r: 52, p: 3, sp: 0.14, b: 1, am: 3, rs: 1.15, t: 'psn', tr: 'heal', ut: 'nova', ds: '【新】猛毒花粉3連＆治癒特性/16連フラワーノヴァ', g: ['周囲50回復', '毒ガス拡散'], gk: ['aheal', 'poison'], u: ['猛毒強化', '自動再生'], uk: ['psn2', 'regen'], _tankBuffed: true },
+  prism_dragon: { n: '🌈プリズムドラゴン', hp: 210, s: 4.1, d: 27, r: 50, p: 4, sp: 0.14, b: 1, am: 4, rs: 1.25, t: 'split', tr: 'water', ut: 'nuke', ds: '【新】水上飛行＆虹色4連分裂ブレス/全画面メテオ大爆発', g: ['冷気爆発', 'ウルト+50%'], gk: ['nova', 'ult50'], u: ['爆風拡大', '速度UP'], uk: ['big', 'spd'], _tankBuffed: true }
+});
+generateAllCharSkins();
+
+// 2. 新ステージ4種追加（宇宙ステーション・ピラミッド・火山神殿・ネオンパーク）
+Object.assign(stgNames, {
+  space: '宇宙ステーション',
+  pyramid: 'ピラミッド',
+  volcano: '火山神殿',
+  neonpark: 'ネオンパーク'
+});
+
+const stgSelBox = document.querySelector('#s2 div');
+if (stgSelBox && !stgSelBox.innerHTML.includes('space')) {
+  stgSelBox.innerHTML +=
+    `<button class="stg" onclick="setStg('space',this)">宇宙ステーション</button>` +
+    `<button class="stg" onclick="setStg('pyramid',this)">ピラミッド</button>` +
+    `<button class="stg" onclick="setStg('volcano',this)">火山神殿</button>` +
+    `<button class="stg" onclick="setStg('neonpark',this)">ネオンパーク</button>`;
+}
+
+// 3. モード名の更新（元のduelを「タイマン」に変更＋新4モード追加）
+Object.assign(modeNames, {
+  duel: '⚔️ タイマン (1vs1)',
+  duel3: '🛡️ デュエル (3体交代戦)',
+  color_br: '🌈 カラフルバトロワ',
+  megapig: '🐷 メガピッグ大乱闘',
+  bossrush: '🌊 ボスラッシュ防衛戦'
+});
+
+// 4. 新ステージの地形＆背景カラー拡張
+const _origResetStgEx = reset;
+reset = function() {
+  _origResetStgEx();
+  if (stg === 'space') {
+    wl = [{x:800,y:500,w:240,h:160},{x:2160,y:500,w:240,h:160},{x:800,y:1420,w:240,h:160},{x:2160,y:1420,w:240,h:160}];
+    bs = [{x:1350,y:840,w:500,h:400}];
+    waters = [];
+    spads = [{x:600,y:980,w:240,h:120},{x:2360,y:980,w:240,h:120}];
+  } else if (stg === 'pyramid') {
+    wl = [{x:1100,y:650,w:200,h:200},{x:1900,y:650,w:200,h:200},{x:1100,y:1230,w:200,h:200},{x:1900,y:1230,w:200,h:200}];
+    bs = [{x:500,y:840,w:360,h:400},{x:2340,y:840,w:360,h:400}];
+    waters = [{x:1480,y:320,w:240,h:180},{x:1480,y:1580,w:240,h:180}];
+  } else if (stg === 'volcano') {
+    wl = [{x:950,y:550,w:180,h:320},{x:2070,y:1210,w:180,h:320}];
+    bs = [{x:1300,y:860,w:600,h:360}];
+    waters = [{x:700,y:1350,w:300,h:220},{x:2200,y:500,w:300,h:220}];
+  } else if (stg === 'neonpark') {
+    wl = [{x:750,y:450,w:400,h:110},{x:2050,y:450,w:400,h:110},{x:750,y:1520,w:400,h:110},{x:2050,y:1520,w:400,h:110}];
+    bs = [{x:1200,y:450,w:800,h:220},{x:1200,y:1410,w:800,h:220},{x:1420,y:880,w:360,h:320}];
+    waters = [{x:520,y:920,w:220,h:240},{x:2460,y:920,w:220,h:240}];
+  }
+};
+// =========================================================
+// ▼ MINI BRAWL 超大型拡張パック【第2回 / 全4回】 ▼
+// =========================================================
+
+// 1. デュエル3体キャラ選出画面（HTMLを自動生成）
+const duel3Scr = document.createElement('div');
+duel3Scr.id = 's-duel3';
+duel3Scr.className = 'scr';
+duel3Scr.innerHTML =
+  `<h3 style="margin:0 0 4px 0;color:#ff9f43;font-size:16px;">🛡️ デュエル：出場キャラ3体を選択</h3>` +
+  `<div id="d3-slots" style="display:flex;gap:6px;margin-bottom:6px;width:100%;max-width:460px;"></div>` +
+  `<div class="g6" id="d3-cl" style="max-height:210px;overflow-y:auto;"></div>` +
+  `<div style="margin-top:6px;display:flex;gap:8px;">` +
+  `<button class="btn" style="padding:7px 22px;font-size:15px;margin-top:0;background:#2ecc71;" onclick="launchDuel3()">▶ 3体で出撃！</button>` +
+  `<button class="sm" onclick="go('s2')">戻る</button></div>`;
+document.body.appendChild(duel3Scr);
+
+window._duel3Team = ['bal', 'shg', 'snp'];
+function openDuel3Select() {
+  const owned = sv.unlocked || ['bal', 'shg', 'snp'];
+  window._duel3Team = [owned[0] || 'bal', owned[1] || owned[0] || 'shg', owned[2] || owned[0] || 'snp'];
+  renderDuel3UI();
+  go('s-duel3');
+}
+
+function renderDuel3UI() {
+  const slots = document.getElementById('d3-slots');
+  slots.innerHTML = window._duel3Team.map((k, i) =>
+    `<div style="flex:1;background:#1e272e;border:2px solid #ff9f43;border-radius:8px;padding:5px;text-align:center;">` +
+    `<div style="font-size:10px;color:#feca57;font-weight:bold;">${i + 1}番手</div>` +
+    `<div style="font-size:12px;font-weight:bold;">${C[k] ? C[k].n : k}</div></div>`
+  ).join('');
+
+  const cl = document.getElementById('d3-cl');
+  cl.innerHTML = '';
+  (sv.unlocked || ['bal', 'shg', 'snp']).forEach(k => {
+    if (!C[k]) return;
+    const idx = window._duel3Team.indexOf(k);
+    const d = document.createElement('div');
+    d.className = 'crd' + (idx >= 0 ? ' sel' : '');
+    d.innerHTML = `${C[k].n}<br><span style="font-size:9px;color:${idx >= 0 ? '#1e272e' : '#1dd1a1'};">${idx >= 0 ? `✔${idx + 1}番手` : 'Lv.' + getLv(k)}</span>`;
+    d.onclick = () => {
+      if (idx >= 0) return;
+      window._duel3Team.shift();
+      window._duel3Team.push(k);
+      renderDuel3UI();
+    };
+    cl.appendChild(d);
+  });
+}
+
+function launchDuel3() {
+  md = 'duel3';
+  const ks = Object.keys(C).filter(k => k !== 'suramaru_god' && k !== 'banana_god' && k !== 'suramaru_bat' && !C[k].isEventChar);
+  window._d3BlueQ = [...window._duel3Team];
+  window._d3RedQ = [ks[Math.floor(Math.random() * ks.length)], ks[Math.floor(Math.random() * ks.length)], ks[Math.floor(Math.random() * ks.length)]];
+  window._d3BlueIdx = 0;
+  window._d3RedIdx = 0;
+  ck = window._d3BlueQ[0];
+  go('g-scr'); play = true; reset();
+}
+
+// 2. モード選択時の分岐拡張（デュエル3体 / メガピッグ / ボスラッシュ / カラフルバトロワ）
+const _origSetMdV11 = setMd;
+setMd = function(m) {
+  if (m === 'duel3') { openDuel3Select(); return; }
+  _origSetMdV11(m);
+};
+
+const _origQuickPlayV11 = quickPlay;
+quickPlay = function() {
+  if (md === 'duel3') { openDuel3Select(); return; }
+  _origQuickPlayV11();
+};
+
+// 3. 新モードの初期化（デュエル3体 / カラフルバトロワ / メガピッグ / ボスラッシュ）
+window._colorItems = [];
+window._pigMod = null;
+window._brWave = 1;
+
+const _origResetModesV11 = reset;
+reset = function() {
+  _origResetModesV11();
+  window._colorItems = [];
+  window._pigMod = null;
+  const pCol = skk === 'char_m' ? '#ff3f34' : (skins[skk] ? skins[skk].col : '#0abde3');
+  const ks = Object.keys(C).filter(k => k !== 'suramaru_god' && k !== 'banana_god' && k !== 'suramaru_bat' && !C[k].isEventChar);
+  const rk = () => ks[Math.floor(Math.random() * ks.length)];
+
+  if (md === 'duel3') {
+    const bCk = (window._d3BlueQ && window._d3BlueQ[window._d3BlueIdx || 0]) || ck;
+    const rCk = (window._d3RedQ && window._d3RedQ[window._d3RedIdx || 0]) || rk();
+    ch = [];
+    pl = mk(400, 1040, pCol, 'blue', true, bCk, gi, si, sv.gr, sv.nm);
+    const en = mk(2800, 1040, '#ee5253', 'red', false, rCk, 0, 0, ['dmg', 'shd'], null, null);
+    ch.push(pl, en);
+  } else if (md === 'color_br') {
+    ch = []; bx = [];
+    const sp = [{x:280,y:280},{x:2920,y:280},{x:280,y:1800},{x:2920,y:1800},{x:1600,y:200},{x:1600,y:1880},{x:280,y:1040},{x:2920,y:1040},{x:1040,y:280},{x:2160,y:1800}];
+    sp.forEach((p, i) => {
+      if (i === 0) { pl = mk(p.x, p.y, pCol, 'p0', true, ck, gi, si, sv.gr, sv.nm); ch.push(pl); }
+      else ch.push(mk(p.x, p.y, `hsl(${i * 36}, 85%, 60%)`, 'p' + i, false, rk(), 0, 0, ['spd', 'dmg'], null, Math.max(1, getLv(ck) - 1)));
+    });
+    for (let i = 0; i < 16; i++) {
+      bx.push({ x: 400 + Math.random() * 2400, y: 300 + Math.random() * 1480, hp: 90 });
+    }
+  } else if (md === 'megapig') {
+    const pigMods = [
+      { id: 'inf_ult', n: '🐷無限ウルト大乱闘！' },
+      { id: 'hyper_spd', n: '🐷超ハイスピード＆リロード2倍！' },
+      { id: 'big_hp', n: '🐷全員HP2倍＆巨神化！' },
+      { id: 'random_box', n: '🐷キューブ大量出現バトル！' }
+    ];
+    window._pigMod = pigMods[Math.floor(Math.random() * pigMods.length)];
+    addLog(window._pigMod.n);
+    ch.forEach(c => {
+      if (window._pigMod.id === 'hyper_spd') { c.s *= 1.45; c.rs *= 2.0; }
+      if (window._pigMod.id === 'big_hp') { c.mhp *= 2; c.hp = c.mhp; c.r = Math.round(c.r * 1.25); }
+    });
+    if (window._pigMod.id === 'random_box') {
+      for (let i = 0; i < 18; i++) cb.push({ x: 500 + Math.random() * 2200, y: 400 + Math.random() * 1280 });
+    }
+  } else if (md === 'bossrush') {
+    window._brWave = 1;
+    ch = [];
+    pl = mk(500, 1040, pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm);
+    ch.push(pl, mk(500, 640, '#48dbfb', 'blue', false, rk(), 0, 0, ['spd', 'rld']), mk(500, 1440, '#48dbfb', 'blue', false, rk(), 1, 1, ['dmg', 'ult']));
+    spawnBossRushWave(1);
+  }
+};
+
+function spawnBossRushWave(w) {
+  const bossKeys = ['glm', 'ttn', 'jgr', 'draco2', 'mech_odin'];
+  const bk = bossKeys[(w - 1) % bossKeys.length];
+  const boss = mk(2650, 1040, '#ee5253', 'red', false, bk, 0, 1, ['shd', 'dmg'], `WAVE${w} 巨大ボス`, 5 + w, '', false, 0);
+  boss.r = 32; boss.mhp = 1200 + w * 600; boss.hp = boss.mhp;
+  ch.push(boss);
+  for (let i = 0; i < Math.min(3, w); i++) {
+    const minion = mk(2500, 600 + i * 440, '#ff6b6b', 'red', false, 'asn', 0, 0, ['spd', 'dmg'], `護衛ロボ`, w, '', true, 0);
+    ch.push(minion);
+  }
+  addLog(`🌊 WAVE ${w} 開始！巨大ボスが出現！`);
+}
+
+// 4. 新モードの進行＆勝利判定・カラフルバトロワのランダムアイテム処理
+const colorItemTypes = [
+  { type: 'heal',  icon: '💖', label: '💖HP全回復!',     col: '#ff6b81', fn: c => { c.hp = c.mhp; } },
+  { type: 'ult',   icon: '⚡', label: '⚡必殺100%!',     col: '#feca57', fn: c => { c.ul = 100; } },
+  { type: 'spd',   icon: '👟', label: '👟超スピードUP!', col: '#00d2d3', fn: c => { c.spdB = 240; } },
+  { type: 'shd',   icon: '🛡️', label: '🛡️無敵シールド!', col: '#54a0ff', fn: c => { c.shd = 240; } },
+  { type: 'rapid', icon: '🔥', label: '🔥無限連射!',     col: '#ff9f43', fn: c => { c.rpd = 210; c.am = c.mam; } },
+  { type: 'pwr',   icon: '💎', label: '💎パワー+2!',     col: '#a29bfe', fn: c => { c.pwr += 2; c.mhp += 50; c.hp += 50; } }
+];
+
+const _origHitModesV11 = hit;
+hit = function(att, tgt, raw) {
+  const wasAlive = tgt && !tgt.dead;
+  _origHitModesV11(att, tgt, raw);
+  if (wasAlive && tgt && tgt.dead) {
+    if (md === 'duel3') {
+      if (tgt.tm === 'blue') {
+        window._d3BlueIdx = (window._d3BlueIdx || 0) + 1;
+        if (window._d3BlueIdx >= 3) { end('赤チームのデュエル勝利！🛡️'); return; }
+        const nextCk = window._d3BlueQ[window._d3BlueIdx];
+        const pCol = skk === 'char_m' ? '#ff3f34' : (skins[skk] ? skins[skk].col : '#0abde3');
+        ch = ch.filter(c => c.tm !== 'blue');
+        pl = mk(400, 1040, pCol, 'blue', true, nextCk, 0, 0, sv.gr, sv.nm);
+        ch.push(pl);
+        addLog(`🔄 プレイヤー交代！${window._d3BlueIdx + 1}番手「${C[nextCk].n}」出撃！`);
+      } else if (tgt.tm === 'red') {
+        window._d3RedIdx = (window._d3RedIdx || 0) + 1;
+        if (window._d3RedIdx >= 3) { end('青チームのデュエル勝利！🛡️'); return; }
+        const nextCk = window._d3RedQ[window._d3RedIdx];
+        ch = ch.filter(c => c.tm !== 'red');
+        const en = mk(2800, 1040, '#ee5253', 'red', false, nextCk, 0, 0, ['dmg', 'shd'], null, null);
+        ch.push(en);
+        addLog(`🔄 敵キャラ交代！${window._d3RedIdx + 1}番手「${C[nextCk].n}」登場！`);
+      }
+    } else if (md === 'color_br') {
+      cb.push({ x: tgt.x, y: tgt.y });
+      if (tgt.isP) {
+        const alive = ch.filter(c => !c.dead && !c.isClone).length;
+        end('カラフルバトロワ敗退...', alive + 1);
+      }
+    } else if (md === 'bossrush') {
+      if (tgt.tm === 'blue' && tgt.isP) {
+        end(`🌊 WAVE ${window._brWave} で力尽きた...`);
+      }
+    }
+  }
+};
+
+const _origUpdModesV11 = upd;
+upd = function() {
+  if (play && !over) {
+    if (md === 'color_br') {
+      gas = Math.min(920, gas + 0.24);
+      if (tmr % 90 === 0 && window._colorItems.length < 18) {
+        const spec = colorItemTypes[Math.floor(Math.random() * colorItemTypes.length)];
+        window._colorItems.push(Object.assign({ x: 350 + Math.random() * 2500, y: 280 + Math.random() * 1520 }, spec));
+      }
+      for (let i = window._colorItems.length - 1; i >= 0; i--) {
+        const it = window._colorItems[i];
+        const picker = ch.find(c => !c.dead && Math.hypot(c.x - it.x, c.y - it.y) < c.r + 20);
+        if (picker) {
+          it.fn(picker);
+          pp.push({ x: picker.x, y: picker.y - 28, t: it.label, l: 40, c: it.col });
+          window._colorItems.splice(i, 1);
+        }
+      }
+    } else if (md === 'megapig' && window._pigMod && window._pigMod.id === 'inf_ult') {
+      ch.forEach(c => { if (!c.dead) c.ul = 100; });
+    } else if (md === 'bossrush') {
+      const redAlive = ch.filter(c => c.tm === 'red' && !c.dead).length;
+      if (redAlive === 0) {
+        if (window._brWave >= 5) {
+          sv.cn = (sv.cn || 0) + 400; sv.pp = (sv.pp || 0) + 150;
+          end('🌊 ボスラッシュ全5WAVE完全制覇！大勝利！👑');
+          return;
+        }
+        window._brWave++;
+        ch.forEach(c => { if (c.tm === 'blue' && !c.dead) c.hp = Math.min(c.mhp, c.hp + 80); });
+        spawnBossRushWave(window._brWave);
+      }
+    }
+  }
+  _origUpdModesV11();
+  if (!play || over) return;
+  if (md === 'duel3') {
+    document.getElementById('ls').textContent = `青残機:${3 - (window._d3BlueIdx || 0)}/3`;
+    document.getElementById('rs').textContent = `赤残機:${3 - (window._d3RedIdx || 0)}/3`;
+    document.getElementById('st').textContent = '🛡️ 3体リレー戦！';
+  } else if (md === 'color_br') {
+    const al = ch.filter(c => !c.dead && !c.isClone);
+    document.getElementById('ls').textContent = '⚡' + pl.pwr;
+    document.getElementById('rs').textContent = '生存:' + al.length + '/10';
+    document.getElementById('st').textContent = '🌈 カラフルバトロワ！';
+    if (al.length === 1) end(al[0].nm + ' の1位獲得！👑', 1);
+  } else if (md === 'bossrush') {
+    const bHp = ch.filter(c => c.tm === 'red' && !c.dead).reduce((s, c) => s + Math.ceil(c.hp), 0);
+    document.getElementById('ls').textContent = `WAVE ${window._brWave}/5`;
+    document.getElementById('rs').textContent = `敵総HP:${bHp}`;
+    document.getElementById('st').textContent = '🌊 ボスラッシュ！';
+  }
+};
+
+const _origDrwModesV11 = drw;
+drw = function() {
+  _origDrwModesV11();
+  if (!play) return;
+  ctx.save();
+  ctx.translate(-cam.x, -cam.y);
+  if (md === 'color_br' || stg === 'neonpark') {
+    ctx.fillStyle = `hsla(${(tmr * 2) % 360}, 90%, 60%, 0.14)`;
+    ctx.fillRect(cam.x, cam.y, 800, 520);
+  }
+  if (md === 'color_br' && window._colorItems) {
+    ctx.font = '24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    window._colorItems.forEach(it => {
+      ctx.fillStyle = 'rgba(30,39,46,0.65)';
+      ctx.beginPath(); ctx.arc(it.x, it.y, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.fillText(it.icon, it.x, it.y);
+    });
+  }
+  ctx.restore();
+};
+
+const _origEndPigV11 = end;
+end = function(txt, rank) {
+  const wasOver = over;
+  _origEndPigV11(txt, rank);
+  if (!wasOver && md === 'megapig') {
+    const win = txt.includes('勝利') || txt.includes('1位');
+    if (win) {
+      sv.pigWins = (sv.pigWins || 0) + 1;
+      const bonusCn = 120 + sv.pigWins * 30;
+      sv.cn = (sv.cn || 0) + bonusCn;
+      save();
+      msg.innerHTML += `<div style="color:#feca57;font-size:13px;margin-top:4px;">🐷 メガピッグ勝利ボーナス（通算${sv.pigWins}勝）：+${bonusCn}🪙 獲得！</div>`;
+    }
+  }
+};
+// =========================================================
+// ▼ MINI BRAWL 超大型拡張パック【第3回 / 全4回】 ▼
+// =========================================================
+
+// 1. ロビーに「📚キャラ図鑑」「😀ピンズ設定」ボタンを自動追加
+const lobBtnRow = document.querySelector('#s1 div:last-child');
+if (lobBtnRow && !lobBtnRow.innerHTML.includes('openDex')) {
+  lobBtnRow.innerHTML +=
+    `<button class="sm" style="background:#ff9ff3;color:#1e272e;padding:6px 10px;" onclick="openDex()">📚 キャラ図鑑</button>` +
+    `<button class="sm" style="background:#feca57;color:#1e272e;padding:6px 10px;" onclick="openPinSet()">😀 ピンズ設定</button>`;
+}
+
+// 2. キャラ図鑑画面（全キャラ閲覧＆未所持でも「🎯訓練場で試す」可能）
+const dexScr = document.createElement('div');
+dexScr.id = 's-dex';
+dexScr.className = 'scr';
+dexScr.innerHTML =
+  `<h3 style="margin:0 0 4px 0;color:#ff9ff3;font-size:16px;">📚 ブロウラー図鑑（全キャラ性能＆訓練場お試し）</h3>` +
+  `<div id="dex-stat" style="font-size:11px;color:#1dd1a1;margin-bottom:4px;"></div>` +
+  `<div class="g6" id="dex-list" style="max-height:36vh;overflow-y:auto;"></div>` +
+  `<div id="dex-det" style="width:100%;background:#1e272e;border:2px solid #ff9ff3;border-radius:8px;padding:8px;font-size:11px;margin-top:6px;">キャラをタップして詳細確認</div>` +
+  `<button class="sm" style="margin-top:6px;padding:6px 20px;" onclick="go('s1')">ロビーに戻る</button>`;
+document.body.appendChild(dexScr);
+
+function openDex() {
+  const allK = Object.keys(C);
+  const ownedCnt = allK.filter(k => sv.unlocked && sv.unlocked.includes(k)).length;
+  document.getElementById('dex-stat').textContent = `収集率: ${ownedCnt} / ${allK.length} 体（未所持キャラも訓練場で試し撃ち可能！）`;
+  const box = document.getElementById('dex-list');
+  box.innerHTML = '';
+  allK.forEach(k => {
+    const c = C[k];
+    const owned = sv.unlocked && sv.unlocked.includes(k);
+    const d = document.createElement('div');
+    d.className = 'crd';
+    if (!owned) d.style.opacity = '0.6';
+    d.innerHTML = `${owned ? '✔' : '🔒'}${c.n}<br><span style="font-size:9px;color:#0abde3;">${getRole(c)}</span>`;
+    d.onclick = () => {
+      document.getElementById('dex-det').innerHTML =
+        `<b style="color:#feca57;font-size:13px;">${c.n}</b> 【${getRole(c)}】 ${owned ? '<span style="color:#2ecc71;">[所持済]</span>' : '<span style="color:#ff6b6b;">[未所持]</span>'}<br>` +
+        `HP:${c.hp} ｜ 攻撃:${c.d} ｜ 速度:${Math.round(c.s * 10)} ｜ 射程:${c.r} ｜ 弾倉:${c.am || 3}<br>` +
+        `<span style="color:#0abde3;">${trNames[c.tr || 'none']} ｜ 必殺:${ultNames[c.ut || 'fan']}</span><br>` +
+        `<span style="color:#ccc;">${c.ds}</span><br>` +
+        `<button class="sm" style="background:#1dd1a1;color:#1e272e;margin-top:4px;padding:4px 12px;" onclick="tryCharInTrain('${k}')">🎯 訓練場でこのキャラを試す！</button>`;
+    };
+    box.appendChild(d);
+  });
+  go('s-dex');
+}
+
+function tryCharInTrain(targetCk) {
+  window._backupCk = ck;
+  ck = targetCk; skk = 'def'; gi = 0; si = 0;
+  md = 'train';
+  go('g-scr'); play = true; reset();
+  addLog(`🎯 お試しモード：「${C[targetCk].n}」で訓練場に出撃！`);
+}
+
+// 3. ピンズ（エモート）ガチャ排出＆カスタム設定画面
+const allPinsPool = [
+  '👍', '😡', '😭', '👑', '🔥', '💀', '🎉', '😎', '🥳', '😱', '🤯', '💎', '⚡', '🦇', '🐉', '🍌', '👑', '🏆', '❤️', '😂'
+];
+if (!sv.pins) sv.pins = ['👍', '😡', '😭', '👑'];
+if (!sv.eqPins) sv.eqPins = ['👍', '😡', '😭', '👑'];
+
+function syncBattlePins() {
+  const eq = (sv.eqPins && sv.eqPins.length === 4) ? sv.eqPins : ['👍', '😡', '😭', '👑'];
+  const pinRow = document.querySelector('#pins div:first-child');
+  if (pinRow) {
+    pinRow.innerHTML = eq.map(em => `<button class="pb" onclick="pin('${em}');togglePins()">${em}</button>`).join('');
+  }
+}
+syncBattlePins();
+
+const _origRewardByRarPin = rewardByRarity;
+rewardByRarity = function(rarIdx) {
+  if (!sv.pins) sv.pins = ['👍', '😡', '😭', '👑'];
+  const lockedPins = allPinsPool.filter(p => !sv.pins.includes(p));
+  if (lockedPins.length > 0 && Math.random() < 0.25) {
+    const gotPin = lockedPins[Math.floor(Math.random() * lockedPins.length)];
+    sv.pins.push(gotPin);
+    return `😀【ピンズ獲得！】新エモートピンズ「 ${gotPin} 」を手に入れた！`;
+  }
+  return _origRewardByRarPin(rarIdx);
+};
+
+const pinScr = document.createElement('div');
+pinScr.id = 's-pinset';
+pinScr.className = 'scr';
+pinScr.innerHTML =
+  `<h3 style="margin:0 0 4px 0;color:#feca57;font-size:16px;">😀 ピンズ（エモート）編成設定</h3>` +
+  `<div style="font-size:11px;color:#ccc;margin-bottom:4px;">バトル中に使う4つのピンズを選択（新ピンズはガチャから出現！）</div>` +
+  `<div id="pin-eq-box" style="display:flex;gap:8px;margin-bottom:8px;"></div>` +
+  `<div id="pin-pool-box" class="g6" style="max-height:42vh;overflow-y:auto;"></div>` +
+  `<button class="sm" style="margin-top:8px;padding:6px 20px;" onclick="go('s1')">ロビーに戻る</button>`;
+document.body.appendChild(pinScr);
+
+window._pinSlotIdx = 0;
+function openPinSet() {
+  if (!sv.pins) sv.pins = ['👍', '😡', '😭', '👑'];
+  if (!sv.eqPins || sv.eqPins.length !== 4) sv.eqPins = ['👍', '😡', '😭', '👑'];
+  const eqBox = document.getElementById('pin-eq-box');
+  eqBox.innerHTML = sv.eqPins.map((em, idx) =>
+    `<button class="sm" style="font-size:20px;padding:6px 12px;border:2px solid ${window._pinSlotIdx === idx ? '#1dd1a1' : '#576574'};background:#1e272e;" onclick="window._pinSlotIdx=${idx};openPinSet();">枠${idx + 1}<br>${em}</button>`
+  ).join('');
+
+  const poolBox = document.getElementById('pin-pool-box');
+  poolBox.innerHTML = '';
+  allPinsPool.forEach(em => {
+    const owned = sv.pins.includes(em);
+    const d = document.createElement('div');
+    d.className = 'crd';
+    d.style.fontSize = '18px';
+    if (!owned) d.style.opacity = '0.35';
+    d.innerHTML = `${em}<br><span style="font-size:9px;color:${owned ? '#1dd1a1' : '#aaa'};">${owned ? '所持' : '🔒ガチャ'}</span>`;
+    d.onclick = () => {
+      if (!owned) { alert('スタードロップ・ガチャから入手できます！'); return; }
+      sv.eqPins[window._pinSlotIdx] = em;
+      window._pinSlotIdx = (window._pinSlotIdx + 1) % 4;
+      save(); syncBattlePins(); openPinSet();
+    };
+    poolBox.appendChild(d);
+  });
+  go('s-pinset');
+}
+
+// 4. 訓練場強化：① 動く敵の移動範囲制限 ② パッド（スティック・ボタン）位置変更機能
+window._padEditMode = false;
+function applySavedPadPos() {
+  if (!sv.padPos) return;
+  const jzEl = document.getElementById('jz');
+  const abEl = document.getElementById('ab-wrap');
+  if (jzEl && sv.padPos.jz) { jzEl.style.left = sv.padPos.jz.x + 'px'; jzEl.style.bottom = sv.padPos.jz.y + 'px'; }
+  if (abEl && sv.padPos.ab) { abEl.style.right = sv.padPos.ab.x + 'px'; abEl.style.bottom = sv.padPos.ab.y + 'px'; }
+}
+applySavedPadPos();
+
+function togglePadEdit() {
+  window._padEditMode = !window._padEditMode;
+  addLog(window._padEditMode ? '🎛️ パッド位置調整ON：スティックや右下ボタンをドラッグで移動！' : '✅ パッド位置を保存しました！');
+  if (!window._padEditMode) save();
+}
+
+(function initPadDrag() {
+  let dragTarget = null, sx = 0, sy = 0, origX = 0, origY = 0;
+  const startDrag = (el, isLeft, cx, cy) => {
+    if (!window._padEditMode) return;
+    dragTarget = { el, isLeft };
+    sx = cx; sy = cy;
+    const rect = el.getBoundingClientRect();
+    origX = isLeft ? rect.left : (window.innerWidth - rect.right);
+    origY = window.innerHeight - rect.bottom;
+  };
+  const moveDrag = (cx, cy) => {
+    if (!dragTarget || !window._padEditMode) return;
+    const dx = cx - sx, dy = cy - sy;
+    const nx = Math.max(0, Math.min(window.innerWidth - 120, dragTarget.isLeft ? origX + dx : origX - dx));
+    const ny = Math.max(0, Math.min(window.innerHeight - 120, origY - dy));
+    if (dragTarget.isLeft) {
+      dragTarget.el.style.left = nx + 'px'; dragTarget.el.style.bottom = ny + 'px';
+      if (!sv.padPos) sv.padPos = {};
+      sv.padPos.jz = { x: Math.round(nx), y: Math.round(ny) };
+    } else {
+      dragTarget.el.style.right = nx + 'px'; dragTarget.el.style.bottom = ny + 'px';
+      if (!sv.padPos) sv.padPos = {};
+      sv.padPos.ab = { x: Math.round(nx), y: Math.round(ny) };
+    }
+  };
+  const endDrag = () => { dragTarget = null; };
+
+  const jzEl = document.getElementById('jz'), abEl = document.getElementById('ab-wrap');
+  if (jzEl) {
+    jzEl.addEventListener('touchstart', e => { if (window._padEditMode) { e.stopImmediatePropagation(); const t = e.changedTouches[0]; startDrag(jzEl, true, t.clientX, t.clientY); } }, { capture: true, passive: false });
+    jzEl.addEventListener('mousedown', e => { if (window._padEditMode) startDrag(jzEl, true, e.clientX, e.clientY); });
+  }
+  if (abEl) {
+    abEl.addEventListener('touchstart', e => { if (window._padEditMode) { e.stopImmediatePropagation(); const t = e.changedTouches[0]; startDrag(abEl, false, t.clientX, t.clientY); } }, { capture: true, passive: false });
+    abEl.addEventListener('mousedown', e => { if (window._padEditMode) startDrag(abEl, false, e.clientX, e.clientY); });
+  }
+  window.addEventListener('touchmove', e => { if (dragTarget) { e.preventDefault(); const t = e.changedTouches[0]; moveDrag(t.clientX, t.clientY); } }, { passive: false });
+  window.addEventListener('mousemove', e => { if (dragTarget) moveDrag(e.clientX, e.clientY); });
+  window.addEventListener('touchend', endDrag);
+  window.addEventListener('mouseup', endDrag);
+})();
+
+const _origUpdTrainV11 = upd;
+upd = function() {
+  _origUpdTrainV11();
+  if (!play || over) return;
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+  if (curMd === 'train') {
+    // 動く敵（訓練用大型ロボ）の行動範囲を X:2100〜3000, Y:500〜1580 に制限
+    ch.forEach(c => {
+      if (c.tm === 'red' && c.s > 0 && !c.dead) {
+        c.x = Math.max(2100, Math.min(3000, c.x));
+        c.y = Math.max(500, Math.min(1580, c.y));
+      }
+    });
+    const stEl = document.getElementById('st');
+    if (stEl && !stEl.querySelector('#pad-adj-btn')) {
+      stEl.innerHTML =
+        `<button id="pad-adj-btn" class="sm" style="background:#0abde3;color:#1e272e;padding:4px 8px;margin:0 4px 0 0;pointer-events:auto;" ontouchstart="event.preventDefault();togglePadEdit()" onclick="togglePadEdit()">🎛️配置変更</button>` +
+        `<button class="sm" style="background:#ee5253;padding:4px 10px;margin:0;pointer-events:auto;" ontouchstart="event.preventDefault();exitTrainMode()" onclick="exitTrainMode()">訓練終了</button>`;
+    }
+  }
+};
+
+function exitTrainMode() {
+  window._padEditMode = false;
+  if (window._backupCk) { ck = window._backupCk; window._backupCk = null; }
+  go('s1');
+}
+
+// 5. 豪華リザルト画面（STAR PLAYER表彰・戦績詳細パネル）
+const _origEndResultV11 = end;
+end = function(txt, rank) {
+  const wasOver = over;
+  _origEndResultV11(txt, rank);
+  if (!wasOver && md !== 'online') {
+    let mvp = ch[0] || pl;
+    ch.forEach(c => { if (c && mvp && c.dmgDealt > mvp.dmgDealt) mvp = c; });
+    const win = txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇');
+    const headerBanner =
+      `<div style="background:${win ? 'linear-gradient(135deg,#feca57,#ff9f43)' : 'linear-gradient(135deg,#576574,#2f3640)'};color:${win ? '#1e272e' : '#fff'};padding:6px;border-radius:8px;margin-bottom:6px;">` +
+      `<div style="font-size:11px;font-weight:bold;letter-spacing:1px;">🏆 MATCH RESULT 🏆</div>` +
+      `<div style="font-size:20px;font-weight:bold;">${txt}</div></div>` +
+      (mvp ? `<div style="background:rgba(10,189,227,0.2);border:1px solid #0abde3;border-radius:8px;padding:5px;margin-bottom:6px;font-size:12px;">` +
+        `🌟 <b>STAR PLAYER</b>：${mvp.nm}（${mvp.c ? mvp.c.n : ''} / 与ダメ <b>${mvp.dmgDealt || 0}</b>）</div>` : '');
+    msg.innerHTML = headerBanner + msg.innerHTML.replace(/^<div[^>]*>.*?<\/div>/, '');
+  }
+};
+// =========================================================
+// ▼ MINI BRAWL 超大型拡張パック【第4回 / 全4回】 ▼
+// =========================================================
+
+// 1. ロビーに「👥アカウント」「🤝フレンド」「🛡️クラブ」ボタンを追加
+const lobBtnRow4 = document.querySelector('#s1 div:last-child');
+if (lobBtnRow4 && !lobBtnRow4.innerHTML.includes('openAccounts')) {
+  lobBtnRow4.innerHTML +=
+    `<button class="sm" style="background:#00d2d3;color:#1e272e;padding:6px 10px;" onclick="openAccounts()">👥 アカウント</button>` +
+    `<button class="sm" style="background:#1dd1a1;color:#1e272e;padding:6px 10px;" onclick="openFriends()">🤝 フレンド</button>` +
+    `<button class="sm" style="background:#ff9f43;color:#1e272e;padding:6px 10px;" onclick="openClub()">🛡️ クラブ</button>`;
+}
+
+// 2. マルチアカウント追加・切り替え機能（最大5スロット保存可能）
+const accScr = document.createElement('div');
+accScr.id = 's-acc';
+accScr.className = 'scr';
+accScr.innerHTML =
+  `<h3 style="margin:0 0 4px 0;color:#00d2d3;font-size:16px;">👥 アカウント切り替え＆新規作成</h3>` +
+  `<div style="font-size:11px;color:#ccc;margin-bottom:6px;">現在のデータを保存して別アカウントに切り替えられます</div>` +
+  `<div id="acc-list" class="help-box" style="max-height:48vh;"></div>` +
+  `<div style="margin-top:6px;display:flex;gap:8px;">` +
+  `<button class="sm" style="background:#2ecc71;color:#1e272e;padding:6px 14px;" onclick="createNewAccountSlot()">＋ 新規アカウント作成</button>` +
+  `<button class="sm" style="padding:6px 18px;" onclick="go('s1')">ロビーに戻る</button></div>`;
+document.body.appendChild(accScr);
+
+function getAccStore() {
+  try {
+    const raw = localStorage.getItem('mbAccounts');
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return { cur: 0, list: [{ nm: sv.nm || 'プレイヤー', data: JSON.stringify(sv) }] };
+}
+
+function saveAccStore(store) {
+  try { localStorage.setItem('mbAccounts', JSON.stringify(store)); } catch (e) {}
+}
+
+function openAccounts() {
+  save();
+  const store = getAccStore();
+  if (!store.list[store.cur]) store.list[store.cur] = { nm: sv.nm || 'プレイヤー', data: JSON.stringify(sv) };
+  else { store.list[store.cur].nm = sv.nm || 'プレイヤー'; store.list[store.cur].data = JSON.stringify(sv); }
+  saveAccStore(store);
+
+  const box = document.getElementById('acc-list');
+  box.innerHTML = store.list.map((ac, idx) => {
+    let parsed = {};
+    try { parsed = JSON.parse(ac.data); } catch (e) {}
+    const isCur = idx === store.cur;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #576574;background:${isCur ? 'rgba(0,210,211,0.18)' : 'transparent'};">` +
+      `<div><b style="color:#feca57;">[${idx + 1}] ${ac.nm || 'プレイヤー'}</b> ${isCur ? '<span style="color:#1dd1a1;font-size:11px;">(使用中)</span>' : ''}<br>` +
+      `<span style="font-size:10px;color:#ccc;">🏆${parsed.t || 0} ｜ 🪙${parsed.cn || 0} ｜ 所持:${(parsed.unlocked || []).length}体</span></div>` +
+      `<div>${isCur ? '' : `<button class="sm" style="background:#0abde3;color:#1e272e;" onclick="switchAccountSlot(${idx})">切替</button>`}` +
+      `${store.list.length > 1 && !isCur ? `<button class="sm" style="background:#ee5253;" onclick="deleteAccountSlot(${idx})">削除</button>` : ''}</div></div>`;
+  }).join('');
+  go('s-acc');
+}
+
+function switchAccountSlot(idx) {
+  const store = getAccStore();
+  if (!store.list[idx]) return;
+  store.list[store.cur] = { nm: sv.nm || 'プレイヤー', data: JSON.stringify(sv) };
+  store.cur = idx;
+  saveAccStore(store);
+  try {
+    sv = JSON.parse(store.list[idx].data);
+    migrateSaveData();
+    save();
+    alert(`👥 アカウント「${sv.nm}」に切り替えました！`);
+    go('s1');
+  } catch (e) { alert('アカウント読み込みに失敗しました'); }
+}
+
+function createNewAccountSlot() {
+  const store = getAccStore();
+  if (store.list.length >= 5) { alert('アカウントは最大5つまで作成できます！'); return; }
+  const newName = prompt('新しいアカウントの名前を入力してください', 'サブアカウント' + (store.list.length + 1));
+  if (!newName) return;
+  store.list[store.cur] = { nm: sv.nm || 'プレイヤー', data: JSON.stringify(sv) };
+  const freshSv = {
+    t: 0, cn: 200, pp: 50, c: {}, lv: {}, prst: {}, unlocked: ['bal', 'shg', 'snp'],
+    st: { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 },
+    msDone: {}, psDone: {}, psXp: 0, rkPt: 0, gr: ['spd', 'dmg'], sk: ['def'], csk: {},
+    ttl: ['新人ブロウラー'], curTtl: '新人ブロウラー', my: {}, codes: {}, nm: newName.trim(), pad: 100, sn: true
+  };
+  store.list.push({ nm: newName.trim(), data: JSON.stringify(freshSv) });
+  store.cur = store.list.length - 1;
+  saveAccStore(store);
+  sv = freshSv;
+  ck = 'bal'; skk = 'def';
+  migrateSaveData();
+  save();
+  alert(`🎉 新規アカウント「${newName.trim()}」を作成しました！`);
+  go('s1');
+}
+
+function deleteAccountSlot(idx) {
+  const store = getAccStore();
+  if (idx === store.cur || !store.list[idx]) return;
+  if (!confirm(`アカウント「${store.list[idx].nm}」を削除しますか？`)) return;
+  store.list.splice(idx, 1);
+  if (store.cur > idx) store.cur--;
+  saveAccStore(store);
+  openAccounts();
+}
+
+// 3. フレンド追加・リスト管理＆フレンド招待機能
+const frScr = document.createElement('div');
+frScr.id = 's-friend';
+frScr.className = 'scr';
+frScr.innerHTML =
+  `<h3 style="margin:0 0 4px 0;color:#1dd1a1;font-size:16px;">🤝 フレンドリスト＆コード登録</h3>` +
+  `<div id="my-fr-id" style="font-size:11px;color:#feca57;margin-bottom:6px;"></div>` +
+  `<div style="display:flex;gap:6px;margin-bottom:6px;">` +
+  `<input id="fr-inp" class="inp-name" style="width:170px;font-size:12px;padding:4px 8px;" type="text" placeholder="フレンド名またはIDを入力">` +
+  `<button class="sm" style="background:#1dd1a1;color:#1e272e;margin:0;" onclick="addFriendEntry()">＋ フレンド追加</button></div>` +
+  `<div id="fr-list" class="help-box" style="max-height:44vh;"></div>` +
+  `<button class="sm" style="margin-top:6px;padding:6px 20px;" onclick="go('s1')">ロビーに戻る</button>`;
+document.body.appendChild(frScr);
+
+function openFriends() {
+  if (!sv.myFrCode) { sv.myFrCode = 'MB-' + Math.floor(100000 + Math.random() * 900000); save(); }
+  if (!sv.friends) sv.friends = [{ id: 'MB-777777', nm: '公式トレーナーBot', memo: 'いつでも対戦歓迎！' }];
+  document.getElementById('my-fr-id').textContent = `あなたのフレンドID: ${sv.myFrCode}（友達に教えて登録しよう！）`;
+  const box = document.getElementById('fr-list');
+  box.innerHTML = sv.friends.map((f, idx) =>
+    `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #576574;">` +
+    `<div><b style="color:#48dbfb;">${f.nm}</b> <span style="font-size:10px;color:#aaa;">(${f.id})</span><br><span style="font-size:10px;color:#1dd1a1;">● オンライン待機中</span></div>` +
+    `<div><button class="sm" style="background:#0abde3;color:#1e272e;" onclick="inviteFriendToRoom('${f.nm}')">🌐部屋作成</button>` +
+    `<button class="sm" style="background:#ee5253;" onclick="sv.friends.splice(${idx},1);save();openFriends();">解除</button></div></div>`
+  ).join('');
+  go('s-friend');
+}
+
+function addFriendEntry() {
+  const inp = document.getElementById('fr-inp');
+  const val = (inp.value || '').trim();
+  if (!val) return;
+  if (!sv.friends) sv.friends = [];
+  sv.friends.push({ id: val.startsWith('MB-') ? val : ('MB-' + Math.floor(100000 + Math.random() * 900000)), nm: val });
+  inp.value = '';
+  save();
+  openFriends();
+}
+
+function inviteFriendToRoom(fName) {
+  go('s5');
+  hostRoom();
+  setTimeout(() => {
+    appendRoomChat(`📨 「${fName}」宛に部屋ID【${currentRoomCode}】を発行しました！`);
+  }, 400);
+}
+
+// 4. クラブ機能（作成・参加・クラブチャット・クラブピッグ報酬）
+const clubScr = document.createElement('div');
+clubScr.id = 's-club';
+clubScr.className = 'scr';
+clubScr.innerHTML =
+  `<h3 style="margin:0 0 4px 0;color:#ff9f43;font-size:16px;">🛡️ クラブ（チームコミュニティ）</h3>` +
+  `<div id="club-body" style="width:100%;max-width:480px;"></div>` +
+  `<button class="sm" style="margin-top:8px;padding:6px 20px;" onclick="go('s1')">ロビーに戻る</button>`;
+document.body.appendChild(clubScr);
+
+function openClub() {
+  const body = document.getElementById('club-body');
+  if (!sv.club) {
+    body.innerHTML =
+      `<div class="help-box" style="text-align:center;">` +
+      `<div style="margin-bottom:8px;">まだクラブに所属していません。新しいクラブを設立するか、おすすめクラブに参加しよう！</div>` +
+      `<input id="club-new-nm" class="inp-name" style="width:180px;font-size:12px;padding:4px;" type="text" placeholder="新規クラブ名を入力">` +
+      `<button class="sm" style="background:#ff9f43;color:#1e272e;" onclick="createMyClub()">🛡️ クラブ設立</button><hr style="border-color:#576574;">` +
+      `<button class="sm" style="background:#0abde3;color:#1e272e;" onclick="joinPresetClub('ブロスタ日本支部')">「ブロスタ日本支部」に参加</button>` +
+      `<button class="sm" style="background:#a29bfe;color:#1e272e;" onclick="joinPresetClub('最強ランカー同盟')">「最強ランカー同盟」に参加</button></div>`;
+  } else {
+    const c = sv.club;
+    body.innerHTML =
+      `<div style="background:#1e272e;border:2px solid #ff9f43;border-radius:8px;padding:8px;margin-bottom:6px;text-align:center;">` +
+      `<div style="font-size:16px;font-weight:bold;color:#feca57;">🛡️ ${c.name}</div>` +
+      `<div style="font-size:11px;color:#1dd1a1;">メンバー: ${c.members.length}人 ｜ クラブトロフィー: 🏆${sv.t + c.baseTrp}</div></div>` +
+      `<div id="club-chat" class="help-box" style="max-height:26vh;margin-bottom:6px;">` +
+      c.logs.map(l => `<div>${l}</div>`).join('') + `</div>` +
+      `<div style="display:flex;gap:4px;justify-content:center;">` +
+      `<input id="club-msg-inp" class="inp-name" style="width:200px;font-size:12px;padding:4px;" type="text" placeholder="クラブチャットを送信">` +
+      `<button class="sm" style="background:#2ecc71;color:#1e272e;margin:0;" onclick="postClubChat()">送信</button>` +
+      `<button class="sm" style="background:#ee5253;margin:0;" onclick="sv.club=null;save();openClub();">脱退</button></div>`;
+  }
+  go('s-club');
+}
+
+function createMyClub() {
+  const nm = (document.getElementById('club-new-nm').value || '').trim();
+  if (!nm) return;
+  sv.club = { name: nm, baseTrp: 1200, members: [sv.nm || 'プレイヤー', 'サブリーダーBot'], logs: [`🎉 クラブ「${nm}」が設立されました！`] };
+  save(); openClub();
+}
+
+function joinPresetClub(nm) {
+  sv.club = { name: nm, baseTrp: 4500, members: ['マスターK', 'エースS', sv.nm || 'プレイヤー'], logs: [`👋 ${sv.nm || 'プレイヤー'} がクラブに参加しました！`] };
+  save(); openClub();
+}
+
+function postClubChat() {
+  const inp = document.getElementById('club-msg-inp');
+  const txt = (inp.value || '').trim();
+  if (!txt || !sv.club) return;
+  sv.club.logs.push(`💬 <b>${sv.nm || 'プレイヤー'}</b>: ${txt}`);
+  if (sv.club.logs.length > 20) sv.club.logs.shift();
+  save(); openClub();
+}
+
+// 5. 通信対戦のBOT ON/OFF切り替え＆BOTのキャラ選択機能
+window._onBotEnabled = true;
+window._onBotChar = 'auto';
+
+const hostCtrlBox = document.getElementById('rm-host-ctrl');
+if (hostCtrlBox && !hostCtrlBox.innerHTML.includes('rm-bot-on')) {
+  hostCtrlBox.innerHTML +=
+    `<div style="margin-top:4px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap;">` +
+    `<select id="rm-bot-on" onchange="changeRoomSettings()" style="padding:3px;border-radius:4px;font-weight:bold;font-size:11px;background:#2f3640;color:#1dd1a1;">` +
+    `<option value="on" selected>🤖 BOT: ON（空き枠に補充）</option>` +
+    `<option value="off">🚫 BOT: OFF（人間のみ対戦）</option></select>` +
+    `<select id="rm-bot-ck" onchange="changeRoomSettings()" style="padding:3px;border-radius:4px;font-weight:bold;font-size:11px;max-width:170px;">` +
+    `<option value="auto" selected>🎲 BOTキャラ: ランダム</option>` +
+    Object.keys(C).filter(k => k !== 'suramaru_god' && k !== 'suramaru_bat').map(k => `<option value="${k}">${C[k].n}</option>`).join('') +
+    `</select></div>`;
+}
+
+const _origChangeRoomSettingsV11 = changeRoomSettings;
+changeRoomSettings = function() {
+  const onEl = document.getElementById('rm-bot-on');
+  const ckEl = document.getElementById('rm-bot-ck');
+  if (onEl) window._onBotEnabled = (onEl.value === 'on');
+  if (ckEl) window._onBotChar = ckEl.value;
+  _origChangeRoomSettingsV11();
+};
+
+const _origBroadcastRoomStateV11 = broadcastRoomState;
+broadcastRoomState = function() {
+  if (netRole === 'host') {
+    sendNet({ t: 'room_state', code: currentRoomCode, onMode: onMode, stg: stg, botDiff: onBotDiff, botOn: window._onBotEnabled, botCk: window._onBotChar, peers: netPeers });
+    renderRoomUI();
+  }
+};
+
+const _origHandleNetDataV11 = handleNetData;
+handleNetData = function(data) {
+  if (data && data.t === 'room_state') {
+    if (data.botOn !== undefined) window._onBotEnabled = data.botOn;
+    if (data.botCk !== undefined) window._onBotChar = data.botCk;
+  }
+  _origHandleNetDataV11(data);
+};
+
+// 通信対戦開始時に「BOT ON/OFF」と「BOTキャラ指定」を反映
+const _origResetOnlineBotV11 = reset;
+reset = function() {
+  _origResetOnlineBotV11();
+  if (md === 'online') {
+    if (!window._onBotEnabled) {
+      ch = ch.filter(c => c.isHuman);
+    } else if (window._onBotChar && window._onBotChar !== 'auto' && C[window._onBotChar]) {
+      const ref = C[window._onBotChar];
+      ch.forEach(c => {
+        if (!c.isHuman) {
+          c.k = window._onBotChar;
+          c.c = ref;
+          c.nm = ref.n + '(CP)';
+          c.mhp = Math.round(ref.hp * c.mul);
+          c.hp = c.mhp;
+          c.s = ref.s * 0.92;
+          c.mam = ref.am || 3;
+          c.am = c.mam;
+          c.rs = ref.rs || 1.0;
+        }
+      });
+    }
+  }
+};
 
 
 // 起動時に毎日ログボをチェック
