@@ -10002,6 +10002,82 @@ function openStats() {
 
   go('s-stats');
 }
+// =========================================================
+// ▼ ホットゾーンのエリア描画＆メガピッグのクリア条件追加 ▼
+// =========================================================
+
+// 1. ホットゾーンの円形エリア（マップ中央）を描画
+const _origDrwZoneFix = drw;
+drw = function() {
+  _origDrwZoneFix();
+  if (!play) return;
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+  if (curMd === 'zone') {
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // 外周サークル（半径280）
+    ctx.beginPath();
+    ctx.arc(1600, 1040, 280, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(254, 202, 87, 0.16)';
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.setLineDash([16, 10]);
+    ctx.strokeStyle = '#feca57';
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 占領進捗リング（青・赤の優勢側カラーで内側から広がる）
+    const leadPct = Math.max(bZ, rZ) / 100;
+    if (leadPct > 0) {
+      ctx.beginPath();
+      ctx.arc(1600, 1040, 280 * leadPct, 0, Math.PI * 2);
+      ctx.fillStyle = bZ >= rZ ? 'rgba(10, 189, 227, 0.25)' : 'rgba(238, 82, 83, 0.25)';
+      ctx.fill();
+    }
+
+    // 中央フラッグ表示
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(`👑 HOT ZONE (青:${Math.floor(bZ)}% / 赤:${Math.floor(rZ)}%)`, 1600, 1040);
+
+    ctx.restore();
+  }
+};
+
+// 2. メガピッグのキルカウント＆勝利判定（10キル先取 または 60秒終了時最多キルでクリア！）
+const _origHitPigFix = hit;
+hit = function(att, tgt, raw) {
+  const wasAlive = tgt && !tgt.dead;
+  _origHitPigFix(att, tgt, raw);
+  if (wasAlive && tgt && tgt.dead && !tgt.isClone && md === 'megapig') {
+    if (tgt.tm === 'blue') {
+      rB++;
+      if (rB >= 10) { end('赤チームのメガピッグ勝利！🐷'); return; }
+    } else if (tgt.tm === 'red') {
+      bB++;
+      if (bB >= 10) { end('青チームのメガピッグ勝利！🐷'); return; }
+    }
+  }
+};
+
+const _origUpdPigFix = upd;
+upd = function() {
+  _origUpdPigFix();
+  if (!play || over) return;
+  if (md === 'megapig') {
+    // 60秒カウントダウン（tmrはフレームごとに+1されるため、7200到達＝60秒経過）
+    const remSec = Math.max(0, Math.ceil((7200 - tmr) / 60));
+    document.getElementById('ls').textContent = `青:🐷${bB}/10`;
+    document.getElementById('rs').textContent = `赤:🐷${rB}/10`;
+    document.getElementById('st').textContent = `残り:${remSec}秒 (${window._pigMod ? window._pigMod.n : 'メガピッグ'})`;
+    if (remSec <= 0) {
+      end(bB >= rB ? '青チームのメガピッグ勝利！🐷' : '赤チームのメガピッグ勝利！🐷');
+    }
+  }
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
