@@ -9859,7 +9859,112 @@ renderRoomUI = function() {
     }
   });
 };
+// =========================================================
+// ▼ 本家ブロスタ完全再現リザルト画面（ソロ/3vs3/協力別レイアウト＆戦績一覧） ▼
+// =========================================================
 
+// 1. 全プレイヤーのキル数＆デス数を試合中に記録
+const _origResetStatsV12 = reset;
+reset = function() {
+  _origResetStatsV12();
+  ch.forEach(c => {
+    if (c) { c.matchKills = 0; c.matchDeaths = 0; }
+  });
+};
+
+const _origHitStatsV12 = hit;
+hit = function(att, tgt, raw) {
+  const wasAlive = tgt && !tgt.dead;
+  _origHitStatsV12(att, tgt, raw);
+  if (wasAlive && tgt && tgt.dead) {
+    tgt.matchDeaths = (tgt.matchDeaths || 0) + 1;
+    if (att) att.matchKills = (att.matchKills || 0) + 1;
+  }
+};
+
+// 2. プレイヤーカード（本家ブロスタ風のキャラアイコン＋キル/デス＋与ダメ＋STAR PLAYER王冠）生成
+function buildBrawlResultCard(c, mvpObj, isCompact = false) {
+  if (!c) return '';
+  const isMvp = (mvpObj && c === mvpObj);
+  const cName = c.c ? c.c.n : c.k;
+  const kCnt = c.matchKills || 0;
+  const dCnt = c.matchDeaths || 0;
+  const dmg = c.dmgDealt || 0;
+  const borderCol = isMvp ? '#ffe135' : (c.isP ? '#1dd1a1' : (c.tm === 'red' ? '#ff6b6b' : '#48dbfb'));
+  const bgCol = isMvp ? 'rgba(254,202,87,0.22)' : (c.isP ? 'rgba(29,209,161,0.16)' : 'rgba(30,39,46,0.85)');
+  const clickFn = c.isP
+    ? `openMyProfile('s1')`
+    : `openOtherProfile('${(c.nm || '').replace(/'/g, '')}','MB-BOT',${JSON.stringify({ ck: c.k, lv: c.lv || 5, ttl: c.ttl || '' }).replace(/"/g, '&quot;')},'s1')`;
+
+  return `<div onclick="${clickFn}" style="cursor:pointer;background:${bgCol};border:2px solid ${borderCol};border-radius:8px;padding:${isCompact ? '4px 3px' : '8px 6px'};text-align:center;flex:1;min-width:0;position:relative;">` +
+    (isMvp ? `<div style="background:#ffe135;color:#1e272e;font-size:9px;font-weight:bold;border-radius:4px;padding:1px 4px;margin-bottom:2px;">👑 STAR PLAYER</div>` : '') +
+    `<div style="width:${isCompact ? 34 : 48}px;height:${isCompact ? 34 : 48}px;border-radius:50%;background:${c.col || '#0abde3'};border:2px solid #fff;margin:0 auto 2px auto;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:${isCompact ? 11 : 14}px;text-shadow:1px 1px 2px #000;">${(cName || '').slice(0, 3)}</div>` +
+    `<div style="font-size:${isCompact ? 10 : 12}px;font-weight:bold;color:${c.isP ? '#feca57' : '#fff'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.nm || 'プレイヤー'}${c.isP ? '(自分)' : ''}</div>` +
+    `<div style="font-size:9px;color:#dfe6e9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${cName} Lv.${c.lv || 1}</div>` +
+    `<div style="font-size:9px;color:#1dd1a1;margin-top:2px;font-weight:bold;">⚔️${kCnt} / 💀${dCnt}</div>` +
+    `<div style="font-size:9px;color:#ff9f43;">💥${dmg}</div>` +
+    `</div>`;
+}
+
+// 3. リザルト画面をモード別（ソロ／3vs3・タイマン／味方協力）に本家ブロスタ風へ切り替え
+const _origEndBrawlResultV12 = end;
+end = function(txt, rank) {
+  const wasOver = over;
+  _origEndBrawlResultV12(txt, rank);
+  if (wasOver) return;
+
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+  const nonClones = ch.filter(c => c && !c.isClone);
+  let mvp = nonClones[0] || pl;
+  nonClones.forEach(c => {
+    const scoreC = (c.dmgDealt || 0) + (c.matchKills || 0) * 120;
+    const scoreM = (mvp.dmgDealt || 0) + (mvp.matchKills || 0) * 120;
+    if (scoreC > scoreM) mvp = c;
+  });
+
+  const isSolo = (curMd === 'royale' || curMd === 'color_br');
+  const isCoop = (curMd === 'boss' || curMd === 'bossrush');
+
+  let lineupHtml = '';
+  if (isSolo) {
+    // ① ソロバトロワ・カラフルバトロワ：自分だけを中央に大きく表示（本家ソロ仕様）
+    lineupHtml =
+      `<div style="display:flex;justify-content:center;margin:6px auto;max-width:210px;">` +
+      buildBrawlResultCard(pl, mvp, false) +
+      `</div>`;
+  } else if (isCoop) {
+    // ② ボスファイト・ボスラッシュ：自分と味方全員を横並び表示
+    const allies = nonClones.filter(c => c.tm === (pl ? pl.tm : 'blue'));
+    lineupHtml =
+      `<div style="font-size:10px;color:#48dbfb;font-weight:bold;margin-top:4px;">🔵 味方チーム（タップでプロフィール閲覧）</div>` +
+      `<div style="display:flex;gap:5px;justify-content:center;margin:4px 0;">` +
+      allies.map(c => buildBrawlResultCard(c, mvp, true)).join('') +
+      `</div>`;
+  } else {
+    // ③ 3vs3・タイマン・デュエル：左（上）に青チーム味方、右（下）に赤チーム敵を全員表示（本家3vs3仕様）
+    const blueTeam = nonClones.filter(c => c.tm === 'blue');
+    const redTeam = nonClones.filter(c => c.tm === 'red');
+    lineupHtml =
+      `<div style="margin:4px 0;text-align:left;">` +
+      `<div style="font-size:10px;color:#48dbfb;font-weight:bold;margin-bottom:2px;">🔵 青チーム（味方）</div>` +
+      `<div style="display:flex;gap:4px;margin-bottom:5px;">${blueTeam.map(c => buildBrawlResultCard(c, mvp, true)).join('')}</div>` +
+      `<div style="font-size:10px;color:#ff6b6b;font-weight:bold;margin-bottom:2px;">🔴 赤チーム（相手）</div>` +
+      `<div style="display:flex;gap:4px;">${redTeam.map(c => buildBrawlResultCard(c, mvp, true)).join('')}</div>` +
+      `</div>`;
+  }
+
+  // 既存のmsg内の「⭐ MVP ...」行を本家ブロスタ風のチーム表示パネルに差し替え
+  msg.style.maxWidth = '520px';
+  msg.style.padding = '12px';
+  if (msg.innerHTML.includes('STAR PLAYER')) {
+    msg.innerHTML = msg.innerHTML.replace(/<div style="background:rgba\(10,189,227,0\.2\)[\s\S]*?<\/div>/, lineupHtml);
+  } else {
+    const firstDivEnd = msg.innerHTML.indexOf('</div>');
+    if (firstDivEnd !== -1) {
+      msg.innerHTML = msg.innerHTML.slice(0, firstDivEnd + 6) + lineupHtml + msg.innerHTML.slice(firstDivEnd + 6);
+    }
+  }
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
