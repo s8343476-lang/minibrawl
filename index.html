@@ -10078,6 +10078,205 @@ upd = function() {
     }
   }
 };
+// =========================================================
+// ▼ リアル通信フレンド登録＆部屋からのワンタップフレンド申請機能 ▼
+// =========================================================
+
+// 1. 自分のフレンドIDと最新プロフィールを通信サーバーに公開する関数
+function ensureMyFriendCode() {
+  if (!sv.myFrCode) {
+    sv.myFrCode = 'MB-' + Math.floor(100000 + Math.random() * 900000);
+    save();
+  }
+  return sv.myFrCode;
+}
+ensureMyFriendCode();
+
+function publishMyProfileToCloud() {
+  const code = ensureMyFriendCode();
+  const payload = JSON.stringify({
+    id: code,
+    nm: sv.nm || 'プレイヤー',
+    ttl: sv.curTtl || '新人ブロウラー',
+    photo: (sv.photo && !sv.photo.startsWith('data:')) ? sv.photo : '😎',
+    t: sv.t || 0,
+    rkPt: sv.rkPt || 0,
+    wins: (sv.st && sv.st.wins) || 0,
+    kills: (sv.st && sv.st.kills) || 0,
+    ck: ck,
+    lv: getLv(ck)
+  });
+
+  const runPub = (cObj) => {
+    if (cObj && cObj.connected) {
+      cObj.publish('minibrawl/profile/' + code, payload, { retain: true });
+    }
+  };
+
+  if (client && client.connected) {
+    runPub(client);
+  } else if (typeof mqtt !== 'undefined') {
+    const tmp = mqtt.connect('wss://' + 'broker.emqx.io' + ':8084/mqtt', { connectTimeout: 4000 });
+    tmp.on('connect', () => {
+      runPub(tmp);
+      setTimeout(() => { try { tmp.end(true); } catch (e) {} }, 600);
+    });
+  }
+}
+
+// 2. フレンドID（例: MB-123456 や 123456）で本当の友達を検索して追加する処理
+addFriendEntry = function() {
+  const inp = document.getElementById('fr-inp');
+  let raw = (inp.value || '').trim().toUpperCase();
+  if (!raw) { alert('友達のフレンドID（例: MB-123456）または名前を入力してください！'); return; }
+  if (!sv.friends) sv.friends = [];
+
+  // 数字6桁だけ打たれた場合は自動で「MB-」を補完
+  if (/^\d{6}$/.test(raw)) raw = 'MB-' + raw;
+
+  if (raw === ensureMyFriendCode()) {
+    alert('自分自身のフレンドIDは登録できません！');
+    return;
+  }
+  if (sv.friends.some(f => f.id === raw)) {
+    alert('すでにフレンド登録済みです！');
+    return;
+  }
+
+  // MB-〇〇形式の場合は通信サーバーから実際の友達のプロフィールを取得して登録
+  if (raw.startsWith('MB-') && typeof mqtt !== 'undefined') {
+    inp.value = '検索中...';
+    const searchClient = mqtt.connect('wss://' + 'broker.emqx.io' + ':8084/mqtt', { connectTimeout: 4000 });
+    let found = false;
+    const topic = 'minibrawl/profile/' + raw;
+
+    const finishAdd = (prof) => {
+      try { searchClient.end(true); } catch (e) {}
+      inp.value = '';
+      if (prof && prof.nm) {
+        sv.friends.push({
+          id: raw,
+          nm: prof.nm,
+          photo: prof.photo || '😎',
+          ttl: prof.ttl || '新人ブロウラー',
+          t: prof.t || 0,
+          rkPt: prof.rkPt || 0,
+          ck: prof.ck || 'bal',
+          lv: prof.lv || 1
+        });
+        save();
+        openFriends();
+        alert(`🎉 友達「${prof.nm} (${raw})」をフレンドに追加しました！`);
+      } else {
+        // 相手がまだオンライン接続したことがない場合でもIDと仮名で登録可能にする
+        const fallbackName = prompt(`ID「${raw}」のデータがまだサーバーにありません。\n友達の表示名を入力して登録しますか？`, 'フレンド_' + raw.slice(-4));
+        if (fallbackName) {
+          sv.friends.push({ id: raw, nm: fallbackName.trim(), photo: '😎' });
+          save();
+          openFriends();
+        }
+      }
+    };
+
+    searchClient.on('connect', () => {
+      searchClient.subscribe(topic);
+      setTimeout(() => { if (!found) finishAdd(null); }, 2200);
+    });
+    searchClient.on('message', (tpc, msgBuf) => {
+      if (tpc === topic && !found) {
+        found = true;
+        try { finishAdd(JSON.parse(msgBuf.toString())); } catch (e) { finishAdd(null); }
+      }
+    });
+    searchClient.on('error', () => { if (!found) { found = true; finishAdd(null); } });
+  } else {
+    // 名前直接入力での登録
+    sv.friends.push({ id: 'MB-' + Math.floor(100000 + Math.random() * 900000), nm: raw, photo: '😎' });
+    inp.value = '';
+    save();
+    openFriends();
+  }
+};
+
+// 3. フレンド画面を開いた時に自分のプロフィールを自動公開＆相手の最新情報で表示
+openFriends = function() {
+  const myCode = ensureMyFriendCode();
+  publishMyProfileToCloud();
+  if (!sv.friends) sv.friends = [{ id: 'MB-777777', nm: '公式トレーナーBot', photo: '🤖', t: 500, rkPt: 1200 }];
+
+  const idEl = document.getElementById('my-fr-id');
+  if (idEl) {
+    idEl.innerHTML = `あなたのフレンドID: <b style="font-size:13px;color:#1dd1a1;user-select:all;-webkit-user-select:all;">${myCode}</b> ` +
+      `<button class="sm" style="background:#feca57;color:#1e272e;padding:2px 8px;margin-left:4px;" onclick="if(navigator.clipboard)navigator.clipboard.writeText('${myCode}');alert('フレンドID「${myCode}」をコピーしました！友達に送ろう！');">📋コピー</button>`;
+  }
+
+  const box = document.getElementById('fr-list');
+  if (!box) return;
+  box.innerHTML = sv.friends.map((f, idx) =>
+    `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #576574;">` +
+    `<div style="display:flex;align-items:center;gap:8px;cursor:pointer;" onclick="openOtherProfile('${(f.nm || '').replace(/'/g, '')}','${f.id}',${JSON.stringify(f).replace(/"/g, '&quot;')},'s-friend')">` +
+    renderAvatarHtml(f.photo || '😎', f.nm, 36) +
+    `<div><b style="color:#48dbfb;">${f.nm}</b> <span style="font-size:10px;color:#aaa;">(${f.id})</span><br>` +
+    `<span style="font-size:10px;color:#feca57;">🏆${f.t || 0} ｜ 👆タップで詳細</span></div></div>` +
+    `<div><button class="sm" style="background:#feca57;color:#1e272e;" onclick="openOtherProfile('${(f.nm || '').replace(/'/g, '')}','${f.id}',${JSON.stringify(f).replace(/"/g, '&quot;')},'s-friend')">🪪詳細</button>` +
+    `<button class="sm" style="background:#0abde3;color:#1e272e;" onclick="inviteFriendToRoom('${(f.nm || '').replace(/'/g, '')}')">🌐対戦</button>` +
+    `<button class="sm" style="background:#ee5253;" onclick="sv.friends.splice(${idx},1);save();openFriends();">解除</button></div></div>`
+  ).join('');
+  go('s-friend');
+};
+
+// 4. オンライン対戦の待機部屋から「🤝フレンド追加」ボタン1つで登録できるようにする
+function addPeerAsFriend(peerObj) {
+  if (!peerObj || !peerObj.nm) return;
+  if (!sv.friends) sv.friends = [];
+  const fCode = peerObj.frCode || ('MB-' + Math.floor(100000 + Math.random() * 900000));
+  if (sv.friends.some(f => f.id === fCode || f.nm === peerObj.nm)) {
+    alert(`「${peerObj.nm}」はすでにフレンドです！`);
+    return;
+  }
+  sv.friends.push({
+    id: fCode,
+    nm: peerObj.nm,
+    photo: peerObj.photo || '😎',
+    ttl: peerObj.ttl || '新人ブロウラー',
+    t: peerObj.t || 0,
+    rkPt: peerObj.rkPt || 0,
+    ck: peerObj.ck || 'bal',
+    lv: peerObj.lv || 1
+  });
+  save();
+  alert(`🤝 「${peerObj.nm}」をフレンドリストに追加しました！`);
+  renderRoomUI();
+}
+
+const _origMakeMyPeerDataFr = makeMyPeerData;
+makeMyPeerData = function(rdy) {
+  const d = _origMakeMyPeerDataFr(rdy);
+  d.frCode = ensureMyFriendCode();
+  return d;
+};
+
+const _origRenderRoomUIFr = renderRoomUI;
+renderRoomUI = function() {
+  _origRenderRoomUIFr();
+  const slotsEl = document.getElementById('rm-slots');
+  if (!slotsEl) return;
+  Array.from(slotsEl.children).forEach((card, idx) => {
+    const p = netPeers[idx];
+    if (p && p.id !== myNetId) {
+      const already = sv.friends && sv.friends.some(f => (p.frCode && f.id === p.frCode) || f.nm === p.nm);
+      const fBtn = document.createElement('button');
+      fBtn.className = 'sm';
+      fBtn.style.cssText = `background:${already ? '#576574' : '#1dd1a1'};color:${already ? '#fff' : '#1e272e'};padding:2px 6px;font-size:9px;margin-top:3px;`;
+      fBtn.textContent = already ? '✔フレンド済' : '🤝フレンド追加';
+      fBtn.onclick = e => {
+        e.stopPropagation();
+        addPeerAsFriend(p);
+      };
+      card.appendChild(fBtn);
+    }
+  });
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
