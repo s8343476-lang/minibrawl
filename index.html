@@ -10528,6 +10528,120 @@ openFriends = function() {
     } catch (e) {}
   });
 };
+// =========================================================
+// ▼ フレンドの最新トロフィー・ランクをいつでもリアルタイム再取得する修正 ▼
+// =========================================================
+
+// 1. 相手からリクエストが来たら「全キャラトロフィー・ガチバランク入りの本物データ」を即返信する
+function startFriendResponderV2() {
+  const code = ensureMyFriendCode();
+  if (typeof mqtt === 'undefined') return;
+  if (friendWatchClient) {
+    try { friendWatchClient.end(true); } catch (e) {}
+  }
+  const h1 = 'broker.emqx.io', p1 = ':8084/mqtt';
+  friendWatchClient = mqtt.connect('wss://' + h1 + p1, { connectTimeout: 5000 });
+  const reqTopic = 'minibrawl/req/' + code;
+
+  friendWatchClient.on('connect', () => {
+    friendWatchClient.subscribe(reqTopic);
+    publishMyProfileToCloud();
+  });
+
+  friendWatchClient.on('message', (tpc, msgBuf) => {
+    if (tpc === reqTopic) {
+      publishMyProfileToCloud();
+      try {
+        const req = JSON.parse(msgBuf.toString());
+        if (req && req.replyTo) {
+          friendWatchClient.publish(req.replyTo, JSON.stringify(buildRealProfilePayload()));
+        }
+      } catch (e) {}
+    }
+  });
+}
+setTimeout(startFriendResponderV2, 600);
+
+// 2. 登録済みフレンド全員に「最新プロフィール送信リクエスト」を一斉送信してリアルタイム更新する関数
+function refreshAllFriendsNow(showToast = false) {
+  if (!sv.friends || sv.friends.length === 0 || typeof mqtt === 'undefined') return;
+  const targets = sv.friends.filter(f => f.id && f.id.startsWith('MB-') && f.id !== 'MB-777777');
+  if (targets.length === 0) return;
+
+  const h1 = 'broker.emqx.io', p1 = ':8084/mqtt';
+  const syncCl = mqtt.connect('wss://' + h1 + p1, { connectTimeout: 4500 });
+  const myReplyTopic = 'minibrawl/reply_all/' + myNetId + '_' + Date.now();
+  let updatedCount = 0;
+
+  syncCl.on('connect', () => {
+    syncCl.subscribe(myReplyTopic, () => {
+      targets.forEach(f => {
+        syncCl.subscribe('minibrawl/profile/' + f.id);
+        // 相手がオンラインならリアルタイムで最新データを返信させる！
+        syncCl.publish('minibrawl/req/' + f.id, JSON.stringify({ replyTo: myReplyTopic }));
+      });
+    });
+
+    setTimeout(() => {
+      try { syncCl.end(true); } catch (e) {}
+      if (showToast) {
+        alert(updatedCount > 0
+          ? `🔄 ${updatedCount}人のフレンドの最新トロフィー・ランクを更新しました！`
+          : '現在オンラインのフレンドが見つかりませんでした（相手がアプリを開いているとリアルタイム更新されます）');
+      }
+    }, 3500);
+  });
+
+  syncCl.on('message', (tpc, msgBuf) => {
+    try {
+      const prof = JSON.parse(msgBuf.toString());
+      if (!prof || !prof.id) return;
+      const target = sv.friends.find(f => f.id === prof.id);
+      if (target) {
+        Object.assign(target, prof);
+        updatedCount++;
+        save();
+        if (document.getElementById('s-friend').classList.contains('on')) {
+          renderFriendListOnly();
+        }
+      }
+    } catch (e) {}
+  });
+}
+
+// 3. フレンド画面の描画（「🔄 最新情報に更新」ボタン付き＆開くたびに自動同期）
+function renderFriendListOnly() {
+  const myCode = ensureMyFriendCode();
+  const idEl = document.getElementById('my-fr-id');
+  if (idEl) {
+    idEl.innerHTML =
+      `あなたのフレンドID: <b style="font-size:13px;color:#1dd1a1;user-select:all;-webkit-user-select:all;">${myCode}</b> ` +
+      `<button class="sm" style="background:#feca57;color:#1e272e;padding:2px 8px;margin-left:4px;" onclick="if(navigator.clipboard)navigator.clipboard.writeText('${myCode}');alert('フレンドID「${myCode}」をコピーしました！');">📋コピー</button>` +
+      `<button class="sm" style="background:#0abde3;color:#1e272e;padding:2px 8px;margin-left:4px;" onclick="refreshAllFriendsNow(true)">🔄 最新データ更新</button>`;
+  }
+
+  const box = document.getElementById('fr-list');
+  if (!box) return;
+  box.innerHTML = sv.friends.map((f, idx) =>
+    `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #576574;">` +
+    `<div style="display:flex;align-items:center;gap:8px;cursor:pointer;" onclick="openOtherProfile('${(f.nm || '').replace(/'/g, '')}','${f.id}',${JSON.stringify(f).replace(/"/g, '&quot;')},'s-friend')">` +
+    renderAvatarHtml(f.photo || '😎', f.nm, 36) +
+    `<div><b style="color:#48dbfb;">${f.nm}</b> <span style="font-size:10px;color:#aaa;">(${f.id})</span><br>` +
+    `<span style="font-size:10px;color:#feca57;">🏆${f.t || 0} ｜ ⚔️${rankedTitle(f.rkPt || 0)}</span></div></div>` +
+    `<div><button class="sm" style="background:#feca57;color:#1e272e;" onclick="openOtherProfile('${(f.nm || '').replace(/'/g, '')}','${f.id}',${JSON.stringify(f).replace(/"/g, '&quot;')},'s-friend')">🪪詳細</button>` +
+    `<button class="sm" style="background:#0abde3;color:#1e272e;" onclick="inviteFriendToRoom('${(f.nm || '').replace(/'/g, '')}')">🌐対戦</button>` +
+    `<button class="sm" style="background:#ee5253;" onclick="sv.friends.splice(${idx},1);save();renderFriendListOnly();">解除</button></div></div>`
+  ).join('');
+}
+
+openFriends = function() {
+  ensureMyFriendCode();
+  startFriendResponderV2();
+  if (!sv.friends) sv.friends = [{ id: 'MB-777777', nm: '公式トレーナーBot', photo: '🤖', t: 500, rkPt: 1200 }];
+  renderFriendListOnly();
+  go('s-friend');
+  refreshAllFriendsNow(false);
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
