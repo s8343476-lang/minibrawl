@@ -10413,6 +10413,121 @@ addFriendEntry = function() {
     alert(`🤝 「${raw}」をフレンドに追加しました！`);
   }
 };
+// =========================================================
+// ▼ フレンド・通信相手の「本物のトロフィー＆キャラ別データ」完全同期修正 ▼
+// =========================================================
+
+// 1. 自分の本物の全キャラトロフィー・レベル・総トロ・ガチバデータをまとめる共通関数
+function buildRealProfilePayload() {
+  return {
+    id: ensureMyFriendCode(),
+    nm: sv.nm || 'プレイヤー',
+    ttl: sv.curTtl || '新人ブロウラー',
+    photo: (sv.photo && !sv.photo.startsWith('data:')) ? sv.photo : '😎',
+    t: sv.t || 0,
+    rkPt: sv.rkPt || 0,
+    wins: (sv.st && sv.st.wins) || 0,
+    kills: (sv.st && sv.st.kills) || 0,
+    c: sv.c || {},
+    lv: sv.lv || {},
+    unlocked: sv.unlocked || ['bal', 'shg', 'snp'],
+    ck: ck
+  };
+}
+
+// 2. 通信部屋・クラウド公開・即時返信のすべてで本物の全データを送信する
+publishMyProfileToCloud = function() {
+  const code = ensureMyFriendCode();
+  const payload = JSON.stringify(buildRealProfilePayload());
+  const runPub = (cObj) => {
+    if (cObj && cObj.connected) {
+      cObj.publish('minibrawl/profile/' + code, payload, { retain: true });
+    }
+  };
+  if (client && client.connected) {
+    runPub(client);
+  } else if (typeof mqtt !== 'undefined') {
+    const tmp = mqtt.connect('wss://' + 'broker.emqx.io' + ':8084/mqtt', { connectTimeout: 4000 });
+    tmp.on('connect', () => {
+      runPub(tmp);
+      setTimeout(() => { try { tmp.end(true); } catch (e) {} }, 600);
+    });
+  }
+};
+
+const _origMakeMyPeerDataReal = makeMyPeerData;
+makeMyPeerData = function(rdy) {
+  const d = _origMakeMyPeerDataReal(rdy);
+  const real = buildRealProfilePayload();
+  d.frCode = real.id;
+  d.photo = real.photo;
+  d.t = real.t;
+  d.rkPt = real.rkPt;
+  d.wins = real.wins;
+  d.kills = real.kills;
+  d.c = real.c;
+  d.lv = real.lv;
+  d.unlocked = real.unlocked;
+  return d;
+};
+
+// 3. 他プレイヤーのプロフィール表示：本物のデータ（customObj.t や customObj.c）があればそのまま正確に描画！
+const _origOpenOtherProfileRandom = openOtherProfile;
+openOtherProfile = function(name, idStr, customObj = null, backScr = 's1') {
+  if (customObj && (typeof customObj.t === 'number' || customObj.c)) {
+    const realData = {
+      isMe: false,
+      nm: customObj.nm || name || 'プレイヤー',
+      id: customObj.frCode || customObj.id || idStr || 'MB-000000',
+      ttl: customObj.ttl || '新人ブロウラー',
+      photo: customObj.photo || '😎',
+      t: customObj.t || 0,
+      rkPt: customObj.rkPt || 0,
+      wins: customObj.wins || 0,
+      kills: customObj.kills || 0,
+      c: customObj.c || {},
+      lv: customObj.lv || {},
+      unlocked: Array.isArray(customObj.unlocked) && customObj.unlocked.length > 0
+        ? customObj.unlocked
+        : (customObj.ck ? [customObj.ck] : ['bal', 'shg', 'snp'])
+    };
+    renderProfileScreen(realData, backScr);
+    return;
+  }
+  _origOpenOtherProfileRandom(name, idStr, customObj, backScr);
+};
+
+// 4. フレンド画面を開いた時、登録済みフレンドの最新トロフィー・ランクを自動再取得して更新！
+const _origOpenFriendsSync = openFriends;
+openFriends = function() {
+  _origOpenFriendsSync();
+  if (!sv.friends || sv.friends.length === 0 || typeof mqtt === 'undefined') return;
+  const mbFriends = sv.friends.filter(f => f.id && f.id.startsWith('MB-') && f.id !== 'MB-777777');
+  if (mbFriends.length === 0) return;
+
+  const syncCl = mqtt.connect('wss://' + 'broker.emqx.io' + ':8084/mqtt', { connectTimeout: 4000 });
+  syncCl.on('connect', () => {
+    mbFriends.forEach(f => {
+      syncCl.subscribe('minibrawl/profile/' + f.id);
+    });
+    setTimeout(() => { try { syncCl.end(true); } catch (e) {} }, 2500);
+  });
+  syncCl.on('message', (tpc, msgBuf) => {
+    try {
+      const prof = JSON.parse(msgBuf.toString());
+      if (!prof || !prof.id) return;
+      const target = sv.friends.find(f => f.id === prof.id);
+      if (target) {
+        Object.assign(target, prof);
+        save();
+        // 画面が開いたままなら最新の数値で再描画
+        if (document.getElementById('s-friend').classList.contains('on')) {
+          _origOpenFriendsSync();
+        }
+      }
+    } catch (e) {}
+  });
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
