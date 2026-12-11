@@ -9965,6 +9965,43 @@ end = function(txt, rank) {
     }
   }
 };
+// =========================================================
+// ▼ 「📊 戦績」画面（累計スタッツ＆直近10戦バトル履歴表示） ▼
+// =========================================================
+function openStats() {
+  if (!sv.st) sv.st = { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 };
+  if (!sv.hist) sv.hist = [];
+
+  const wins = sv.st.wins || 0;
+  const kills = sv.st.kills || 0;
+  const dmg = sv.st.dmg || 0;
+  const hcs = sv.st.hcs || 0;
+  const maxSt = sv.st.maxStreak || 0;
+  const curSt = sv.st.streak || 0;
+
+  const sumEl = document.getElementById('st-summary');
+  if (sumEl) {
+    sumEl.innerHTML =
+      `🏆 勝利数: <b>${wins}勝</b> ｜ 💀 累計撃破: <b>${kills}体</b> ｜ 🔥 連勝: <b>${curSt}</b> (最高:${maxSt})<br>` +
+      `💥 累計与ダメ: <b>${dmg.toLocaleString()}</b> ｜ ⚡ HC発動: <b>${hcs}回</b>`;
+  }
+
+  const histEl = document.getElementById('st-history');
+  if (histEl) {
+    if (sv.hist.length === 0) {
+      histEl.innerHTML = '<div style="text-align:center;color:#aaa;padding:20px;">まだバトル履歴がありません。バトルをプレイすると直近10戦の記録がここに表示されます！</div>';
+    } else {
+      histEl.innerHTML = sv.hist.map((h, idx) =>
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #576574;background:${h.win ? 'rgba(46,204,113,0.14)' : 'rgba(238,82,83,0.12)'};">` +
+        `<div><b style="color:${h.win ? '#2ecc71' : '#ff6b6b'};">${h.win ? '🎉 勝利' : '💀 敗北'}</b> <span style="color:#feca57;font-weight:bold;">${h.char}</span><br>` +
+        `<span style="font-size:10px;color:#ccc;">${h.mode} ｜ 💥与ダメ: ${h.dmg || 0}</span></div>` +
+        `<span style="font-size:10px;color:#aaa;">${h.time || ''}</span></div>`
+      ).join('');
+    }
+  }
+
+  go('s-stats');
+}
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
