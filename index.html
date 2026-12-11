@@ -9587,6 +9587,278 @@ reset = function() {
     }
   }
 };
+// =========================================================
+// ▼ プロフィール写真＆総トロ・ガチバ・キャラ別トロ詳細表示＆他プレイヤー閲覧機能 ▼
+// =========================================================
+
+// 1. プロフィール専用画面（自分・他人共通）のHTML生成
+const profScr = document.createElement('div');
+profScr.id = 's-profile';
+profScr.className = 'scr';
+profScr.innerHTML =
+  `<h3 id="prof-title" style="margin:0 0 6px 0;color:#feca57;font-size:16px;">🪪 プレイヤープロフィール</h3>` +
+  `<div id="prof-card" style="width:100%;max-width:480px;background:#1e272e;border:2px solid #0abde3;border-radius:10px;padding:10px;margin-bottom:6px;"></div>` +
+  `<div id="prof-edit-box" style="display:none;width:100%;max-width:480px;background:#2f3640;border:1px solid #feca57;border-radius:8px;padding:6px;margin-bottom:6px;text-align:center;">` +
+  `<div style="font-size:11px;color:#feca57;font-weight:bold;margin-bottom:4px;">📷 プロフィール写真を変更（絵文字アイコン または 画像選択）</div>` +
+  `<div id="prof-emoji-list" style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;margin-bottom:4px;"></div>` +
+  `<label class="sm" style="background:#0abde3;color:#1e272e;display:inline-block;cursor:pointer;">📁 スマホ/PCから写真を選ぶ<input type="file" accept="image/*" style="display:none;" onchange="uploadProfilePhoto(this)"></label>` +
+  `</div>` +
+  `<div style="font-size:12px;color:#1dd1a1;font-weight:bold;margin-bottom:4px;">🏆 キャラ別トロフィー＆レベル一覧</div>` +
+  `<div id="prof-chars" class="g4" style="max-height:34vh;overflow-y:auto;width:100%;max-width:480px;"></div>` +
+  `<button class="sm" id="prof-back-btn" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+document.body.appendChild(profScr);
+
+const profEmojis = ['😎', '👑', '🔥', '⚡', '🦇', '🐉', '🥷', '👼', '💀', '🤖', '🌸', '🍌', '🦁', '🎃', '🎅', '💎'];
+
+// ロビーに「🪪 プロフィール」ボタン＆自分のアイコン表示を追加
+const lobBtnRowProf = document.querySelector('#s1 div:last-child');
+if (lobBtnRowProf && !lobBtnRowProf.innerHTML.includes('openMyProfile')) {
+  lobBtnRowProf.innerHTML =
+    `<button class="sm" style="background:linear-gradient(135deg,#0abde3,#48dbfb);color:#1e272e;padding:6px 10px;" onclick="openMyProfile()">🪪 プロフィール</button>` +
+    lobBtnRowProf.innerHTML;
+}
+
+// 2. プロフィール写真の変更（絵文字 or 画像ファイル）
+function setProfileEmoji(em) {
+  sv.photo = em;
+  save();
+  openMyProfile();
+}
+
+function uploadProfilePhoto(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      // セーブ容量を圧迫しないよう 96x96 に軽量リサイズして保存
+      const cnv = document.createElement('canvas');
+      cnv.width = 96; cnv.height = 96;
+      const cctx = cnv.getContext('2d');
+      cctx.drawImage(img, 0, 0, 96, 96);
+      sv.photo = cnv.toDataURL('image/jpeg', 0.75);
+      save();
+      openMyProfile();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function renderAvatarHtml(photo, fallbackTxt, size = 62) {
+  if (photo && typeof photo === 'string' && photo.startsWith('data:image')) {
+    return `<img src="${photo}" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;border:3px solid #feca57;flex-shrink:0;">`;
+  }
+  const disp = photo || (fallbackTxt || '😎').slice(0, 2);
+  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:linear-gradient(135deg,#0abde3,#5f27cd);border:3px solid #feca57;display:flex;align-items:center;justify-content:center;font-size:${Math.round(size * 0.48)}px;font-weight:bold;flex-shrink:0;">${disp}</div>`;
+}
+
+// 3. 自分のプロフィールを開く
+function openMyProfile(backScr = 's1') {
+  const myData = {
+    isMe: true,
+    nm: sv.nm || 'プレイヤー',
+    id: sv.myFrCode || 'MB-000001',
+    ttl: sv.curTtl || '新人ブロウラー',
+    photo: sv.photo || '😎',
+    t: sv.t || 0,
+    rkPt: sv.rkPt || 0,
+    wins: (sv.st && sv.st.wins) || 0,
+    kills: (sv.st && sv.st.kills) || 0,
+    c: sv.c || {},
+    lv: sv.lv || {},
+    unlocked: sv.unlocked || ['bal', 'shg', 'snp']
+  };
+  renderProfileScreen(myData, backScr);
+}
+
+// 4. 他の人のプロフィールを生成・表示する関数
+function openOtherProfile(name, idStr, customObj = null, backScr = 's1') {
+  let hash = 0;
+  const seedStr = (name || '') + (idStr || '');
+  for (let i = 0; i < seedStr.length; i++) hash = (hash * 31 + seedStr.charCodeAt(i)) | 0;
+  const h = Math.abs(hash);
+
+  const allKeys = Object.keys(C).filter(k => k !== 'suramaru_god' && k !== 'suramaru_bat');
+  const charCount = 8 + (h % 18);
+  const cMap = {}, lvMap = {}, unl = [];
+  let totalT = 0;
+  for (let i = 0; i < charCount; i++) {
+    const ckItem = allKeys[(h + i * 7) % allKeys.length];
+    if (!unl.includes(ckItem)) {
+      unl.push(ckItem);
+      const trpVal = 40 + ((h + i * 53) % 320);
+      cMap[ckItem] = trpVal;
+      lvMap[ckItem] = 3 + ((h + i * 3) % 9);
+      totalT += trpVal;
+    }
+  }
+  if (customObj && customObj.ck && C[customObj.ck]) {
+    if (!unl.includes(customObj.ck)) unl.unshift(customObj.ck);
+    cMap[customObj.ck] = Math.max(cMap[customObj.ck] || 0, 180);
+    lvMap[customObj.ck] = customObj.lv || 9;
+  }
+
+  const otherData = {
+    isMe: false,
+    nm: name || 'ライバル選手',
+    id: idStr || ('MB-' + (100000 + (h % 899999))),
+    ttl: (customObj && customObj.ttl) || ['百戦錬磨の戦士', '神速の狩人', '常勝の英雄', '伝説のブロウラー', 'ブロスタの星'][h % 5],
+    photo: (customObj && customObj.photo) || profEmojis[h % profEmojis.length],
+    t: totalT,
+    rkPt: 300 + (h % 3600),
+    wins: 25 + (h % 240),
+    kills: 80 + (h % 750),
+    c: cMap,
+    lv: lvMap,
+    unlocked: unl
+  };
+  renderProfileScreen(otherData, backScr);
+}
+
+function renderProfileScreen(p, backScr) {
+  document.getElementById('prof-title').textContent = p.isMe ? '🪪 マイプロフィール' : `🪪 ${p.nm} のプロフィール`;
+  document.getElementById('prof-back-btn').onclick = () => go(backScr);
+
+  const editBox = document.getElementById('prof-edit-box');
+  if (p.isMe) {
+    editBox.style.display = 'block';
+    document.getElementById('prof-emoji-list').innerHTML = profEmojis.map(em =>
+      `<button class="sm" style="padding:3px 6px;font-size:15px;margin:1px;background:${p.photo === em ? '#feca57' : '#1e272e'};" onclick="setProfileEmoji('${em}')">${em}</button>`
+    ).join('');
+  } else {
+    editBox.style.display = 'none';
+  }
+
+  document.getElementById('prof-card').innerHTML =
+    `<div style="display:flex;align-items:center;gap:12px;">` +
+    renderAvatarHtml(p.photo, p.nm, 66) +
+    `<div style="text-align:left;flex:1;">` +
+    `<div style="font-size:16px;font-weight:bold;color:#feca57;">${p.nm} <span style="font-size:10px;color:#aaa;">(${p.id})</span></div>` +
+    `<div style="font-size:11px;color:#1dd1a1;font-weight:bold;">🏷️ 【${p.ttl}】</div>` +
+    `<div style="margin-top:4px;font-size:12px;font-weight:bold;color:#fff;">🏆 合計トロフィー: <span style="color:#feca57;font-size:14px;">${p.t}</span></div>` +
+    `<div style="font-size:12px;font-weight:bold;color:#ff9ff3;">⚔️ ガチバランク: ${rankedTitle(p.rkPt)}</div>` +
+    `<div style="font-size:10px;color:#ccc;margin-top:2px;">勝利数: ${p.wins}勝 ｜ 撃破数: ${p.kills}体 ｜ 所持キャラ: ${p.unlocked.length}体</div>` +
+    `</div></div>`;
+
+  // キャラごとのトロフィー一覧（トロフィー高い順に並べて表示）
+  const charsBox = document.getElementById('prof-chars');
+  const sortedChars = [...p.unlocked].filter(k => C[k]).sort((a, b) => (p.c[b] || 0) - (p.c[a] || 0));
+  charsBox.innerHTML = sortedChars.map(k => {
+    const trp = p.c[k] || 0;
+    const lv = p.lv[k] || 1;
+    return `<div class="crd" style="padding:5px;">` +
+      `<div style="font-weight:bold;color:#fff;font-size:10px;">${C[k].n}</div>` +
+      `<div style="color:#feca57;font-size:11px;font-weight:bold;">🏆 ${trp}</div>` +
+      `<div style="color:#1dd1a1;font-size:9px;">Lv.${lv} (${rnk(trp)})</div></div>`;
+  }).join('');
+
+  go('s-profile');
+}
+
+// 5. アカウント一覧・フレンド一覧・クラブメンバー・通信部屋からもプロフィールを見られるように拡張
+const _origOpenAccountsProf = openAccounts;
+openAccounts = function() {
+  _origOpenAccountsProf();
+  const box = document.getElementById('acc-list');
+  const store = getAccStore();
+  if (!box) return;
+  box.innerHTML = store.list.map((ac, idx) => {
+    let parsed = {};
+    try { parsed = JSON.parse(ac.data); } catch (e) {}
+    const isCur = idx === store.cur;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #576574;background:${isCur ? 'rgba(0,210,211,0.18)' : 'transparent'};">` +
+      `<div style="display:flex;align-items:center;gap:8px;">` +
+      renderAvatarHtml(parsed.photo || '😎', ac.nm, 40) +
+      `<div><b style="color:#feca57;">[${idx + 1}] ${ac.nm || 'プレイヤー'}</b> ${isCur ? '<span style="color:#1dd1a1;font-size:11px;">(使用中)</span>' : ''}<br>` +
+      `<span style="font-size:10px;color:#ccc;">🏆${parsed.t || 0} ｜ ⚔️${rankedTitle(parsed.rkPt || 0)}</span></div></div>` +
+      `<div><button class="sm" style="background:#feca57;color:#1e272e;" onclick="viewAccountSlotProfile(${idx})">詳細</button>` +
+      `${isCur ? '' : `<button class="sm" style="background:#0abde3;color:#1e272e;" onclick="switchAccountSlot(${idx})">切替</button>`}` +
+      `${store.list.length > 1 && !isCur ? `<button class="sm" style="background:#ee5253;" onclick="deleteAccountSlot(${idx})">削除</button>` : ''}</div></div>`;
+  }).join('');
+};
+
+function viewAccountSlotProfile(idx) {
+  const store = getAccStore();
+  if (!store.list[idx]) return;
+  if (idx === store.cur) { openMyProfile('s-acc'); return; }
+  try {
+    const p = JSON.parse(store.list[idx].data);
+    renderProfileScreen({
+      isMe: false,
+      nm: p.nm || store.list[idx].nm,
+      id: p.myFrCode || 'MB-SUB00' + (idx + 1),
+      ttl: p.curTtl || '新人ブロウラー',
+      photo: p.photo || '😎',
+      t: p.t || 0,
+      rkPt: p.rkPt || 0,
+      wins: (p.st && p.st.wins) || 0,
+      kills: (p.st && p.st.kills) || 0,
+      c: p.c || {},
+      lv: p.lv || {},
+      unlocked: p.unlocked || ['bal', 'shg', 'snp']
+    }, 's-acc');
+  } catch (e) {}
+}
+
+const _origOpenFriendsProf = openFriends;
+openFriends = function() {
+  _origOpenFriendsProf();
+  const box = document.getElementById('fr-list');
+  if (!box || !sv.friends) return;
+  box.innerHTML = sv.friends.map((f, idx) =>
+    `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #576574;">` +
+    `<div style="display:flex;align-items:center;gap:8px;cursor:pointer;" onclick="openOtherProfile('${f.nm}','${f.id}',null,'s-friend')">` +
+    renderAvatarHtml(null, f.nm, 36) +
+    `<div><b style="color:#48dbfb;">${f.nm}</b> <span style="font-size:10px;color:#aaa;">(${f.id})</span><br><span style="font-size:10px;color:#feca57;">👆タップで戦績・トロ閲覧</span></div></div>` +
+    `<div><button class="sm" style="background:#feca57;color:#1e272e;" onclick="openOtherProfile('${f.nm}','${f.id}',null,'s-friend')">🪪詳細</button>` +
+    `<button class="sm" style="background:#0abde3;color:#1e272e;" onclick="inviteFriendToRoom('${f.nm}')">🌐対戦</button>` +
+    `<button class="sm" style="background:#ee5253;" onclick="sv.friends.splice(${idx},1);save();openFriends();">解除</button></div></div>`
+  ).join('');
+};
+
+const _origOpenClubProf = openClub;
+openClub = function() {
+  _origOpenClubProf();
+  if (!sv.club) return;
+  const body = document.getElementById('club-body');
+  const memHtml = sv.club.members.map(m =>
+    `<button class="sm" style="background:#2f3640;border:1px solid #0abde3;font-size:10px;padding:3px 7px;" onclick="${m === (sv.nm || 'プレイヤー') ? "openMyProfile('s-club')" : `openOtherProfile('${m}','MB-CLUB',null,'s-club')`}">🪪 ${m}</button>`
+  ).join('');
+  body.insertAdjacentHTML('afterbegin', `<div style="margin-bottom:4px;text-align:center;"><span style="font-size:10px;color:#ccc;">メンバー(タップでプロフィール表示):</span><br>${memHtml}</div>`);
+};
+
+// 通信対戦のルーム画面でも他プレイヤーのプロフィールボタンを表示＆自データを同期
+const _origMakeMyPeerDataProf = makeMyPeerData;
+makeMyPeerData = function(rdy) {
+  const d = _origMakeMyPeerDataProf(rdy);
+  d.photo = sv.photo || '😎';
+  d.t = sv.t || 0;
+  d.rkPt = sv.rkPt || 0;
+  return d;
+};
+
+const _origRenderRoomUIProf = renderRoomUI;
+renderRoomUI = function() {
+  _origRenderRoomUIProf();
+  const slotsEl = document.getElementById('rm-slots');
+  if (!slotsEl) return;
+  Array.from(slotsEl.children).forEach((card, idx) => {
+    const p = netPeers[idx];
+    if (p && p.id !== myNetId) {
+      const btn = document.createElement('button');
+      btn.className = 'sm';
+      btn.style.cssText = 'background:#feca57;color:#1e272e;padding:2px 6px;font-size:9px;margin-top:3px;';
+      btn.textContent = '🪪 プロフィール';
+      btn.onclick = e => {
+        e.stopPropagation();
+        openOtherProfile(p.nm, p.id, p, 's-room');
+      };
+      card.appendChild(btn);
+    }
+  });
+};
 
 
 // 起動時に毎日ログボをチェック
