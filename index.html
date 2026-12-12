@@ -11881,7 +11881,254 @@ reset = function() {
   _origResetBsIntro();
   showBrawlVsIntro();
 };
+// =========================================================
+// ▼ ガチャ廃止 ＆ 本家ブロスタ最新仕様「スターロード＋勝利スタードロップ」実装 ▼
+// =========================================================
 
+// 1. セーブデータにクレジット（sv.cred）＆スターロード解放対象（sv.srTarget）＆日替わり勝利スタードロップを追加
+if (typeof sv.cred !== 'number') sv.cred = 150;
+if (!sv.srTarget) sv.srTarget = 'thr';
+
+function getCharCreditCost(ckey) {
+  const c = C[ckey];
+  if (!c) return 400;
+  const r = getRole(c);
+  if (c.tr === 'fastu' || c.t === 'ray_pierce' || c.hp >= 260) return 1900; // ウルトラ/レジェンド枠
+  if (c.tr === 'life' || c.tr === 'initg' || c.tr === 'water') return 925;   // ハイパーレア枠
+  if (r === 'タンク' || r === 'スロワー' || r === 'サポート') return 430;    // スーパーレア枠
+  return 160; // レア枠
+}
+
+function getNextLockedStarRoadChar() {
+  const unl = sv.unlocked || ['bal', 'shg', 'snp'];
+  const cands = Object.keys(C).filter(k =>
+    !unl.includes(k) && k !== 'suramaru_god' && k !== 'banana_god' && k !== 'suramaru_bat' && !C[k].isEventChar
+  );
+  return cands[0] || null;
+}
+
+if (!sv.srTarget || (sv.unlocked && sv.unlocked.includes(sv.srTarget))) {
+  sv.srTarget = getNextLockedStarRoadChar();
+}
+
+// 2. ロビー左側の「⭐ ガチャ」ボタンを「🛣️ スターロード」に置き換え＋中央下に「勝利スタードロップ進捗」を追加
+function upgradeLobbyToStarRoad() {
+  const s1 = document.getElementById('s1');
+  if (!s1) return;
+  const btns = s1.querySelectorAll('button');
+  btns.forEach(b => {
+    if (b.textContent.includes('ガチャ')) {
+      b.style.background = 'linear-gradient(180deg, #38bdf8, #0369a1)';
+      b.style.color = '#fff';
+      b.innerHTML = '🛣️ スターロード<br><span id="bs-cred-mini" style="font-size:9px;color:#fde047;">💠0</span>';
+      b.onclick = () => openStarRoad();
+    }
+  });
+
+  // ロビー上部の通貨欄に「💠クレジット」表示を追加
+  const ppEl = document.getElementById('pp-cnt');
+  if (ppEl && ppEl.parentElement && !document.getElementById('cred-cnt')) {
+    ppEl.parentElement.innerHTML += ` ｜ 💠<span id="cred-cnt" style="color:#38bdf8;">${sv.cred || 0}</span>`;
+  }
+
+  // バトル開始ボタンの上に「本日の勝利スタードロップ（1勝・4勝・8勝）」バーを追加
+  const playBtn = Array.from(s1.querySelectorAll('button')).find(b => b.textContent.includes('バトル！'));
+  if (playBtn && playBtn.parentElement && !document.getElementById('bs-daily-sd-bar')) {
+    const bar = document.createElement('div');
+    bar.id = 'bs-daily-sd-bar';
+    bar.style.cssText = 'width:100%;background:#0f172a;border:2px solid #facc15;border-radius:8px;padding:3px 8px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;font-size:10px;';
+    playBtn.parentElement.parentElement.insertBefore(bar, playBtn.parentElement);
+  }
+}
+upgradeLobbyToStarRoad();
+
+// 3. スターロード画面（#s-gacha をスターロード画面へ完全転用）
+function openStarRoad() {
+  const scr = document.getElementById('s-gacha');
+  if (!scr) return;
+  const unl = sv.unlocked || ['bal', 'shg', 'snp'];
+  if (!sv.srTarget || unl.includes(sv.srTarget)) {
+    sv.srTarget = getNextLockedStarRoadChar();
+  }
+
+  const tgt = sv.srTarget && C[sv.srTarget] ? C[sv.srTarget] : null;
+  const cost = tgt ? getCharCreditCost(sv.srTarget) : 0;
+  const curCred = sv.cred || 0;
+  const pct = tgt ? Math.min(100, Math.round((curCred / cost) * 100)) : 100;
+  const canUnlock = tgt && curCred >= cost;
+
+  const lockedList = Object.keys(C).filter(k =>
+    !unl.includes(k) && k !== 'suramaru_god' && k !== 'banana_god' && k !== 'suramaru_bat' && !C[k].isEventChar
+  );
+
+  scr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#38bdf8;font-size:16px;">🛣️ スターロード（クレジットでブロウラー解放）</h3>` +
+    `<div style="font-size:12px;color:#fde047;margin-bottom:6px;">所持クレジット: <b style="font-size:15px;color:#38bdf8;">💠 ${curCred}</b>（バトル勝利・ミッション・パスで獲得！）</div>` +
+    (tgt
+      ? `<div style="width:100%;max-width:460px;background:#0f172a;border:3px solid ${canUnlock ? '#4ade80' : '#38bdf8'};border-radius:12px;padding:10px;margin-bottom:8px;text-align:center;">` +
+        `<div style="font-size:10px;color:#38bdf8;font-weight:bold;">🎯 現在解放中のブロウラー</div>` +
+        `<div style="font-size:17px;font-weight:bold;color:#fde047;margin:2px 0;">${tgt.n} <span style="font-size:11px;color:#fff;">【${getRole(tgt)}】</span></div>` +
+        `<div style="font-size:10px;color:#cbd5e1;margin-bottom:6px;">${tgt.ds}</div>` +
+        `<div style="background:#1e293b;height:14px;border-radius:8px;overflow:hidden;border:2px solid #000;margin-bottom:6px;">` +
+        `<div style="background:linear-gradient(90deg,#38bdf8,#4ade80);width:${pct}%;height:100%;"></div></div>` +
+        `<div style="font-size:12px;font-weight:bold;margin-bottom:6px;">💠 ${curCred} / ${cost} (${pct}%)</div>` +
+        `<div style="display:flex;gap:8px;justify-content:center;">` +
+        `<button class="btn" style="margin:0;padding:6px 18px;font-size:14px;opacity:${canUnlock ? '1' : '0.5'};" onclick="unlockStarRoadChar()">${canUnlock ? '🎉 ブロウラー解放！' : '💠 クレジット不足'}</button>` +
+        `<button class="sm" style="background:#34d399;color:#000;padding:6px 12px;margin:0;" onclick="tryCharInTrain('${sv.srTarget}')">🎯 訓練場で試す</button>` +
+        `</div></div>`
+      : `<div style="padding:14px;color:#4ade80;font-weight:bold;">👑 スターロードの全ブロウラーを解放済みです！</div>`) +
+    `<div style="font-size:11px;color:#fde047;margin-bottom:4px;">👇 解放するブロウラーを変更（タップでターゲット切替）</div>` +
+    `<div class="g6" style="max-height:34vh;overflow-y:auto;">` +
+    lockedList.map(k => {
+      const c = C[k];
+      const cCost = getCharCreditCost(k);
+      const isSel = k === sv.srTarget;
+      return `<div class="crd ${isSel ? 'sel' : ''}" onclick="sv.srTarget='${k}';save();openStarRoad();">` +
+        `${c.n}<br><span style="font-size:9px;color:#38bdf8;">💠${cCost}</span></div>`;
+    }).join('') +
+    `</div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+
+  go('s-gacha');
+}
+
+function unlockStarRoadChar() {
+  const k = sv.srTarget;
+  if (!k || !C[k]) return;
+  const cost = getCharCreditCost(k);
+  if ((sv.cred || 0) < cost) {
+    alert(`クレジットが足りません！（必要: 💠${cost} / 現在: 💠${sv.cred || 0}）`);
+    return;
+  }
+  sv.cred -= cost;
+  if (!sv.unlocked) sv.unlocked = ['bal', 'shg', 'snp'];
+  if (!sv.unlocked.includes(k)) sv.unlocked.push(k);
+  ck = k; skk = 'def'; gi = 0; si = 0;
+  sv.srTarget = getNextLockedStarRoadChar();
+  save();
+  openStarRoad();
+  alert(`🎉 スターロード報酬！\n新ブロウラー「${C[k].n}」を解放＆装備しました！`);
+}
+
+openGacha = openStarRoad;
+
+// 4. 本家ブロスタの「毎日の勝利スタードロップ（1勝・4勝・8勝で無料スタードロップ開封）」システム
+function ensureDailyStarDrops() {
+  const today = new Date().toDateString();
+  if (!sv.dailySd || sv.dailySd.date !== today) {
+    sv.dailySd = { date: today, wins: 0, claimed: {} };
+  }
+}
+ensureDailyStarDrops();
+
+function openFreeStarDropModal(milestone) {
+  const scr = document.getElementById('s-gacha');
+  if (!scr) return;
+  sdState = { taps: 0, rar: 0, isFreeDaily: true, milestone: milestone };
+  scr.innerHTML =
+    `<h3 style="margin:0 0 6px 0;color:#fde047;font-size:18px;">⭐ 本日 ${milestone}勝達成スタードロップ！</h3>` +
+    `<div class="gacha-box" id="g-box" onclick="tapFreeStarDrop()">⭐</div>` +
+    `<div id="g-res" style="min-height:54px;font-size:15px;font-weight:bold;color:#4ade80;text-align:center;margin:6px 0;">スタードロップを4回タップして昇格させよう！</div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  go('s-gacha');
+}
+
+function tapFreeStarDrop() {
+  if (!sdState) return;
+  sdState.taps++;
+  if (sdState.taps <= 4) {
+    const upChance = [0.55, 0.42, 0.30, 0.22][sdState.rar] || 0;
+    if (sdState.rar < 4 && Math.random() < upChance) sdState.rar++;
+    updateStarDropUI();
+  } else {
+    const rarIdx = sdState.rar;
+    sdState = null;
+    // スタードロップ報酬（コイン・PP・クレジット・ピンズ・スキン）
+    const credBonus = [30, 60, 120, 250, 500][rarIdx] || 30;
+    sv.cred = (sv.cred || 0) + credBonus;
+    const baseTxt = rewardByRarity(rarIdx);
+    save();
+    document.getElementById('g-box').textContent = '🎉';
+    document.getElementById('g-res').innerHTML = `${baseTxt}<br><span style="color:#38bdf8;">＋ 💠クレジット +${credBonus} 獲得！</span>`;
+  }
+}
+
+// 5. バトル勝利時にクレジット獲得＆1勝・4勝・8勝目の無料スタードロップ進捗を加算
+const _origEndStarRoad = end;
+end = function(txt, rank) {
+  const wasOver = over;
+  _origEndStarRoad(txt, rank);
+  if (!wasOver) {
+    ensureDailyStarDrops();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const win = (curMd === 'royale' || curMd === 'color_br')
+      ? (rank && rank <= 3)
+      : (txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇'));
+
+    const credGain = win ? 35 : 10;
+    sv.cred = (sv.cred || 0) + credGain;
+
+    let sdBanner = `<div style="color:#38bdf8;font-size:12px;margin-top:3px;">💠 スターロードクレジット +${credGain} 獲得！(累計: 💠${sv.cred})</div>`;
+    if (win) {
+      sv.dailySd.wins = (sv.dailySd.wins || 0) + 1;
+      const w = sv.dailySd.wins;
+      if ((w === 1 || w === 4 || w === 8) && !sv.dailySd.claimed[w]) {
+        sv.dailySd.claimed[w] = true;
+        sdBanner += `<div style="margin-top:5px;"><button class="btn" style="padding:5px 14px;font-size:13px;margin:0;" onclick="openFreeStarDropModal(${w})">⭐ ${w}勝達成！無料スタードロップを開封！</button></div>`;
+      }
+    }
+    save();
+    msg.innerHTML += sdBanner;
+  }
+};
+
+// 6. ロビー表示にクレジット数＆本日の勝利スタードロップバー（1勝・4勝・8勝）を反映
+const _origApplyPrefsStarRoad = applyPrefs;
+applyPrefs = function() {
+  _origApplyPrefsStarRoad();
+  upgradeLobbyToStarRoad();
+  ensureDailyStarDrops();
+
+  const cEl = document.getElementById('cred-cnt');
+  if (cEl) cEl.textContent = sv.cred || 0;
+  const miniEl = document.getElementById('bs-cred-mini');
+  if (miniEl) miniEl.textContent = `💠${sv.cred || 0}`;
+
+  const sdBar = document.getElementById('bs-daily-sd-bar');
+  if (sdBar) {
+    const w = sv.dailySd.wins || 0;
+    const badge = (n) => {
+      const done = w >= n;
+      return `<span style="padding:1px 6px;border-radius:6px;background:${done ? '#facc15' : '#1e293b'};color:${done ? '#000' : '#94a3b8'};font-weight:bold;">${done ? '⭐' : '☆'}${n}勝</span>`;
+    };
+    sdBar.innerHTML =
+      `<span style="color:#fde047;font-weight:bold;">🎁 本日の勝利スタードロップ (${Math.min(8, w)}/8勝)</span>` +
+      `<div style="display:flex;gap:4px;">${badge(1)}${badge(4)}${badge(8)}</div>`;
+  }
+};
+applyPrefs();
+
+// 7. 未所持キャラタップ時も「🛣️ スターロードで解放ターゲットに設定 / 🎯 訓練場で試す」を表示
+const _origUiCharStarRoad = uiChar;
+uiChar = function() {
+  _origUiCharStarRoad();
+  const cl = document.getElementById('cl');
+  if (!cl) return;
+  Array.from(cl.children).forEach(card => {
+    const txt = card.textContent || '';
+    if (!txt.includes('未所持')) return;
+    const charName = txt.split('未所持')[0].replace('🔒', '').trim();
+    const k = Object.keys(C).find(key => C[key].n === charName);
+    if (k && k !== 'suramaru_god' && k !== 'banana_god' && k !== 'suramaru_bat' && !C[k].isEventChar) {
+      card.innerHTML = `🔒${C[k].n}<br><span style="font-size:9px;color:#38bdf8;">💠${getCharCreditCost(k)}</span>`;
+      card.onclick = () => {
+        sv.srTarget = k;
+        save();
+        openStarRoad();
+      };
+    }
+  });
+};
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
 
