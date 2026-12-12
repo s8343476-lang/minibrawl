@@ -13470,6 +13470,128 @@ openDailyModal = function(justClaimed = false) {
 
   go('s-daily');
 };
+// =========================================================
+// ▼ 勝利スタードロップ 8段階増量（1〜15勝）＆ 運要素（大当たり抽選）追加 ▼
+// =========================================================
+const dailySdMilestones = new Array(1, 2, 4, 6, 8, 10, 12, 15);
+
+// 1. 開封時の運要素：確率で「2倍ラッキー」＆「ランダム豪華追加報酬」が当たる！
+const _origTapFreeSdLucky = tapFreeStarDrop;
+tapFreeStarDrop = function() {
+  const mStone = sdState ? sdState.milestone : null;
+  const willFinish = sdState && sdState.taps >= 4;
+  const rarNow = sdState ? sdState.rar : 0;
+  _origTapFreeSdLucky();
+
+  if (willFinish) {
+    let luckyLines = new Array();
+
+    // 運要素①：25%の確率で「ラッキー2倍」発動（コイン＆ジュエルチップ追加）
+    if (Math.random() < 0.25) {
+      const bonusCn = (rarNow + 1) * 150;
+      const bonusBling = (rarNow + 1) * 100;
+      sv.cn = (sv.cn || 0) + bonusCn;
+      sv.bling = (sv.bling || 0) + bonusBling;
+      luckyLines.push(`🍀【ラッキー2倍発動！】コイン +${bonusCn}🪙 ＆ ジュエル +${bonusBling}💎`);
+    }
+
+    // 運要素②：大当たりルーレット（10%で未所持キャラ / 5%でULRスキン / 35%でクレジット大当たり）
+    const luckRoll = Math.random();
+    if (luckRoll < 0.05) {
+      const ulrPool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === 'ULR' && !skins[k].isEvent && k !== 'banana');
+      if (ulrPool.length > 0) {
+        const pick = ulrPool[Math.floor(Math.random() * ulrPool.length)];
+        sv.sk.push(pick);
+        luckyLines.push(`💠【奇跡の超運試し大当たり！】ULRスキン「${skins[pick].n}」獲得！！`);
+      }
+    } else if (luckRoll < 0.15) {
+      const gotCk = unlockRandomChar(true);
+      if (gotCk && C[gotCk]) {
+        luckyLines.push(`🎉【大当たり抽選！】新ブロウラー「${C[gotCk].n}」解放！！`);
+      }
+    } else if (luckRoll < 0.50) {
+      const extraCred = 80 + Math.floor(Math.random() * 170);
+      sv.cred = (sv.cred || 0) + extraCred;
+      luckyLines.push(`🎲【運試しボーナス】クレジット +${extraCred}💠 当選！`);
+    }
+
+    // 10勝・12勝・15勝の節目報酬はさらに確定で豪華ボーナス追加！
+    if (mStone >= 10) {
+      const mileBling = mStone * 30;
+      sv.bling = (sv.bling || 0) + mileBling;
+      luckyLines.push(`🏆【${mStone}勝達成ボーナス】ジュエルチップ +${mileBling}💎`);
+    }
+
+    if (luckyLines.length > 0) {
+      save();
+      const resEl = document.getElementById('g-res');
+      if (resEl) {
+        resEl.innerHTML += `<div style="margin-top:6px;padding:6px;background:rgba(253,224,71,0.18);border:1.5px solid #fde047;border-radius:8px;color:#fde047;font-size:12px;">` +
+          luckyLines.join('<br>') + `</div>`;
+      }
+    }
+  }
+};
+
+// 2. バトル勝利時の達成判定を全8段階（1, 2, 4, 6, 8, 10, 12, 15勝）に拡張
+const _origEndSd8 = end;
+end = function(txt, rank) {
+  const wasOver = over;
+  _origEndSd8(txt, rank);
+  if (!wasOver) {
+    ensureDailyStarDrops();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const win = (curMd === 'royale' || curMd === 'color_br')
+      ? (rank && rank <= 3)
+      : (txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇'));
+
+    if (win) {
+      const w = sv.dailySd.wins || 0;
+      if (dailySdMilestones.includes(w) && !sv.dailySd.claimed[w]) {
+        sv.dailySd.claimed[w] = true;
+        save();
+        msg.innerHTML += `<div style="margin-top:5px;"><button class="btn" style="padding:5px 14px;font-size:13px;margin:0;" onclick="openFreeStarDropModal(${w})">⭐ ${w}勝達成！運試しスタードロップを開封！</button></div>`;
+      }
+    }
+  }
+};
+
+// 3. ロビーの勝利スタードロップバーに8個すべてを表示（タップで即開封可能）
+const _origApplyPrefsSd8 = applyPrefs;
+applyPrefs = function() {
+  _origApplyPrefsSd8();
+  ensureDailyStarDrops();
+  if (!sv.dailySd.opened) sv.dailySd.opened = {};
+
+  const sdBar = document.getElementById('bs-daily-sd-bar');
+  if (!sdBar) return;
+
+  const w = sv.dailySd.wins || 0;
+  const unclaimed = dailySdMilestones.filter(n => w >= n && !sv.dailySd.opened[n]);
+
+  const badge = (n) => {
+    const reached = w >= n;
+    const isOpened = !!sv.dailySd.opened[n];
+    const canOpenNow = reached && !isOpened;
+    const bg = canOpenNow ? '#4ade80' : (isOpened ? '#576574' : '#1e293b');
+    const col = canOpenNow ? '#000' : (isOpened ? '#cbd5e1' : '#94a3b8');
+    const label = canOpenNow ? `🎁${n}勝` : (isOpened ? `✔${n}` : `${n}勝`);
+    const clickAttr = canOpenNow ? `onclick="openFreeStarDropModal(${n})"` : '';
+    return `<button class="sm" ${clickAttr} style="padding:2px 5px;margin:0;border-radius:5px;background:${bg};color:${col};font-size:9px;cursor:${canOpenNow ? 'pointer' : 'default'};">${label}</button>`;
+  };
+
+  sdBar.style.flexDirection = 'column';
+  sdBar.style.gap = '3px';
+  sdBar.innerHTML =
+    `<div style="display:flex;justify-content:space-between;width:100%;align-items:center;">` +
+      `<span style="color:${unclaimed.length > 0 ? '#4ade80' : '#fde047'};font-weight:bold;">` +
+      `${unclaimed.length > 0 ? `⭐ 未開封スタドロ ${unclaimed.length}個！タップで運試し開封` : `🎁 本日の勝利スタドロ (${Math.min(15, w)}/15勝)`}</span>` +
+    `</div>` +
+    `<div style="display:flex;gap:3px;flex-wrap:wrap;justify-content:center;width:100%;">` +
+      dailySdMilestones.map(n => badge(n)).join('') +
+    `</div>`;
+};
+applyPrefs();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
