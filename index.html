@@ -10937,6 +10937,199 @@ upd = function() {
   }
   _origUpdStnShort();
 };
+// =========================================================
+// ▼ クラブ機能（設立・検索参加・リアルタイムチャット・クラブ報酬）完全修正 ▼
+// =========================================================
+
+let clubMqttClient = null;
+let currentClubTopic = '';
+
+function connectClubChannel(clubName) {
+  if (!clubName || typeof mqtt === 'undefined') return;
+  const topic = 'minibrawl/club/' + encodeURIComponent(clubName);
+  if (clubMqttClient && clubMqttClient.connected && currentClubTopic === topic) return;
+  if (clubMqttClient) { try { clubMqttClient.end(true); } catch (e) {} }
+
+  currentClubTopic = topic;
+  const h1 = 'broker.emqx.io', p1 = ':8084/mqtt';
+  clubMqttClient = mqtt.connect('wss://' + h1 + p1, { connectTimeout: 4500 });
+
+  clubMqttClient.on('connect', () => {
+    clubMqttClient.subscribe(topic);
+    // 入室通知を送る
+    clubMqttClient.publish(topic, JSON.stringify({
+      t: 'join_club',
+      nm: sv.nm || 'プレイヤー',
+      trp: sv.t || 0
+    }));
+  });
+
+  clubMqttClient.on('message', (tpc, msgBuf) => {
+    if (tpc !== topic || !sv.club) return;
+    try {
+      const data = JSON.parse(msgBuf.toString());
+      if (data.t === 'chat' && data.line) {
+        if (!sv.club.logs.includes(data.line)) {
+          sv.club.logs.push(data.line);
+          if (sv.club.logs.length > 25) sv.club.logs.shift();
+          save();
+          if (document.getElementById('s-club') && document.getElementById('s-club').classList.contains('on')) {
+            renderClubScreen();
+          }
+        }
+      } else if (data.t === 'join_club' && data.nm) {
+        if (!sv.club.members.includes(data.nm)) {
+          sv.club.members.push(data.nm);
+          sv.club.baseTrp = (sv.club.baseTrp || 1000) + (data.trp || 0);
+          save();
+          if (document.getElementById('s-club') && document.getElementById('s-club').classList.contains('on')) {
+            renderClubScreen();
+          }
+        }
+      }
+    } catch (e) {}
+  });
+}
+
+function renderClubScreen() {
+  const body = document.getElementById('club-body');
+  if (!body) return;
+
+  if (!sv.club) {
+    body.innerHTML =
+      `<div class="help-box" style="text-align:center;">` +
+      `<div style="margin-bottom:8px;color:#dfe6e9;">新しいクラブを設立するか、クラブ名を入力して参加しよう！<br><span style="font-size:10px;color:#1dd1a1;">（※友達と同じクラブ名を入力すると同じクラブに入れます）</span></div>` +
+      `<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">` +
+      `<input id="club-new-nm" class="inp-name" style="width:180px;font-size:13px;padding:6px;user-select:auto;-webkit-user-select:auto;" type="text" maxlength="14" placeholder="クラブ名を入力">` +
+      `<button class="sm" style="background:#ff9f43;color:#1e272e;padding:6px 12px;margin:0;" onclick="createOrJoinClub()">🛡️ 設立 / 参加</button>` +
+      `</div>` +
+      `<hr style="border-color:#576574;margin:8px 0;">` +
+      `<div style="font-size:11px;color:#feca57;margin-bottom:4px;">🔥 おすすめ公式クラブ（タップで即参加）</div>` +
+      `<button class="sm" style="background:#0abde3;color:#1e272e;padding:6px 12px;" onclick="joinPresetClub('ブロスタ日本支部')">🇯🇵 ブロスタ日本支部</button>` +
+      `<button class="sm" style="background:#a29bfe;color:#1e272e;padding:6px 12px;" onclick="joinPresetClub('最強ランカー同盟')">👑 最強ランカー同盟</button>` +
+      `<button class="sm" style="background:#1dd1a1;color:#1e272e;padding:6px 12px;" onclick="joinPresetClub('エンジョイ乱闘部')">🎮 エンジョイ乱闘部</button>` +
+      `</div>`;
+  } else {
+    const c = sv.club;
+    if (!Array.isArray(c.members)) c.members = [sv.nm || 'プレイヤー'];
+    if (!Array.isArray(c.logs)) c.logs = [`🛡️ クラブ「${c.name}」へようこそ！`];
+
+    const totalClubTrp = (sv.t || 0) + (c.baseTrp || 1200);
+    const todayStr = new Date().toDateString();
+    const claimedToday = sv.clubRewardDate === todayStr;
+
+    const memHtml = c.members.map(m => {
+      const isMe = (m === (sv.nm || 'プレイヤー'));
+      const clickAttr = isMe
+        ? `openMyProfile('s-club')`
+        : `openOtherProfile('${m.replace(/'/g, '')}','MB-CLUB',null,'s-club')`;
+      return `<button class="sm" style="background:#2f3640;border:1px solid ${isMe ? '#feca57' : '#0abde3'};font-size:10px;padding:3px 7px;" onclick="${clickAttr}">🪪 ${m}</button>`;
+    }).join('');
+
+    body.innerHTML =
+      `<div style="background:#1e272e;border:2px solid #ff9f43;border-radius:8px;padding:8px;margin-bottom:6px;text-align:center;">` +
+      `<div style="font-size:16px;font-weight:bold;color:#feca57;">🛡️ ${c.name}</div>` +
+      `<div style="font-size:11px;color:#1dd1a1;margin:2px 0;">メンバー: ${c.members.length}人 ｜ クラブ総トロフィー: 🏆<b>${totalClubTrp}</b></div>` +
+      `<button class="sm" style="background:${claimedToday ? '#576574' : '#2ecc71'};color:${claimedToday ? '#fff' : '#1e272e'};padding:4px 12px;margin-top:3px;" onclick="claimDailyClubReward()">` +
+      `${claimedToday ? '✔ 本日のクラブ報酬受取済' : '🎁 毎日のクラブ報酬を受け取る (🪙+250 / ⚡+80)'}</button>` +
+      `</div>` +
+      `<div style="margin-bottom:6px;text-align:center;">` +
+      `<div style="font-size:10px;color:#ccc;margin-bottom:2px;">メンバー一覧（タップでプロフィール閲覧）</div>${memHtml}</div>` +
+      `<div id="club-chat" class="help-box" style="max-height:24vh;margin-bottom:6px;">` +
+      c.logs.map(l => `<div style="padding:2px 0;border-bottom:1px solid rgba(255,255,255,0.06);">${l}</div>`).join('') +
+      `</div>` +
+      `<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;">` +
+      `<input id="club-msg-inp" class="inp-name" style="width:190px;font-size:12px;padding:5px;user-select:auto;-webkit-user-select:auto;" type="text" placeholder="チャットを入力" onkeydown="if(event.key==='Enter')postClubChat()">` +
+      `<button class="sm" style="background:#2ecc71;color:#1e272e;margin:0;padding:5px 12px;" onclick="postClubChat()">送信</button>` +
+      `<button class="sm" style="background:#ee5253;margin:0;padding:5px 10px;" onclick="leaveMyClub()">脱退</button>` +
+      `</div>`;
+
+    setTimeout(() => {
+      const chatBox = document.getElementById('club-chat');
+      if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+    }, 30);
+  }
+}
+
+openClub = function() {
+  renderClubScreen();
+  go('s-club');
+  if (sv.club && sv.club.name) {
+    connectClubChannel(sv.club.name);
+  }
+};
+
+function createOrJoinClub() {
+  const inp = document.getElementById('club-new-nm');
+  const nm = (inp && inp.value || '').trim();
+  if (!nm) {
+    alert('クラブ名を入力してください！');
+    return;
+  }
+  const myName = sv.nm || 'プレイヤー';
+  sv.club = {
+    name: nm,
+    baseTrp: 1200,
+    members: [myName, 'サブリーダーBot'],
+    logs: [`🎉 ${myName} がクラブ「${nm}」に参加しました！`]
+  };
+  save();
+  connectClubChannel(nm);
+  renderClubScreen();
+}
+
+createMyClub = createOrJoinClub;
+
+joinPresetClub = function(nm) {
+  const myName = sv.nm || 'プレイヤー';
+  sv.club = {
+    name: nm,
+    baseTrp: 4500,
+    members: ['マスターK', 'エースS', myName],
+    logs: [`👋 ${myName} が「${nm}」に参加しました！`]
+  };
+  save();
+  connectClubChannel(nm);
+  renderClubScreen();
+};
+
+postClubChat = function() {
+  const inp = document.getElementById('club-msg-inp');
+  const txt = (inp && inp.value || '').trim();
+  if (!txt || !sv.club) return;
+  const line = `💬 <b>${sv.nm || 'プレイヤー'}</b>: ${txt}`;
+  sv.club.logs.push(line);
+  if (sv.club.logs.length > 25) sv.club.logs.shift();
+  inp.value = '';
+  save();
+  renderClubScreen();
+
+  if (clubMqttClient && clubMqttClient.connected && currentClubTopic) {
+    clubMqttClient.publish(currentClubTopic, JSON.stringify({ t: 'chat', line: line }));
+  }
+};
+
+function claimDailyClubReward() {
+  const todayStr = new Date().toDateString();
+  if (sv.clubRewardDate === todayStr) {
+    alert('本日のクラブ報酬はすでに受け取り済みです！');
+    return;
+  }
+  sv.clubRewardDate = todayStr;
+  sv.cn = (sv.cn || 0) + 250;
+  sv.pp = (sv.pp || 0) + 80;
+  save();
+  renderClubScreen();
+  alert('🎁 毎日のクラブ報酬（🪙コイン +250 / ⚡PP +80）を受け取りました！');
+}
+
+function leaveMyClub() {
+  if (!confirm('本当にクラブを脱退しますか？')) return;
+  sv.club = null;
+  if (clubMqttClient) { try { clubMqttClient.end(true); } catch (e) {} clubMqttClient = null; }
+  save();
+  renderClubScreen();
+}
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
