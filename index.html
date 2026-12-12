@@ -10788,6 +10788,132 @@ mv = function(c, dx, dy) {
   }
   _origMvCcFix(c, dx, dy);
 };
+// =========================================================
+// ▼ 通信対戦のダメージ上書き防止＆Lv.[object Object]修正パッチ ▼
+// =========================================================
+
+// 1. ゲスト側がホストのHP・死亡状態を上書きしないようにする（ホスト側を唯一の正解にする）
+handleNetData = function(data) {
+  if (!data) return;
+  if (data.peer && data.peer.cd && data.peer.ck) C[data.peer.ck] = Object.assign({}, data.peer.cd);
+  if (data.peers) syncPeerCustomChars(data.peers);
+
+  if (netRole === 'host') {
+    if (data.t === 'join' && data.peer) {
+      const cap = modeCaps[onMode] || 6;
+      if (netPeers.length < cap) netPeers = netPeers.concat(Array(cap - netPeers.length).fill(null));
+      const existIdx = netPeers.findIndex(p => p && p.id === data.peer.id);
+      if (existIdx >= 0) { netPeers[existIdx] = data.peer; broadcastRoomState(); return; }
+      const emptyIdx = netPeers.findIndex(p => !p);
+      if (emptyIdx === -1) { sendNet({ t: 'full', to: data.peer.id }); return; }
+      netPeers[emptyIdx] = data.peer;
+      broadcastRoomState();
+    } else if (data.t === 'move_slot' && data.peer) {
+      const fromIdx = netPeers.findIndex(p => p && p.id === data.id);
+      if (fromIdx >= 0 && !netPeers[data.to]) {
+        netPeers[fromIdx] = null;
+        netPeers[data.to] = data.peer;
+        broadcastRoomState();
+      }
+    } else if (data.t === 'chat') {
+      if (isDuplicateChat(data.mid)) return;
+      addLog('💬 ' + data.nm + ': 「' + data.txt + '」');
+      if (ch[data.slot]) { ch[data.slot].chat = data.txt; ch[data.slot].ct = 140; }
+    } else if (data.t === 'rm_chat') {
+      if (isDuplicateChat(data.mid)) return;
+      appendRoomChat(data.line);
+    } else if (data.t === 'upd_peer' && data.peer) {
+      const idx = netPeers.findIndex(p => p && p.id === data.peer.id);
+      if (idx >= 0) { netPeers[idx] = data.peer; broadcastRoomState(); }
+    } else if (data.t === 'in' && play) {
+      let target = (data.id ? ch.find(c => c && c.ownerId === data.id) : null) || ch[data.slot];
+      if (target && !target.dead) {
+        if (typeof data.x === 'number' && typeof data.y === 'number' && Math.hypot(target.x - data.x, target.y - data.y) < 600) {
+          target.x = data.x; target.y = data.y;
+        } else if (data.dx || data.dy) {
+          mv(target, data.dx, data.dy);
+        }
+        if (data.sh) sht(target, data.tx, data.ty, false);
+        if (data.ul) ult(target, data.tx, data.ty);
+        if (data.gd) gad(target);
+        if (data.hc) hc(target);
+      }
+    }
+  } else if (netRole === 'guest') {
+    if (data.t === 'full' && data.to === myNetId) {
+      document.getElementById('net-st').textContent = '満員のため参加できませんでした';
+    } else if (data.t === 'chat') {
+      if (isDuplicateChat(data.mid)) return;
+      addLog('💬 ' + data.nm + ': 「' + data.txt + '」');
+      if (ch[data.slot]) { ch[data.slot].chat = data.txt; ch[data.slot].ct = 140; }
+    } else if (data.t === 'rm_chat') {
+      if (isDuplicateChat(data.mid)) return;
+      appendRoomChat(data.line);
+    } else if (data.t === 'room_state') {
+      onMode = data.onMode; stg = data.stg;
+      if (data.botDiff) onBotDiff = data.botDiff;
+      if (data.botOn !== undefined) window._onBotEnabled = data.botOn;
+      if (data.botCk !== undefined) window._onBotChar = data.botCk;
+      netPeers = data.peers;
+      mySlot = netPeers.findIndex(p => p && p.id === myNetId);
+      if (mySlot >= 0) {
+        myReady = !!netPeers[mySlot].rdy;
+        if (!inOnlineRoom) { inOnlineRoom = true; go('s-room'); }
+        else if (document.getElementById('s-room').classList.contains('on')) renderRoomUI();
+      }
+    } else if (data.t === 'start' && !play) {
+      startOnlineMatch(data.onMode, data.stg, data.peers);
+    } else if (data.t === 'back_room') {
+      onMode = data.onMode; stg = data.stg; netPeers = data.peers; myReady = false;
+      play = false; over = false; msg.style.display = 'none'; go('s-room'); renderRoomUI();
+    } else if (data.t === 'sync') {
+      if (!play && inOnlineRoom) startOnlineMatch(data.onMode || onMode, data.stg || stg, data.peers || netPeers);
+      if (!play || !ch || ch.length === 0) return;
+
+      data.ch.forEach((sc, i) => {
+        const target = (sc.ownerId ? ch.find(c => c && c.ownerId === sc.ownerId) : null) || ch[i];
+        if (!target) return;
+        const safeLv = (typeof sc.lv === 'number') ? sc.lv : (target.lv || 1);
+        if (target.isP) {
+          const wasDead = target.dead;
+          target.hp = sc.hp;
+          target.mhp = sc.mhp;
+          target.dead = sc.dead;
+          target.ul = sc.ul;
+          target.hc = sc.hc;
+          target.gm = sc.gm;
+          target.lv = safeLv;
+          if (wasDead && !sc.dead) { target.x = sc.x; target.y = sc.y; }
+        } else {
+          const { lv, ...rest } = sc;
+          Object.assign(target, rest);
+          target.lv = safeLv;
+        }
+      });
+
+      bl = (data.bl || []).map(sb => ({ x: sb.x, y: sb.y, r: sb.r, isH: sb.isH, isU: sb.isU, slash: sb.slash, ang: sb.ang, sh: { tm: sb.sh.tm, isP: sb.sh.isP } }));
+      gm = data.gm || [];
+      if (data.ball && ball) Object.assign(ball, data.ball);
+      bB = data.bB; rB = data.rB; bG = data.bG; rG = data.rG; bZ = data.bZ; rZ = data.rZ; gas = data.gas;
+
+      if (data.over && !over) {
+        over = true;
+        msg.innerHTML = data.msg;
+        msg.style.display = 'block';
+        clearTimeout(window._roomBackTmr);
+        window._roomBackTmr = setTimeout(() => returnToRoomAfterMatch(), 3200);
+      }
+    }
+  }
+};
+
+// 2. キャラ生成時（mk）に lvVal が数値以外（オブジェクト等）にならないよう強制ガード
+const _origMkLvSafe = mk;
+mk = function(x, y, col, tm, isP, k, gI, sI, gr, pName, lvVal, ttlVal, isClone, prstVal) {
+  const cleanLv = (typeof lvVal === 'number' && !isNaN(lvVal)) ? lvVal : null;
+  const cleanPrst = (typeof prstVal === 'number' && !isNaN(prstVal)) ? prstVal : undefined;
+  return _origMkLvSafe(x, y, col, tm, isP, k, gI, sI, gr, pName, cleanLv, ttlVal, isClone, cleanPrst);
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
