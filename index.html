@@ -11130,6 +11130,757 @@ function leaveMyClub() {
   save();
   renderClubScreen();
 }
+// =========================================================
+// ▼ キャラ別トロフィー（マスタリー）報酬9段階＆専用アイコン・ピンズ追加 ▼
+// =========================================================
+
+// 1. キャラごとの専用プロフィールアイコン＆ピンズを生成する関数
+function getCharMasteryIcon(ckey) {
+  const c = C[ckey];
+  if (!c) return '🎖️';
+  if (c.evIcon) return c.evIcon;
+  if (c.customLook && (c.customLook.bodyIcon || c.customLook.atkIcon)) {
+    return c.customLook.bodyIcon || c.customLook.atkIcon;
+  }
+  const n = c.n || '';
+  if (n.includes('ドラゴン') || n.includes('竜') || n.includes('バハムート') || n.includes('ドラコ')) return '🐉';
+  if (n.includes('忍者') || n.includes('シノビ') || n.includes('カゼ') || n.includes('レオン') || n.includes('カゲロウ')) return '🥷';
+  if (n.includes('吸血') || n.includes('モーティス') || n.includes('ブラッド') || n.includes('バンパイア') || n.includes('コウモリ')) return '🦇';
+  if (n.includes('天使') || n.includes('エンジェル') || n.includes('セラフ') || n.includes('ヴァルキリー')) return '👼';
+  if (n.includes('死神') || n.includes('リーパー') || n.includes('ネクロ') || n.includes('ハデス')) return '💀';
+  if (n.includes('太陽') || n.includes('ソラリス') || n.includes('アポロン') || n.includes('アマテラス') || n.includes('アンバー')) return '☀️';
+  if (n.includes('雷') || n.includes('ゼウス') || n.includes('ライジン') || n.includes('トール') || n.includes('テスラ')) return '⚡';
+  if (n.includes('氷') || n.includes('フロスト') || n.includes('シヴァ') || n.includes('グレイシア') || n.includes('ルー')) return '❄️';
+  if (n.includes('海') || n.includes('ポセイドン') || n.includes('ネプチューン') || n.includes('ハンク') || n.includes('バズ')) return '🔱';
+  if (n.includes('剣') || n.includes('ケンジ') || n.includes('サムライ') || n.includes('アーサー') || n.includes('ビビ')) return '⚔️';
+  if (n.includes('メカ') || n.includes('8ビット') || n.includes('R-T') || n.includes('サイバー') || n.includes('メグ')) return '🤖';
+  if (n.includes('サボテン') || n.includes('スパイク') || n.includes('スプラウト') || n.includes('アルラウネ')) return '🌺';
+  if (n.includes('クロウ') || n.includes('フェニックス') || n.includes('ガルーダ') || n.includes('グリフォン')) return '🦅';
+  if (n.includes('猫') || n.includes('キット') || n.includes('狐') || n.includes('フェンリル') || n.includes('ケルベロス')) return '🐺';
+  if (n.includes('王') || n.includes('ゴッド') || n.includes('エンペラー') || n.includes('オーディン')) return '👑';
+  if (n.includes('バナナ')) return '🍌';
+  const roleIcons = { 'タンク': '🛡️', 'アタッカー': '⚔️', 'アサシン': '🗡️', 'マークスマン': '🎯', 'スロワー': '💣', 'サポート': '💚', 'コントローラー': '🌀' };
+  return roleIcons[getRole(c)] || '⭐';
+}
+
+const charMasterySteps = [
+  { trp: 30,  rank: 'ブロンズⅠ',   label: '🪙 コイン +150', cn: 150, pp: 0 },
+  { trp: 60,  rank: 'ブロンズⅡ',   label: '⚡ パワーポイント +80', cn: 0, pp: 80 },
+  { trp: 100, rank: 'シルバーⅠ',   label: '🏷️ 専用称号【〇〇の極み】＆ 🪙+300', cn: 300, pp: 0, type: 'ttl1' },
+  { trp: 150, rank: 'シルバーⅡ',   label: '🖼️ 専用プロフィールアイコン解放！', cn: 0, pp: 0, type: 'icon' },
+  { trp: 200, rank: 'ゴールドⅠ',   label: '😀 専用エモートピンズ ＆ ⚡+200', cn: 0, pp: 200, type: 'pin' },
+  { trp: 250, rank: 'ゴールドⅡ',   label: '✨ 専用スキン「マスタリー真紅」＆ 🪙+600', cn: 600, pp: 0, type: 'csk' },
+  { trp: 350, rank: 'ダイヤⅠ',     label: '🌟 専用URスキン解放！', cn: 0, pp: 0, type: 'UR' },
+  { trp: 500, rank: 'マスター',     label: '🌈 専用LRスキン ＆ 🪙+1500', cn: 1500, pp: 0, type: 'LR' },
+  { trp: 750, rank: '伝説の極み',   label: '💠 専用ULRスキン ＆ 🏷️【〇〇・真の支配者】', cn: 0, pp: 0, type: 'ULR' }
+];
+
+// 2. キャラ別報酬の受け取り処理
+function claimCharMasteryStep(ckey, stepIdx) {
+  const c = C[ckey];
+  const st = charMasterySteps[stepIdx];
+  if (!c || !st) return;
+  const curTrp = (sv.c && sv.c[ckey]) || 0;
+  if (curTrp < st.trp) {
+    alert(`このキャラのトロフィーが足りません！（必要: ${st.trp}🏆 / 現在: ${curTrp}🏆）`);
+    return;
+  }
+  if (!sv.cmDone) sv.cmDone = {};
+  const keyId = `${ckey}_${st.trp}`;
+  if (sv.cmDone[keyId]) return;
+
+  sv.cmDone[keyId] = true;
+  if (st.cn) sv.cn = (sv.cn || 0) + st.cn;
+  if (st.pp) sv.pp = (sv.pp || 0) + st.pp;
+
+  const iconEm = getCharMasteryIcon(ckey);
+  let msgTxt = `🎉 「${c.n}」マスタリー報酬（${st.rank}）を獲得しました！\n`;
+
+  if (st.type === 'ttl1') {
+    const tName = `${c.n}の極み`;
+    if (!sv.ttl.includes(tName)) sv.ttl.push(tName);
+    sv.curTtl = tName;
+    msgTxt += `🏷️ 称号【${tName}】を装備しました！`;
+  } else if (st.type === 'icon') {
+    if (!sv.unlockedIcons) sv.unlockedIcons = [];
+    const badgeStr = `${iconEm}${c.n.slice(0, 2)}`;
+    if (!sv.unlockedIcons.includes(iconEm)) sv.unlockedIcons.push(iconEm);
+    if (!sv.unlockedIcons.includes(badgeStr)) sv.unlockedIcons.push(badgeStr);
+    sv.photo = badgeStr;
+    msgTxt += `🖼️ 専用アイコン「${badgeStr}」を解放＆プロフィール写真にセットしました！`;
+  } else if (st.type === 'pin') {
+    if (!sv.pins) sv.pins = ['👍', '😡', '😭', '👑'];
+    if (!sv.pins.includes(iconEm)) sv.pins.push(iconEm);
+    msgTxt += `😀 専用エモートピンズ「 ${iconEm} 」を獲得しました！（ピンズ設定から装備可能）`;
+  } else if (st.type === 'csk') {
+    if (!sv.csk) sv.csk = {};
+    sv.csk[ckey] = true;
+    ck = ckey; skk = 'char_m';
+    msgTxt += `✨ 専用スキン「${c.n}専用真紅」を解放＆装備しました！`;
+  } else if (st.type === 'UR' || st.type === 'LR' || st.type === 'ULR') {
+    const skId = `sp_${ckey}_${st.type}`;
+    if (skins[skId]) {
+      if (!sv.sk.includes(skId)) sv.sk.push(skId);
+      ck = ckey; skk = skId;
+      msgTxt += `🎨 専用スキン「${skins[skId].n}」を解放＆装備しました！`;
+    } else {
+      sv.cn += 1000;
+      msgTxt += `🪙 コイン +1000 を獲得しました！`;
+    }
+    if (st.type === 'ULR') {
+      const tName2 = `${c.n}・真の支配者`;
+      if (!sv.ttl.includes(tName2)) sv.ttl.push(tName2);
+      sv.curTtl = tName2;
+    }
+  }
+
+  save();
+  openRoad();
+  alert(msgTxt);
+}
+
+// 3. トロフィー報酬画面（openRoad）を「総トロ報酬」＋「キャラ別マスタリー9段階報酬（キャラ選択切替付き）」に拡張
+window._roadSelChar = null;
+openRoad = function() {
+  document.getElementById('rd-tt').textContent = sv.t || 0;
+  if (!sv.cmDone) sv.cmDone = {};
+  const targetCk = (window._roadSelChar && C[window._roadSelChar]) ? window._roadSelChar : (ck || 'bal');
+  const cObj = C[targetCk] || C.bal;
+  const cTrp = (sv.c && sv.c[targetCk]) || 0;
+  const cIcon = getCharMasteryIcon(targetCk);
+
+  // 所持キャラのプルダウン（トロフィー高い順）
+  const ownedList = [...(sv.unlocked || ['bal', 'shg', 'snp'])].filter(k => C[k]).sort((a, b) => ((sv.c && sv.c[b]) || 0) - ((sv.c && sv.c[a]) || 0));
+  const charOpts = ownedList.map(k => `<option value="${k}" ${k === targetCk ? 'selected' : ''}>${C[k].n} (🏆${(sv.c && sv.c[k]) || 0})</option>`).join('');
+
+  const stepRowsHtml = charMasterySteps.map((st, idx) => {
+    const claimed = !!sv.cmDone[`${targetCk}_${st.trp}`];
+    const reached = cTrp >= st.trp;
+    const descTxt = st.label.replace('〇〇', cObj.n);
+    const btnBg = claimed ? '#576574' : (reached ? '#2ecc71' : '#34495e');
+    const btnCol = (!claimed && reached) ? '#1e272e' : '#fff';
+    const btnTxt = claimed ? '✔受取済' : (reached ? '🎁受取！' : `🔒${st.trp}🏆`);
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #576574;background:${reached && !claimed ? 'rgba(46,204,113,0.16)' : 'transparent'};">` +
+      `<div style="font-size:11px;"><b style="color:#feca57;">${st.trp}🏆 (${st.rank})</b>：${descTxt}</div>` +
+      `<button class="sm" style="background:${btnBg};color:${btnCol};padding:4px 10px;margin:0;white-space:nowrap;" onclick="claimCharMasteryStep('${targetCk}',${idx})">${btnTxt}</button></div>`;
+  }).join('');
+
+  const rl = document.getElementById('road-list');
+  rl.innerHTML =
+    `<h4>🎖️ キャラ別トロフィー報酬（全9段階・専用アイコン＆スキン）</h4>` +
+    `<div style="background:#2f3640;padding:8px;border-radius:8px;border:1px solid #feca57;margin-bottom:8px;">` +
+    `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;margin-bottom:6px;">` +
+    `<span style="font-size:12px;font-weight:bold;color:#48dbfb;">キャラ選択: <select onchange="window._roadSelChar=this.value;openRoad();" style="padding:3px 6px;border-radius:6px;font-weight:bold;background:#1e272e;color:#feca57;">${charOpts}</select></span>` +
+    `<span style="font-size:12px;font-weight:bold;color:#feca57;">専用アイコン: ${cIcon} ｜ 現在: 🏆<b>${cTrp}</b></span>` +
+    `</div>` +
+    stepRowsHtml +
+    `</div>` +
+    `<h4>🏆 総トロフィー達成報酬</h4>` +
+    `・<b>100🏆</b>：スキン「極光」＆称号【百戦錬磨の戦士】 ${sv.t >= 100 ? '<span style="color:#1dd1a1;">[達成済!]</span>' : ''}<br>` +
+    `・<b>250🏆</b>：スキン「神話」＆称号【神話の英雄】 ${sv.t >= 250 ? '<span style="color:#1dd1a1;">[達成済!]</span>' : ''}<br>` +
+    `・<b>500🏆</b>：スキン「覇王神」＆称号【絶対覇王神】 ${sv.t >= 500 ? '<span style="color:#1dd1a1;">[達成済!]</span>' : ''}<br>` +
+    `・<b>750🏆</b>：スキン「星雲の覇者」＆称号【星雲の支配者】 ${sv.t >= 750 ? '<span style="color:#1dd1a1;">[達成済!]</span>' : ''}<br>` +
+    `・<b>1000🏆</b>：スキン「宇宙創世神」＆称号【次元を超えし者】 ${sv.t >= 1000 ? '<span style="color:#1dd1a1;">[達成済!]</span>' : ''}<br>` +
+    `・<b>1500🏆</b>：スキン「ブロスタ王」＆称号【真のブロスタ王】 ${sv.t >= 1500 ? '<span style="color:#1dd1a1;">[達成済!]</span>' : ''}` +
+    `<h4>🏷️ 所持称号（タップで装備）</h4>` +
+    sv.ttl.map(t => `<button class="sm" style="background:${sv.curTtl === t ? '#2ecc71;color:#1e272e' : '#576574'}" onclick="sv.curTtl='${t}';save();openRoad();">${t}</button>`).join('');
+
+  go('s-road');
+};
+
+// 4. プロフィール画面のアイコン選択欄にも「獲得したキャラ専用アイコン」を自動表示！
+const _origRenderProfileScreenMastery = renderProfileScreen;
+renderProfileScreen = function(p, backScr) {
+  _origRenderProfileScreenMastery(p, backScr);
+  if (p.isMe && sv.unlockedIcons && sv.unlockedIcons.length > 0) {
+    const emListEl = document.getElementById('prof-emoji-list');
+    if (emListEl) {
+      const extraBtns = sv.unlockedIcons.map(ic =>
+        `<button class="sm" style="padding:3px 6px;font-size:13px;margin:1px;border:1px solid #1dd1a1;background:${p.photo === ic ? '#feca57;color:#1e272e' : '#1e272e'};" onclick="setProfileEmoji('${ic}')">${ic}</button>`
+      ).join('');
+      emListEl.innerHTML += `<div style="width:100%;font-size:10px;color:#1dd1a1;margin-top:3px;">🎖️ 獲得済みキャラ専用アイコン:</div>` + extraBtns;
+    }
+  }
+};
+// =========================================================
+// ▼ 総トロフィー報酬 全15段階（限定アイコン・キャラ確定・ULRスキン対応） ▼
+// =========================================================
+
+const totalTrophySteps = [
+  { trp: 30,   label: '🪙 コイン +300', cn: 300, pp: 0 },
+  { trp: 60,   label: '⚡ パワーポイント +120', cn: 0, pp: 120 },
+  { trp: 100,  label: '🎨 スキン「極光」＆ 🏷️【百戦錬磨の戦士】', sk: 'r100', ttl: '百戦錬磨の戦士' },
+  { trp: 150,  label: '🖼️ 限定アイコン「🏆王者」＆ 🪙+500', cn: 500, icon: '🏆王者' },
+  { trp: 200,  label: '🎁 未所持キャラ確定解放チケット', type: 'char' },
+  { trp: 250,  label: '🎨 スキン「神話」＆ 🏷️【神話の英雄】', sk: 'r250', ttl: '神話の英雄' },
+  { trp: 350,  label: '😀 限定ピンズ「🏆」＆ ⚡+300', pp: 300, pin: '🏆' },
+  { trp: 500,  label: '🎨 スキン「覇王神」＆ 🏷️【絶対覇王神】', sk: 'r500', ttl: '絶対覇王神' },
+  { trp: 650,  label: '🖼️ 限定アイコン「☄️流星」＆ 🪙+1200', cn: 1200, icon: '☄️流星' },
+  { trp: 750,  label: '🎨 スキン「星雲の覇者」＆ 🏷️【星雲の支配者】', sk: 'r750', ttl: '星雲の支配者' },
+  { trp: 1000, label: '🎨 スキン「宇宙創世神」＆ 🏷️【次元を超えし者】＆ 🎁キャラ解放', sk: 'r1000', ttl: '次元を超えし者', type: 'char' },
+  { trp: 1500, label: '🎨 スキン「ブロスタ王」＆ 🏷️【真のブロスタ王】', sk: 'r1500', ttl: '真のブロスタ王' },
+  { trp: 2000, label: '🖼️ 限定アイコン「🪐銀河帝王」＆ 🪙+3000 ＆ ⚡+1000', cn: 3000, pp: 1000, icon: '🪐銀河' },
+  { trp: 3000, label: '💠 ランダムULR（究極レア）スキン確定解放！', type: 'ulr' },
+  { trp: 5000, label: '🖼️ 最高峰アイコン「🌌創世神」＆ 🏷️【MINI BRAWLの創造神】＆ 🪙+10000', cn: 10000, icon: '🌌創世', ttl: 'MINI BRAWLの創造神' }
+];
+
+function claimTotalTrophyStep(idx) {
+  const st = totalTrophySteps[idx];
+  if (!st) return;
+  if ((sv.t || 0) < st.trp) {
+    alert(`総トロフィーが足りません！（必要: ${st.trp}🏆 / 現在: ${sv.t || 0}🏆）`);
+    return;
+  }
+  if (!sv.ttDone) sv.ttDone = {};
+  if (sv.ttDone[st.trp]) return;
+
+  sv.ttDone[st.trp] = true;
+  if (st.cn) sv.cn = (sv.cn || 0) + st.cn;
+  if (st.pp) sv.pp = (sv.pp || 0) + st.pp;
+
+  let extraMsg = '';
+  if (st.sk) {
+    if (!sv.sk.includes(st.sk)) sv.sk.push(st.sk);
+    skk = st.sk;
+  }
+  if (st.ttl) {
+    if (!sv.ttl.includes(st.ttl)) sv.ttl.push(st.ttl);
+    sv.curTtl = st.ttl;
+  }
+  if (st.icon) {
+    if (!sv.unlockedIcons) sv.unlockedIcons = [];
+    if (!sv.unlockedIcons.includes(st.icon)) sv.unlockedIcons.push(st.icon);
+    sv.photo = st.icon;
+    extraMsg += `\n🖼️ 限定アイコン「${st.icon}」をプロフィール写真に装備しました！`;
+  }
+  if (st.pin) {
+    if (!sv.pins) sv.pins = ['👍', '😡', '😭', '👑'];
+    if (!sv.pins.includes(st.pin)) sv.pins.push(st.pin);
+  }
+  if (st.type === 'char') {
+    const gotCk = unlockRandomChar(true);
+    if (gotCk && C[gotCk]) {
+      extraMsg += `\n🎁 新キャラ「${C[gotCk].n}」を解放しました！`;
+    } else {
+      sv.cn += 1500;
+      extraMsg += `\n🪙 全キャラ所持済みのためコイン +1500 を獲得しました！`;
+    }
+  }
+  if (st.type === 'ulr') {
+    const ulrPool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === 'ULR' && !skins[k].isEvent && k !== 'banana');
+    if (ulrPool.length > 0) {
+      const pick = ulrPool[Math.floor(Math.random() * ulrPool.length)];
+      sv.sk.push(pick);
+      extraMsg += `\n💠 究極ULRスキン「${skins[pick].n}」を獲得しました！`;
+    } else {
+      sv.cn += 5000;
+      extraMsg += `\n🪙 コイン +5000 を獲得しました！`;
+    }
+  }
+
+  save();
+  openRoad();
+  alert(`🏆 総トロフィー ${st.trp}🏆 達成報酬を獲得しました！\n${st.label}${extraMsg}`);
+}
+
+const _origOpenRoadMastery = openRoad;
+openRoad = function() {
+  _origOpenRoadMastery();
+  if (!sv.ttDone) sv.ttDone = {};
+  const rl = document.getElementById('road-list');
+  if (!rl) return;
+
+  const totalStepsHtml = totalTrophySteps.map((st, idx) => {
+    const claimed = !!sv.ttDone[st.trp];
+    const reached = (sv.t || 0) >= st.trp;
+    const btnBg = claimed ? '#576574' : (reached ? '#feca57' : '#34495e');
+    const btnCol = (!claimed && reached) ? '#1e272e' : '#fff';
+    const btnTxt = claimed ? '✔受取済' : (reached ? '🎁受取！' : `🔒${st.trp}🏆`);
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #576574;background:${reached && !claimed ? 'rgba(254,202,87,0.18)' : 'transparent'};">` +
+      `<div style="font-size:11px;"><b style="color:#48dbfb;">${st.trp}🏆</b>：${st.label}</div>` +
+      `<button class="sm" style="background:${btnBg};color:${btnCol};padding:4px 10px;margin:0;white-space:nowrap;" onclick="claimTotalTrophyStep(${idx})">${btnTxt}</button></div>`;
+  }).join('');
+
+  const newTotalSection =
+    `<h4>🏆 総トロフィー達成報酬（全15段階・限定アイコン＆ULRスキン）</h4>` +
+    `<div style="background:#2f3640;padding:8px;border-radius:8px;border:1px solid #48dbfb;margin-bottom:8px;">` +
+    totalStepsHtml +
+    `</div>`;
+
+  // 既存の「<h4>🏆 総トロフィー達成報酬</h4>...」ブロックを新しい15段階ロードに差し替え
+  rl.innerHTML = rl.innerHTML.replace(/<h4>🏆 総トロフィー達成報酬<\/h4>[\s\S]*?(?=<h4>🏷️ 所持称号)/, newTotalSection);
+};
+// =========================================================
+// ▼ 本家ブロスタ風 ミッション28種（デイリー/シーズン/キャラ・モード指定＆大量XP） ▼
+// =========================================================
+
+// 1. 試合中の詳細行動（ウルト回数・ガジェ回数・キャラ別勝利/撃破・モード別勝利/撃破・デイリー進捗）を記録
+function ensureMissionProgress() {
+  const todayStr = new Date().toDateString();
+  if (!sv.dailyMs || sv.dailyMs.date !== todayStr) {
+    sv.dailyMs = {
+      date: todayStr,
+      wins: 0, kills: 0, dmg: 0, ults: 0, gads: 0, plays: 0,
+      done: {}
+    };
+  }
+  if (!sv.msProg) {
+    sv.msProg = {
+      ults: 0, gads: 0, plays: 0,
+      charWins: {}, charKills: {},
+      modeWins: {}, modeKills: {}
+    };
+  }
+}
+ensureMissionProgress();
+
+const _origUltMs = ult;
+ult = function(sh, tx, ty) {
+  const prevUl = sh ? sh.ul : 0;
+  _origUltMs(sh, tx, ty);
+  if (sh && sh.isP && prevUl >= 100 && sh.ul === 0) {
+    ensureMissionProgress();
+    sv.dailyMs.ults = (sv.dailyMs.ults || 0) + 1;
+    sv.msProg.ults = (sv.msProg.ults || 0) + 1;
+  }
+};
+
+const _origGadMs = gad;
+gad = function(c) {
+  const prevGd = c ? c.gd : 0;
+  _origGadMs(c);
+  if (c && c.isP && c.gd < prevGd) {
+    ensureMissionProgress();
+    sv.dailyMs.gads = (sv.dailyMs.gads || 0) + 1;
+    sv.msProg.gads = (sv.msProg.gads || 0) + 1;
+  }
+};
+
+const _origHitMs = hit;
+hit = function(att, tgt, raw) {
+  const wasAlive = tgt && !tgt.dead;
+  _origHitMs(att, tgt, raw);
+  if (att && att.isP) {
+    ensureMissionProgress();
+    const dealt = Math.max(1, Math.round(raw));
+    sv.dailyMs.dmg = (sv.dailyMs.dmg || 0) + dealt;
+    if (wasAlive && tgt && tgt.dead) {
+      sv.dailyMs.kills = (sv.dailyMs.kills || 0) + 1;
+      const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+      sv.msProg.charKills[att.k] = (sv.msProg.charKills[att.k] || 0) + 1;
+      sv.msProg.modeKills[curMd] = (sv.msProg.modeKills[curMd] || 0) + 1;
+    }
+  }
+};
+
+const _origEndMs = end;
+end = function(txt, rank) {
+  const wasOver = over;
+  _origEndMs(txt, rank);
+  if (!wasOver) {
+    ensureMissionProgress();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const win = (curMd === 'royale' || curMd === 'color_br')
+      ? (rank && rank <= 3)
+      : (txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇'));
+
+    sv.dailyMs.plays = (sv.dailyMs.plays || 0) + 1;
+    sv.msProg.plays = (sv.msProg.plays || 0) + 1;
+    if (win) {
+      sv.dailyMs.wins = (sv.dailyMs.wins || 0) + 1;
+      sv.msProg.charWins[ck] = (sv.msProg.charWins[ck] || 0) + 1;
+      sv.msProg.modeWins[curMd] = (sv.msProg.modeWins[curMd] || 0) + 1;
+    }
+    save();
+  }
+};
+
+// 2. 本家ブロスタ風 ミッション全28種定義
+const brawlMissions = [
+  // ▼ デイリーミッション（毎日0:00リセット・8種）
+  { id: 'd_play3', cat: 'daily', tag: '📋 デイリー', name: '本日バトルを3回プレイする', getCur: () => sv.dailyMs.plays || 0, goal: 3, xp: 200, cn: 100, pp: 30 },
+  { id: 'd_win1',  cat: 'daily', tag: '📋 デイリー', name: '本日バトルで1回勝利する', getCur: () => sv.dailyMs.wins || 0, goal: 1, xp: 250, cn: 120, pp: 40 },
+  { id: 'd_win3',  cat: 'daily', tag: '📋 デイリー', name: '本日バトルで3回勝利する', getCur: () => sv.dailyMs.wins || 0, goal: 3, xp: 350, cn: 200, pp: 60 },
+  { id: 'd_k5',    cat: 'daily', tag: '📋 デイリー', name: '本日敵を5体撃破する', getCur: () => sv.dailyMs.kills || 0, goal: 5, xp: 200, cn: 100, pp: 30 },
+  { id: 'd_k15',   cat: 'daily', tag: '📋 デイリー', name: '本日敵を15体撃破する', getCur: () => sv.dailyMs.kills || 0, goal: 15, xp: 350, cn: 220, pp: 70 },
+  { id: 'd_d2000', cat: 'daily', tag: '📋 デイリー', name: '本日2,000ダメージを与える', getCur: () => sv.dailyMs.dmg || 0, goal: 2000, xp: 200, cn: 100, pp: 30 },
+  { id: 'd_ult3',  cat: 'daily', tag: '📋 デイリー', name: '本日必殺技（ウルト）を3回使う', getCur: () => sv.dailyMs.ults || 0, goal: 3, xp: 200, cn: 100, pp: 30 },
+  { id: 'd_gad2',  cat: 'daily', tag: '📋 デイリー', name: '本日ガジェットを2回使う', getCur: () => sv.dailyMs.gads || 0, goal: 2, xp: 200, cn: 100, pp: 30 },
+
+  // ▼ シーズンミッション（キャラ指定・モード指定・大量XP・12種）
+  { id: 's_gem5',   cat: 'season', tag: '💎 モード指定', name: '「エメラルドハント」で5回勝利する', getCur: () => (sv.msProg.modeWins.gem || 0), goal: 5, xp: 500, cn: 300, pp: 100 },
+  { id: 's_br5',    cat: 'season', tag: '☠️ モード指定', name: '「バトロワ / カラフルバトロワ」で5回上位入賞', getCur: () => ((sv.msProg.modeWins.royale || 0) + (sv.msProg.modeWins.color_br || 0)), goal: 5, xp: 500, cn: 300, pp: 100 },
+  { id: 's_ball5',  cat: 'season', tag: '⚽ モード指定', name: '「ブロストライカー（サッカー）」で5回勝利する', getCur: () => (sv.msProg.modeWins.ball || 0), goal: 5, xp: 500, cn: 300, pp: 100 },
+  { id: 's_ko5',    cat: 'season', tag: '💀 モード指定', name: '「ノックアウト / デュエル」で5回勝利する', getCur: () => ((sv.msProg.modeWins.ko || 0) + (sv.msProg.modeWins.duel || 0) + (sv.msProg.modeWins.duel3 || 0)), goal: 5, xp: 500, cn: 300, pp: 100 },
+  { id: 's_heist5', cat: 'season', tag: '💰 モード指定', name: '「ハイスト / ホットゾーン」で5回勝利する', getCur: () => ((sv.msProg.modeWins.heist || 0) + (sv.msProg.modeWins.zone || 0)), goal: 5, xp: 500, cn: 300, pp: 100 },
+  { id: 's_c_bal',  cat: 'season', tag: '⚔️ キャラ指定', name: '「バランス型 または シェリー」で5回勝利する', getCur: () => ((sv.msProg.charWins.bal || 0) + (sv.msProg.charWins.shl || 0)), goal: 5, xp: 500, cn: 250, pp: 90 },
+  { id: 's_c_clt',  cat: 'season', tag: '⚔️ キャラ指定', name: '「コルト または スナイパー」で敵を15体撃破する', getCur: () => ((sv.msProg.charKills.clt || 0) + (sv.msProg.charKills.snp || 0)), goal: 15, xp: 500, cn: 250, pp: 90 },
+  { id: 's_c_edg',  cat: 'season', tag: '⚔️ キャラ指定', name: '「エドガー または モーティス」で敵を15体撃破する', getCur: () => ((sv.msProg.charKills.edg || 0) + (sv.msProg.charKills.mrt || 0)), goal: 15, xp: 500, cn: 300, pp: 100 },
+  { id: 's_ult25',  cat: 'season', tag: '⚡ アクション', name: '必殺技（ウルト）を累計25回発動する', getCur: () => (sv.msProg.ults || 0), goal: 25, xp: 500, cn: 300, pp: 100 },
+  { id: 's_gad20',  cat: 'season', tag: '🟢 アクション', name: 'ガジェットを累計20回使用する', getCur: () => (sv.msProg.gads || 0), goal: 20, xp: 500, cn: 300, pp: 100 },
+  { id: 's_play30', cat: 'season', tag: '📅 シーズン',   name: 'バトルを合計30回プレイする', getCur: () => (sv.msProg.plays || 0), goal: 30, xp: 600, cn: 450, pp: 150 },
+  { id: 's_d50k',   cat: 'season', tag: '💥 シーズン',   name: '累計50,000ダメージを与える', getCur: () => (sv.st.dmg || 0), goal: 50000, xp: 800, cn: 600, pp: 200 },
+
+  // ▼ やり込み実績（称号・限定アイコン・限定ピンズ・8種）
+  { id: 'k10',   cat: 'ach', tag: '🏆 実績', name: '敵を合計10体撃破する', getCur: () => (sv.st.kills || 0), goal: 10, xp: 200, cn: 200, pp: 60 },
+  { id: 'k50',   cat: 'ach', tag: '🏆 実績', name: '敵を合計50体撃破する', getCur: () => (sv.st.kills || 0), goal: 50, xp: 400, cn: 500, pp: 150 },
+  { id: 'k200',  cat: 'ach', tag: '🏆 実績', name: '敵を合計200体撃破する', getCur: () => (sv.st.kills || 0), goal: 200, xp: 800, cn: 1500, pp: 400, ttl: '百人斬りの覇王' },
+  { id: 'k500',  cat: 'ach', tag: '🏆 実績', name: '敵を合計500体撃破する', getCur: () => (sv.st.kills || 0), goal: 500, xp: 1200, cn: 3000, pp: 800, ttl: '戦場の死神王', icon: '💀死神' },
+  { id: 'w20',   cat: 'ach', tag: '🏆 実績', name: 'バトルで合計20回勝利する', getCur: () => (sv.st.wins || 0), goal: 20, xp: 600, cn: 1000, pp: 300, ttl: '常勝の英雄' },
+  { id: 'w100',  cat: 'ach', tag: '🏆 実績', name: 'バトルで合計100回勝利する', getCur: () => (sv.st.wins || 0), goal: 100, xp: 1500, cn: 4000, pp: 1000, ttl: '百勝の伝説神', pin: '🔥' },
+  { id: 'st10',  cat: 'ach', tag: '🏆 実績', name: '10連勝を達成する', getCur: () => (sv.st.maxStreak || 0), goal: 10, xp: 1000, cn: 2000, pp: 500, ttl: '無敗の伝説' },
+  { id: 'hc10',  cat: 'ach', tag: '🏆 実績', name: 'ハイパーチャージを10回発動', getCur: () => (sv.st.hcs || 0), goal: 10, xp: 500, cn: 450, pp: 150, icon: '⚡HC極' }
+];
+
+// 3. ミッション画面（本家ブロスタ風の3タブ切り替え＆一括受取＆XPバー進捗表示）
+window._msTab = 'all';
+openMissions = function() {
+  ensureMissionProgress();
+  if (!sv.st) sv.st = { kills: 0, wins: 0, dmg: 0, hcs: 0, streak: 0, maxStreak: 0 };
+  if (!sv.msDone) sv.msDone = {};
+
+  const isClaimed = (m) => m.cat === 'daily' ? !!sv.dailyMs.done[m.id] : !!sv.msDone[m.id];
+  const claimableList = brawlMissions.filter(m => !isClaimed(m) && m.getCur() >= m.goal);
+
+  const statsEl = document.getElementById('ms-stats');
+  statsEl.innerHTML =
+    `<div style="margin-bottom:4px;">累計撃破: <b>${sv.st.kills || 0}</b> ｜ 勝利: <b>${sv.st.wins || 0}</b> ｜ 最高連勝: <b>${sv.st.maxStreak || 0}</b> ｜ 🎫パスXP: <b>${sv.psXp || 0}</b></div>` +
+    `<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;">` +
+    `<button class="sm" style="background:${window._msTab === 'all' ? '#feca57;color:#1e272e' : '#34495e'};margin:0;" onclick="window._msTab='all';openMissions();">すべて(${brawlMissions.length})</button>` +
+    `<button class="sm" style="background:${window._msTab === 'daily' ? '#1dd1a1;color:#1e272e' : '#34495e'};margin:0;" onclick="window._msTab='daily';openMissions();">📋 デイリー(毎日更新)</button>` +
+    `<button class="sm" style="background:${window._msTab === 'season' ? '#0abde3;color:#1e272e' : '#34495e'};margin:0;" onclick="window._msTab='season';openMissions();">📅 シーズン</button>` +
+    `<button class="sm" style="background:${window._msTab === 'ach' ? '#ff9ff3;color:#1e272e' : '#34495e'};margin:0;" onclick="window._msTab='ach';openMissions();">🏆 実績</button>` +
+    (claimableList.length > 0 ? `<button class="sm" style="background:#2ecc71;color:#1e272e;margin:0;" onclick="claimAllMissions()">🎁 達成済を一括受取(${claimableList.length}件)</button>` : '') +
+    `</div>`;
+
+  const ml = document.getElementById('ms-list');
+  ml.innerHTML = '';
+
+  const filtered = brawlMissions.filter(m => window._msTab === 'all' || m.cat === window._msTab);
+  // 受取可能 → 進行中 → 受取済 の順に自動ソート
+  filtered.sort((a, b) => {
+    const ca = isClaimed(a) ? 2 : (a.getCur() >= a.goal ? 0 : 1);
+    const cb = isClaimed(b) ? 2 : (b.getCur() >= b.goal ? 0 : 1);
+    return ca - cb;
+  });
+
+  filtered.forEach(m => {
+    const cur = m.getCur();
+    const done = isClaimed(m);
+    const canClaim = !done && cur >= m.goal;
+    const pct = Math.min(100, Math.round((Math.min(cur, m.goal) / m.goal) * 100));
+
+    const row = document.createElement('div');
+    row.style.cssText = `display:flex;justify-content:space-between;align-items:center;padding:7px;border-bottom:1px solid #576574;background:${canClaim ? 'rgba(46,204,113,0.18)' : 'transparent'};`;
+    row.innerHTML =
+      `<div style="flex:1;padding-right:8px;">` +
+      `<span style="font-size:10px;background:#2f3640;color:#48dbfb;padding:1px 6px;border-radius:4px;font-weight:bold;">${m.tag}</span> ` +
+      `<b>${m.name}</b><br>` +
+      `<div style="background:#2f3640;height:8px;border-radius:4px;margin:4px 0;overflow:hidden;border:1px solid #576574;">` +
+      `<div style="background:${canClaim ? '#2ecc71' : '#feca57'};width:${pct}%;height:100%;"></div></div>` +
+      `<span style="font-size:10px;color:#feca57;">進捗: ${Math.min(cur, m.goal)} / ${m.goal} ｜ 報酬: 🎫+${m.xp || 0}XP 🪙${m.cn || 0} ⚡${m.pp || 0}` +
+      `${m.ttl ? ' 🏷️【' + m.ttl + '】' : ''}${m.icon ? ' 🖼️アイコン[' + m.icon + ']' : ''}${m.pin ? ' 😀ピンズ[' + m.pin + ']' : ''}</span></div>`;
+
+    const btn = document.createElement('button');
+    btn.className = 'sm';
+    btn.style.background = done ? '#576574' : (canClaim ? '#2ecc71' : '#34495e');
+    btn.style.color = canClaim ? '#1e272e' : '#fff';
+    btn.style.whiteSpace = 'nowrap';
+    btn.textContent = done ? '✔受取済' : (canClaim ? '🎁受取！' : `${pct}%`);
+    btn.onclick = () => {
+      if (!canClaim) return;
+      applySingleMissionReward(m);
+      save();
+      openMissions();
+    };
+    row.appendChild(btn);
+    ml.appendChild(row);
+  });
+
+  go('s-ms');
+};
+
+function applySingleMissionReward(m) {
+  if (m.cat === 'daily') sv.dailyMs.done[m.id] = true;
+  else sv.msDone[m.id] = true;
+
+  sv.psXp = (sv.psXp || 0) + (m.xp || 0);
+  sv.cn = (sv.cn || 0) + (m.cn || 0);
+  sv.pp = (sv.pp || 0) + (m.pp || 0);
+  if (m.ttl && !sv.ttl.includes(m.ttl)) { sv.ttl.push(m.ttl); sv.curTtl = m.ttl; }
+  if (m.icon) {
+    if (!sv.unlockedIcons) sv.unlockedIcons = [];
+    if (!sv.unlockedIcons.includes(m.icon)) sv.unlockedIcons.push(m.icon);
+  }
+  if (m.pin) {
+    if (!sv.pins) sv.pins = ['👍', '😡', '😭', '👑'];
+    if (!sv.pins.includes(m.pin)) sv.pins.push(m.pin);
+  }
+}
+
+function claimAllMissions() {
+  ensureMissionProgress();
+  const isClaimed = (m) => m.cat === 'daily' ? !!sv.dailyMs.done[m.id] : !!sv.msDone[m.id];
+  const targets = brawlMissions.filter(m => !isClaimed(m) && m.getCur() >= m.goal);
+  if (targets.length === 0) return;
+
+  let totXp = 0, totCn = 0, totPp = 0;
+  targets.forEach(m => {
+    applySingleMissionReward(m);
+    totXp += (m.xp || 0);
+    totCn += (m.cn || 0);
+    totPp += (m.pp || 0);
+  });
+  save();
+  openMissions();
+  alert(`🎉 ミッション ${targets.length}件 を一括受け取りしました！\n🎫 パスXP +${totXp} ｜ 🪙 コイン +${totCn} ｜ ⚡ PP +${totPp}`);
+}
+// =========================================================
+// ▼ 本家ブロスタ（Brawl Stars）完全リメイク UI＆演出パック ▼
+// =========================================================
+
+// 1. 本家ブロスタ風 CSS（ロイヤルブルー背景・太縁取り・立体イエローボタン・ランク色）を自動注入
+(function injectBrawlStarsStyle() {
+  const st = document.createElement('style');
+  st.textContent = `
+    body {
+      background: radial-gradient(circle at 50% 30%, #2563eb 0%, #1e3a8a 60%, #0f172a 100%) !important;
+      font-family: 'Arial Black', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif !important;
+    }
+    .scr {
+      background: linear-gradient(180deg, #1d4ed8 0%, #1e3a8a 100%) !important;
+      border: 3px solid #0f172a !important;
+      box-shadow: 0 8px 0 #0f172a, 0 12px 24px rgba(0,0,0,0.65) !important;
+    }
+    #s1 {
+      background: radial-gradient(circle at 50% 42%, #3b82f6 0%, #1d4ed8 55%, #172554 100%) !important;
+    }
+    .btn {
+      background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%) !important;
+      color: #1e1b18 !important;
+      border: 3px solid #000 !important;
+      box-shadow: 0 5px 0 #000 !important;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.6);
+      letter-spacing: 0.5px;
+      transition: transform 0.08s, box-shadow 0.08s;
+    }
+    .btn:active {
+      transform: translateY(3px) !important;
+      box-shadow: 0 2px 0 #000 !important;
+    }
+    .sm {
+      border: 2px solid #000 !important;
+      box-shadow: 0 3px 0 #000 !important;
+      border-radius: 8px !important;
+    }
+    .sm:active {
+      transform: translateY(2px) !important;
+      box-shadow: 0 1px 0 #000 !important;
+    }
+    .crd {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%) !important;
+      border: 2.5px solid #334155 !important;
+      box-shadow: 0 3px 0 #000 !important;
+    }
+    .crd.sel {
+      background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%) !important;
+      border-color: #fde047 !important;
+      color: #fff !important;
+      text-shadow: 1px 1px 0 #000;
+    }
+    #bs-drawer {
+      position: fixed; top: 0; right: 0; width: 240px; height: 100dvh;
+      background: linear-gradient(180deg, #1e3a8a 0%, #0f172a 100%);
+      border-left: 3px solid #000; z-index: 9999; padding: 14px 10px;
+      display: none; flex-direction: column; gap: 6px; overflow-y: auto;
+      box-shadow: -8px 0 24px rgba(0,0,0,0.8);
+    }
+    #bs-intro {
+      position: fixed; inset: 0; z-index: 9998; pointer-events: none;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, rgba(14,165,233,0.92) 0%, rgba(15,23,42,0.95) 50%, rgba(239,68,68,0.92) 100%);
+    }
+  `;
+  document.head.appendChild(st);
+})();
+
+// 2. 右上ハンバーガーメニュー（☰）＆バトル開始「VS BRAWL!」カットインオーバーレイ生成
+const bsDrawer = document.createElement('div');
+bsDrawer.id = 'bs-drawer';
+bsDrawer.innerHTML =
+  `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">` +
+  `<span style="color:#fde047;font-size:15px;">☰ メニュー</span>` +
+  `<button class="sm" style="background:#ef4444;padding:3px 9px;" onclick="toggleBsDrawer(false)">✕</button></div>` +
+  `<button class="sm" style="background:#38bdf8;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openMyProfile()">🪪 マイプロフィール</button>` +
+  `<button class="sm" style="background:#f472b6;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openDex()">📚 ブロウラー図鑑</button>` +
+  `<button class="sm" style="background:#facc15;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openPinSet()">😀 ピンズ（エモート）編成</button>` +
+  `<button class="sm" style="background:#60a5fa;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openStats()">📊 バトル戦績＆履歴</button>` +
+  `<button class="sm" style="background:#34d399;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openDailyModal()">📅 毎日ログイン報酬</button>` +
+  `<button class="sm" style="background:#2dd4bf;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openAccounts()">👥 アカウント切替・作成</button>` +
+  `<button class="sm" style="background:#4ade80;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openFriends()">🤝 フレンドリスト</button>` +
+  `<button class="sm" style="background:#fb923c;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openClub()">🛡️ クラブコミュニティ</button>` +
+  `<button class="sm" style="background:#a78bfa;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);go('s-help')">📖 操作ガイド</button>` +
+  `<button class="sm" style="background:#94a3b8;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openSet()">⚙️ ゲーム設定・音量</button>`;
+document.body.appendChild(bsDrawer);
+
+function toggleBsDrawer(show) {
+  bsDrawer.style.display = show ? 'flex' : 'none';
+}
+
+const bsIntro = document.createElement('div');
+bsIntro.id = 'bs-intro';
+document.body.appendChild(bsIntro);
+
+function showBrawlVsIntro() {
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+  if (curMd === 'train') return;
+  const blue = ch.filter(c => c && !c.isClone && (c.tm === 'blue' || c.isP)).slice(0, 3);
+  const red = ch.filter(c => c && !c.isClone && c.tm !== 'blue' && !c.isP).slice(0, 3);
+
+  const mkBadge = (c) =>
+    `<div style="background:#0f172a;border:2px solid #fff;border-radius:10px;padding:6px 10px;text-align:center;min-width:84px;">` +
+    `<div style="width:38px;height:38px;border-radius:50%;background:${c.col || '#0abde3'};border:2px solid #fff;margin:0 auto 3px auto;display:flex;align-items:center;justify-content:center;font-size:12px;">${(c.c ? c.c.n : '').slice(0, 3)}</div>` +
+    `<div style="font-size:11px;color:#fde047;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px;">${c.nm}</div>` +
+    `<div style="font-size:9px;color:#38bdf8;">${c.c ? c.c.n : ''}</div></div>`;
+
+  bsIntro.innerHTML =
+    `<div style="font-size:14px;color:#fde047;margin-bottom:6px;text-shadow:2px 2px 0 #000;">${modeNames[curMd] || curMd} ｜ ${stgNames[stg] || stg}</div>` +
+    `<div style="display:flex;gap:8px;justify-content:center;margin-bottom:8px;">${blue.map(mkBadge).join('')}</div>` +
+    `<div style="font-size:38px;color:#fde047;text-shadow:4px 4px 0 #000, -2px -2px 0 #ef4444;letter-spacing:2px;margin:2px 0;">⚔️ BRAWL! ⚔️</div>` +
+    `<div style="display:flex;gap:8px;justify-content:center;margin-top:8px;">${red.map(mkBadge).join('')}</div>`;
+  bsIntro.style.display = 'flex';
+  setTimeout(() => { bsIntro.style.display = 'none'; }, 1350);
+}
+
+// 3. ロビー画面（#s1）を本家ブロスタ風のレイアウトへ再構築
+function buildBrawlStarsLobby() {
+  const s1 = document.getElementById('s1');
+  if (!s1 || s1.dataset.bsBuilt) return;
+  s1.dataset.bsBuilt = '1';
+
+  s1.innerHTML =
+    // 上段バー：左にプロフィール＆トロフィーロード、右にコイン・PP・ガチバ・ハンバーガーメニュー
+    `<div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:4px;margin-bottom:4px;">` +
+      `<div style="display:flex;align-items:center;gap:6px;">` +
+        `<div id="bs-lob-av" onclick="openMyProfile()" style="cursor:pointer;"></div>` +
+        `<div style="text-align:left;">` +
+          `<div style="display:flex;align-items:center;gap:4px;">` +
+            `<input id="p-name" class="inp-name" style="width:115px;padding:2px 6px;font-size:12px;border:2px solid #000;" type="text" maxlength="10" placeholder="名前" onchange="updName(this.value)">` +
+            `<span id="lob-ttl" style="background:#fde047;color:#000;padding:2px 6px;border-radius:6px;font-size:10px;">【新人】</span>` +
+          `</div>` +
+          `<div onclick="openRoad()" style="cursor:pointer;background:#0f172a;border:2px solid #f59e0b;border-radius:8px;padding:2px 8px;margin-top:2px;font-size:11px;color:#fde047;display:inline-block;">` +
+            `🏆 <span id="tt">0</span> <span style="font-size:9px;color:#38bdf8;">(報酬ロード▶)</span>` +
+          `</div>` +
+        `</div>` +
+      `</div>` +
+      `<div style="display:flex;align-items:center;gap:4px;">` +
+        `<div style="background:#0f172a;border:2px solid #000;border-radius:10px;padding:3px 8px;font-size:11px;text-align:right;">` +
+          `<div>🪙 <span id="cn" style="color:#fde047;">0</span> ｜ ⚡<span id="pp-cnt" style="color:#e879f9;">0</span></div>` +
+          `<div style="font-size:10px;color:#f472b6;">⚔️<span id="rk-disp">ブロンズⅠ</span></div>` +
+        `</div>` +
+        `<button class="sm" style="background:#1e293b;color:#fff;font-size:18px;padding:5px 10px;margin:0;" onclick="toggleBsDrawer(true)">☰</button>` +
+      `</div>` +
+    `</div>` +
+
+    // 中央エリア：左に「ブロウラー・ショップ・ガチャ」、中央に「選択中キャラ台座」、右に「イベント・フレンド・クラブ」
+    `<div style="display:flex;justify-content:space-between;align-items:center;width:100%;flex:1;gap:6px;margin:4px 0;">` +
+      `<div style="display:flex;flex-direction:column;gap:6px;width:96px;">` +
+        `<button class="sm" style="background:linear-gradient(180deg,#38bdf8,#0284c7);color:#fff;padding:8px 4px;margin:0;font-size:11px;" onclick="uiChar();go('s3')">👊 ブロウラー<br><span id="bs-unl-cnt" style="font-size:9px;color:#fde047;">3体所持</span></button>` +
+        `<button class="sm" style="background:linear-gradient(180deg,#f472b6,#db2777);color:#fff;padding:8px 4px;margin:0;font-size:11px;" onclick="openShop()">🛒 ショップ</button>` +
+        `<button class="sm" style="background:linear-gradient(180deg,#facc15,#ca8a04);color:#000;padding:8px 4px;margin:0;font-size:11px;" onclick="openGacha()">⭐ ガチャ</button>` +
+      `</div>` +
+
+      `<div onclick="uiChar();go('s3')" style="cursor:pointer;flex:1;max-width:250px;background:radial-gradient(circle,rgba(56,189,248,0.28) 0%,rgba(15,23,42,0.75) 100%);border:3px solid #38bdf8;border-radius:18px;padding:10px 8px;text-align:center;box-shadow:0 6px 0 #000;">` +
+        `<div id="bs-rank-badge" style="display:inline-block;background:#cd7f32;color:#fff;border:2px solid #000;border-radius:10px;padding:1px 10px;font-size:10px;margin-bottom:4px;">RANK 1</div>` +
+        `<div id="lob-avatar" style="width:74px;height:74px;border-radius:50%;background:#0abde3;border:4px solid #fff;box-shadow:0 4px 0 #000;margin:0 auto 4px auto;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:16px;text-shadow:1px 1px 2px #000;">BAL</div>` +
+        `<div id="lob-cname" style="font-size:15px;font-weight:bold;color:#fde047;text-shadow:1px 1px 0 #000;">バランス型 (Lv.1)</div>` +
+        `<div id="lob-ctrp" style="font-size:11px;color:#38bdf8;font-weight:bold;">🏆 0 ｜ 👆タップで変更</div>` +
+      `</div>` +
+
+      `<div style="display:flex;flex-direction:column;gap:6px;width:96px;">` +
+        `<button class="sm" style="background:linear-gradient(180deg,#fb923c,#ea580c);color:#fff;padding:8px 4px;margin:0;font-size:11px;" onclick="openEvent()">🎪 イベント</button>` +
+        `<button class="sm" style="background:linear-gradient(180deg,#4ade80,#16a34a);color:#000;padding:8px 4px;margin:0;font-size:11px;" onclick="openFriends()">🤝 フレンド</button>` +
+        `<button class="sm" style="background:linear-gradient(180deg,#a78bfa,#7c3aed);color:#fff;padding:8px 4px;margin:0;font-size:11px;" onclick="openClub()">🛡️ クラブ</button>` +
+      `</div>` +
+    `</div>` +
+
+    // 下段バー：左にブロスタパス＆ミッション、右にモード選択＆巨大PLAYボタン＆ガチバトル
+    `<div style="display:flex;justify-content:space-between;align-items:stretch;width:100%;gap:6px;margin-top:4px;flex-wrap:wrap;">` +
+      `<div style="display:flex;gap:5px;flex:1;min-width:190px;">` +
+        `<div onclick="openPass()" style="cursor:pointer;flex:1;background:linear-gradient(180deg,#f59e0b,#b45309);border:2.5px solid #000;box-shadow:0 4px 0 #000;border-radius:10px;padding:5px 7px;text-align:left;">` +
+          `<div style="font-size:11px;color:#fff;text-shadow:1px 1px 0 #000;">🎫 ブロスタパス</div>` +
+          `<div id="bs-pass-tier" style="font-size:10px;color:#fef08a;">Tier 1 (0/100 XP)</div>` +
+          `<div style="background:#0f172a;height:6px;border-radius:4px;margin-top:3px;overflow:hidden;"><div id="bs-pass-bar" style="background:#4ade80;width:0%;height:100%;"></div></div>` +
+        `</div>` +
+        `<div onclick="openMissions()" style="cursor:pointer;flex:1;background:linear-gradient(180deg,#8b5cf6,#5b21b6);border:2.5px solid #000;box-shadow:0 4px 0 #000;border-radius:10px;padding:5px 7px;text-align:left;">` +
+          `<div style="font-size:11px;color:#fff;text-shadow:1px 1px 0 #000;">🎯 ミッション</div>` +
+          `<div id="bs-ms-badge" style="font-size:10px;color:#fde047;">報酬を確認！</div>` +
+        `</div>` +
+      `</div>` +
+
+      `<div style="display:flex;gap:5px;align-items:center;flex:1.3;min-width:230px;">` +
+        `<div onclick="startPlayFlow()" style="cursor:pointer;flex:1;background:#0f172a;border:2.5px solid #38bdf8;box-shadow:0 4px 0 #000;border-radius:10px;padding:5px 8px;text-align:left;">` +
+          `<div style="font-size:9px;color:#38bdf8;">イベント・モード選択 ▲</div>` +
+          `<div id="lob-mode-info" style="font-size:11px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">💎 エメラルド</div>` +
+        `</div>` +
+        `<button class="btn" style="margin:0;padding:10px 18px;font-size:16px;white-space:nowrap;" onclick="quickPlay()">▶ バトル！</button>` +
+        `<button class="sm" style="background:linear-gradient(180deg,#e879f9,#a21caf);color:#fff;padding:10px 8px;margin:0;font-size:11px;white-space:nowrap;" onclick="startRanked()">⚔️ガチバ</button>` +
+      `</div>` +
+    `</div>`;
+}
+buildBrawlStarsLobby();
+
+// 4. ロビー情報のリアルタイム同期（ブロスタパス進捗バー・ランク色・所持キャラ数・アバター写真）
+const _origApplyPrefsBs = applyPrefs;
+applyPrefs = function() {
+  buildBrawlStarsLobby();
+  _origApplyPrefsBs();
+
+  const avEl = document.getElementById('bs-lob-av');
+  if (avEl && typeof renderAvatarHtml === 'function') {
+    avEl.innerHTML = renderAvatarHtml(sv.photo || '😎', sv.nm, 42);
+  }
+  const ttlEl = document.getElementById('lob-ttl');
+  if (ttlEl) ttlEl.textContent = `【${sv.curTtl || '新人ブロウラー'}】`;
+
+  const unlEl = document.getElementById('bs-unl-cnt');
+  if (unlEl) unlEl.textContent = `${(sv.unlocked || []).length} / ${Object.keys(C).length}体`;
+
+  // ブロスタパス進捗バー更新
+  const xp = sv.psXp || 0;
+  const tier = Math.min(20, Math.floor(xp / 100) + 1);
+  const remXp = xp % 100;
+  const ptEl = document.getElementById('bs-pass-tier');
+  const pbEl = document.getElementById('bs-pass-bar');
+  if (ptEl) ptEl.textContent = `Tier ${tier}/20 (${remXp}/100)`;
+  if (pbEl) pbEl.style.width = `${tier >= 20 ? 100 : remXp}%`;
+
+  // ランク色バッジ更新
+  const ct = (sv.c && sv.c[ck]) || 0;
+  const rkBadge = document.getElementById('bs-rank-badge');
+  if (rkBadge) {
+    const rCol = ct >= 500 ? '#e879f9' : (ct >= 300 ? '#ef4444' : (ct >= 200 ? '#38bdf8' : (ct >= 100 ? '#facc15' : (ct >= 40 ? '#94a3b8' : '#d97706'))));
+    rkBadge.style.background = rCol;
+    rkBadge.textContent = `RANK ${Math.floor(ct / 25) + 1} ・ ${rnk(ct)}`;
+  }
+
+  // 未受取ミッション数のバッジ表示
+  const msBadge = document.getElementById('bs-ms-badge');
+  if (msBadge && typeof brawlMissions !== 'undefined') {
+    ensureMissionProgress();
+    const isCl = (m) => m.cat === 'daily' ? !!sv.dailyMs.done[m.id] : !!sv.msDone[m.id];
+    const readyCnt = brawlMissions.filter(m => !isCl(m) && m.getCur() >= m.goal).length;
+    msBadge.innerHTML = readyCnt > 0 ? `<span style="color:#4ade80;">🎁 受取可能 ${readyCnt}件！</span>` : '進行中を確認';
+  }
+};
+applyPrefs();
+
+// 5. バトル開始時に本家ブロスタ風「VS BRAWL!」カットインを表示
+const _origResetBsIntro = reset;
+reset = function() {
+  _origResetBsIntro();
+  showBrawlVsIntro();
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
