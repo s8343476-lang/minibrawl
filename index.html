@@ -3037,7 +3037,7 @@ function initMqtt(onReady) {
   const connectBroker = (idx = 0) => {
     const brokers = [
       'wss://broker.emqx.io' + ':8084/mqtt',
-      'wss://https://hivemq.com' + ':8884/mqtt',
+      'wss://hivemq.com' + ':8884/mqtt',
       'wss://test.mosquitto.org' + ':8081'
     ];
     if (idx >= brokers.length) {
@@ -13361,17 +13361,17 @@ function rollLuckyDailyReward(minRar = 0) {
 const dailyRewardList14 = [
   { day: 1,  txt: '🪙 コイン +300 ＋ 🎲運試しスタードロップ', fn: () => { sv.cn = (sv.cn || 0) + 300; return rollLuckyDailyReward(0); } },
   { day: 2,  txt: '⚡ パワーポイント +120 ＋ 💎ジュエルチップ +100', fn: () => { sv.pp = (sv.pp || 0) + 120; sv.bling = (sv.bling || 0) + 100; return '確定ボーナス受取！'; } },
-  { day: 3,  txt: '🎲【運試しDAY】コイン 300〜2,000枚 ランダム抽選！', fn: () => { const pool =; const got = pool[Math.floor(Math.random() * pool.length)]; sv.cn = (sv.cn || 0) + got; return `🎰 抽選結果：🪙 コイン +${got} 枚大当たり！`; } },
+  { day: 3,  txt: '🎲【運試しDAY】コイン 300〜2,000枚 ランダム抽選！', fn: () => { const pool = new Array(300, 500, 800, 1200, 2000); const got = pool[Math.floor(Math.random() * pool.length)]; sv.cn = (sv.cn || 0) + got; return `🎰 抽選結果：🪙 コイン +${got} 枚大当たり！`; } },
   { day: 4,  txt: '💠 クレジット +80 ＋ 🎲運試しスタードロップ', fn: () => { sv.cred = (sv.cred || 0) + 80; return rollLuckyDailyReward(0); } },
   { day: 5,  txt: '🎪 イベントpt +50 ＋ 💎ジュエルチップ +200', fn: () => { sv.evPt = (sv.evPt || 0) + 50; sv.bling = (sv.bling || 0) + 200; return 'イベント＆ジュエル受取！'; } },
-  { day: 6,  txt: '🎲【運試しDAY】PP 150〜1,000 ランダム抽選！', fn: () => { const pool =; const got = pool[Math.floor(Math.random() * pool.length)]; sv.pp = (sv.pp || 0) + got; return `🎰 抽選結果：⚡ パワーポイント +${got} 獲得！`; } },
+  { day: 6,  txt: '🎲【運試しDAY】PP 150〜1,000 ランダム抽選！', fn: () => { const pool = new Array(150, 300, 500, 750, 1000); const got = pool[Math.floor(Math.random() * pool.length)]; sv.pp = (sv.pp || 0) + got; return `🎰 抽選結果：⚡ パワーポイント +${got} 獲得！`; } },
   { day: 7,  txt: '👑【7日達成】限定スキン「7日皆勤王冠」＋ 🔴ウルトラ以上確定抽選！', fn: () => { if (!sv.sk.includes('login_crown')) sv.sk.push('login_crown'); return rollLuckyDailyReward(3); } },
   { day: 8,  txt: '🪙 コイン +600 ＋ 🎲運試しスタードロップ', fn: () => { sv.cn = (sv.cn || 0) + 600; return rollLuckyDailyReward(1); } },
   { day: 9,  txt: '💎 ジュエルチップ +300 ＋ 💠クレジット +100', fn: () => { sv.bling = (sv.bling || 0) + 300; sv.cred = (sv.cred || 0) + 100; return 'ジュエル＆クレジット獲得！'; } },
   { day: 10, txt: '🎲【超運試し】50%で未所持キャラ解放 / 50%で🪙2,500！', fn: () => { if (Math.random() < 0.5) { const k = unlockRandomChar(true); if (k && C[k]) return `🎉 大当たり！新ブロウラー「${C[k].n}」解放！！`; } sv.cn = (sv.cn || 0) + 2500; return '🪙 コイン +2,500 枚獲得！'; } },
   { day: 11, txt: '⚡ パワーポイント +350 ＋ 🎲運試しスタードロップ', fn: () => { sv.pp = (sv.pp || 0) + 350; return rollLuckyDailyReward(1); } },
   { day: 12, txt: '🎪 イベントpt +100 ＋ 💎ジュエルチップ +450', fn: () => { sv.evPt = (sv.evPt || 0) + 100; sv.bling = (sv.bling || 0) + 450; return 'イベント＆ジュエル大量獲得！'; } },
-  { day: 13, txt: '🎲【運試しDAY】ジュエルチップ 300〜2,000 ランダム抽選！', fn: () => { const pool =; const got = pool[Math.floor(Math.random() * pool.length)]; sv.bling = (sv.bling || 0) + got; return `🎰 抽選結果：💎 ジュエルチップ +${got} 獲得！`; } },
+  { day: 13, txt: '🎲【運試しDAY】ジュエルチップ 300〜2,000 ランダム抽選！', fn: () => { const pool = new Array(300, 500, 800, 1200, 2000); const got = pool[Math.floor(Math.random() * pool.length)]; sv.bling = (sv.bling || 0) + got; return `🎰 抽選結果：💎 ジュエルチップ +${got} 獲得！`; } },
   { day: 14, txt: '💠【14日皆勤】ULRスキン or 未所持キャラ確定 ＋ 🪙3000 ＆ 💎1500', fn: () => {
     sv.cn = (sv.cn || 0) + 3000; sv.bling = (sv.bling || 0) + 1500;
     const ulrPool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === 'ULR' && !skins[k].isEvent && k !== 'banana');
