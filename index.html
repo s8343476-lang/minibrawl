@@ -12338,6 +12338,743 @@ openShop = function() {
     `</div>` +
     `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">${cardsHtml}</div>`;
 };
+// =========================================================
+// ▼ 本家ブロスタ完全再現 アルティメット拡張パック【第1回 / 全5回】 ▼
+// =========================================================
+
+// 1. 新ギア3種追加（シールドバリア・ビジョン透視・超リロード）
+Object.assign(gears, {
+  shield_hp: '❤️シールド(満タン時バリア+40)',
+  vision_hit: '👁️ビジョン(攻撃命中で草透視2秒)',
+  super_rld: '⚡超リロード(装填速度+20%)'
+});
+
+// 2. バフィー（💎）の本格チャージ＆発動強化＋HC固有強化
+const _origHitUltimate1 = hit;
+hit = function(att, tgt, raw) {
+  // ❤️シールドギアの追加バリア吸収
+  if (tgt && tgt._gearShield > 0 && raw > 0) {
+    const abs = Math.min(tgt._gearShield, raw);
+    tgt._gearShield -= abs;
+    raw -= abs;
+    if (raw <= 0) {
+      pp.push({ x: tgt.x, y: tgt.y - 22, t: '❤️バリア吸収!', l: 25, c: '#38bdf8' });
+      return;
+    }
+  }
+  _origHitUltimate1(att, tgt, raw);
+
+  if (att && tgt && !tgt.dead) {
+    // 👁️ビジョンギア：攻撃命中した敵を2.5秒間（80F）草むら内でも透視
+    if (hasGr(att, 'vision_hit')) {
+      tgt._visionRevealed = 80;
+    }
+    // 💎バフィーゲージ蓄積
+    if (!att.dead && (att.bfyt || 0) <= 0) {
+      att.bfy = Math.min(1, (att.bfy || 0) + raw * 0.0045);
+    }
+  }
+};
+
+// バフィーボタン（#bb）の表示更新＆効果強化
+buffy = function(c) {
+  if (!c || c.dead || over || (c.bfy || 0) < 1 || (c.bfyt || 0) > 0) return;
+  c.bfy = 0;
+  c.bfyt = 300; // 10秒間バフィー状態
+  c.hp = c.mhp;
+  c.am = c.mam;
+  c.shd = 120;
+  c.brn = 0; c.slw = 0; c.stn = 0; c.psnT = 0;
+  spawnPtc(c.x, c.y, '#00f2fe', 30, 9);
+  pp.push({ x: c.x, y: c.y - 38, t: '💎BUFFY OVERDRIVE!!', l: 55, c: '#00f2fe' });
+};
+
+// 3. ハイパーチャージ（HC）発動時の固有強化＆ウルト超進化
+const _origUltHcEx = ult;
+ult = function(sh, tx, ty) {
+  const isH = sh && sh.hct > 0;
+  if (isH && sh && !sh.dead && sh.ul >= 100) {
+    // HC中はウルト威力がさらに強化され、周囲に紫炎衝撃波を同時発生
+    sh.hp = Math.min(sh.mhp, sh.hp + Math.round(sh.mhp * 0.25));
+    ch.forEach(e => {
+      if (!e.dead && e.tm !== sh.tm && Math.hypot(e.x - sh.x, e.y - sh.y) < 170) {
+        hit(sh, e, Math.round(28 * sh.mul));
+        e.stn = Math.max(e.stn || 0, 20);
+      }
+    });
+    pp.push({ x: sh.x, y: sh.y - 42, t: '⚡HYPER ULT!!', l: 40, c: '#e056fd' });
+  }
+  _origUltHcEx(sh, tx, ty);
+};
+
+// 4. サッカー延長戦（OVERTIME! 壁全破壊サドンデス）＆本家風アナウンスバナー
+window._bsBanner = { txt: '', col: '#fde047', t: 0 };
+function showBsAnnounce(txt, col = '#fde047', dur = 75) {
+  window._bsBanner = { txt, col, t: dur };
+}
+
+window._overtimeActive = false;
+const _origResetOt = reset;
+reset = function() {
+  _origResetOt();
+  window._overtimeActive = false;
+  window._bsBanner = { txt: '', col: '#fde047', t: 0 };
+  ch.forEach(c => {
+    if (c) {
+      c._gearShield = hasGr(c, 'shield_hp') ? 40 : 0;
+      c._visionRevealed = 0;
+    }
+  });
+};
+
+const _origUpdUlt1 = upd;
+upd = function() {
+  if (window._bsBanner && window._bsBanner.t > 0) window._bsBanner.t--;
+
+  if (play && !over) {
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+
+    // サッカー60秒経過（tmr >= 5400）で同点なら「OVERTIME!（壁全破壊延長戦）」突入！
+    if (curMd === 'ball' && !window._overtimeActive && tmr >= 5400) {
+      if (bG !== rG) {
+        end(bG > rG ? '青チームの勝利！⚽' : '赤チームの勝利！⚽');
+        return;
+      } else {
+        window._overtimeActive = true;
+        wl = []; bwl = []; // マップの壁がすべて崩壊！
+        showBsAnnounce('🔥 OVERTIME! 壁全破壊サドンデス！ 🔥', '#ff6b6b', 110);
+        addLog('🔥 延長戦突入！すべての壁が崩壊した！');
+      }
+    }
+
+    // バフィー自動蓄積・バフィー中の超リロード＆状態異常無効・シールド自動再生・超リロードギア
+    ch.forEach(c => {
+      if (!c || c.dead) return;
+      if (c._visionRevealed > 0) c._visionRevealed--;
+      if ((c.bfyt || 0) > 0) {
+        c.bfyt--;
+        c.am = c.mam;
+        c.brn = 0; c.slw = 0; c.stn = 0; c.psnT = 0;
+        c.spdB = Math.max(c.spdB, 5);
+      } else {
+        c.bfy = Math.min(1, (c.bfy || 0) + 0.0018);
+      }
+      if (hasGr(c, 'super_rld') && c.am < c.mam) {
+        c.rl += (c.rs || 1.0) * 0.22;
+      }
+      if (hasGr(c, 'shield_hp') && c.hp >= c.mhp && c.hd <= 0 && tmr % 20 === 0) {
+        c._gearShield = Math.min(40, (c._gearShield || 0) + 4);
+      }
+    });
+
+    // バフィーボタンUI更新
+    const bbEl = document.getElementById('bb');
+    if (bbEl && pl) {
+      const pct = Math.floor((pl.bfy || 0) * 100);
+      bbEl.textContent = (pl.bfyt || 0) > 0 ? '発動中' : (pct >= 100 ? '💎発動!' : `💎${pct}%`);
+      bbEl.classList.toggle('hc-ready', pct >= 100 || (pl.bfyt || 0) > 0);
+    }
+  }
+
+  _origUpdUlt1();
+};
+
+// 5. 足元3色リング（ウルト黄・HC紫炎・ガジェ緑）＆中央アナウンス＆緑毒ガス霧描画
+const _origDrwUlt1 = drw;
+drw = function() {
+  _origDrwUlt1();
+  if (!play) return;
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+
+  ctx.save();
+  ctx.translate(-cam.x, -cam.y);
+
+  // 全キャラの足元に本家ブロスタ式の「ウルト・HC・ガジェ」サークルを描画
+  ch.forEach(c => {
+    if (!c || c.dead) return;
+    const al = (curMd === 'royale' || curMd === 'color_br' || curMd === 'duel') ? c.isP : (pl ? c.tm === pl.tm : c.tm === 'blue');
+    if (!al && inB(c) && !(pl && (hasGr(pl, 'vis') || pl.visT > 0)) && !(c._visionRevealed > 0)) return;
+
+    // 👁️ビジョンギアで透視中の敵を赤枠表示
+    if (!al && inB(c) && c._visionRevealed > 0) {
+      ctx.strokeStyle = '#ff4757'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 6, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 黄色リング：ウルト準備完了
+    if (c.ul >= 100) {
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 4, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 紫炎リング：ハイパーチャージ準備完了または発動中
+    if (c.lv >= 11 && (c.hc >= 100 || c.hct > 0)) {
+      ctx.strokeStyle = '#e056fd'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 8 + Math.sin(tmr * 0.25) * 2, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 緑ドット：ガジェット残りあり
+    if (c.gd > 0) {
+      ctx.fillStyle = '#2ecc71';
+      ctx.beginPath(); ctx.arc(c.x, c.y + c.r + 5, 4, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+
+  ctx.restore();
+
+  // 画面中央の本家風アナウンスバナー（OVERTIME! など）
+  if (window._bsBanner && window._bsBanner.t > 0) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(140, 95, 520, 44);
+    ctx.strokeStyle = window._bsBanner.col;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(140, 95, 520, 44);
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = window._bsBanner.col;
+    ctx.fillText(window._bsBanner.txt, 400, 117);
+    ctx.restore();
+  }
+};
+// =========================================================
+// ▼ 本家ブロスタ完全再現 アルティメット拡張パック【第2回 / 全5回】 ▼
+// =========================================================
+
+// 1. デュエル（3体交代戦）の「ウルトゲージ引き継ぎ（本家完全再現）」
+const _origHitDuel3Carry = hit;
+hit = function(att, tgt, raw) {
+  const wasAlive = tgt && !tgt.dead;
+  const savedUl = tgt ? (tgt.ul || 0) : 0;
+  const savedHc = tgt ? (tgt.hc || 0) : 0;
+  _origHitDuel3Carry(att, tgt, raw);
+
+  if (wasAlive && tgt && tgt.dead && md === 'duel3') {
+    if (tgt.tm === 'blue' && pl && !pl.dead) {
+      pl.ul = savedUl;
+      pl.hc = savedHc;
+      addLog(`⚡ 前のキャラからウルト ${Math.floor(savedUl)}% を引き継ぎました！`);
+    } else if (tgt.tm === 'red') {
+      const nextEn = ch.find(c => c && c.tm === 'red' && !c.dead);
+      if (nextEn) {
+        nextEn.ul = savedUl;
+        nextEn.hc = savedHc;
+      }
+    }
+  }
+};
+
+// 2. ノックアウト・バトロワで自分が倒された後の「観戦カメラ切替」機能
+window._specTarget = null;
+function switchSpectateTarget() {
+  const aliveList = ch.filter(c => c && !c.dead && !c.isClone);
+  if (aliveList.length === 0) return;
+  const curIdx = aliveList.indexOf(window._specTarget);
+  window._specTarget = aliveList[(curIdx + 1) % aliveList.length];
+  addLog(`🎥 観戦中: ${window._specTarget.nm} (${window._specTarget.c ? window._specTarget.c.n : ''})`);
+}
+
+const _origDrwSpec = drw;
+drw = function() {
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+  const canSpec = play && !over && pl && pl.dead && (curMd === 'ko' || curMd === 'royale' || curMd === 'color_br');
+  if (canSpec) {
+    if (!window._specTarget || window._specTarget.dead) {
+      const allies = ch.filter(c => c && !c.dead && !c.isClone && c.tm === pl.tm);
+      window._specTarget = allies[0] || ch.find(c => c && !c.dead && !c.isClone) || pl;
+    }
+    if (window._specTarget && window._specTarget !== pl) {
+      // カメラを観戦対象へ一時的に向ける
+      const realPl = pl;
+      pl = window._specTarget;
+      _origDrwSpec();
+      pl = realPl;
+
+      // 画面上部に「🎥 観戦中（タップで視点切替）」バナーを描画
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(230, 42, 340, 28);
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+      ctx.strokeRect(230, 42, 340, 28);
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillStyle = '#fde047';
+      ctx.textAlign = 'center';
+      ctx.fillText(`🎥 観戦中: ${window._specTarget.nm}（画面タップでカメラ切替）`, 400, 60);
+      ctx.restore();
+      return;
+    }
+  } else {
+    window._specTarget = null;
+  }
+  _origDrwSpec();
+};
+
+cv.addEventListener('click', () => {
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+  if (play && !over && pl && pl.dead && (curMd === 'ko' || curMd === 'royale' || curMd === 'color_br')) {
+    switchSpectateTarget();
+  }
+});
+
+// 3. ガチバトル「ランク昇格報酬ロード（ランクスタードロップ）」
+const rankedRewardSteps = [
+  { pt: 120,  rank: 'シルバーⅠ',   label: '⭐ ランクスタードロップ ＋ 🪙300', cn: 300, bling: 150 },
+  { pt: 450,  rank: 'ゴールドⅠ',   label: '⭐ ランクスタードロップ ＋ 💎300 ＋ ⚡150', cn: 0, pp: 150, bling: 300 },
+  { pt: 1000, rank: 'ダイヤⅠ',     label: '🌟 ダイヤ昇格報酬：💎600 ＋ 💠クレジット200', cred: 200, bling: 600 },
+  { pt: 1900, rank: 'エリートⅠ',   label: '🟣 エリート昇格報酬：💎1000 ＋ 🏷️【エリートランカー】', bling: 1000, ttl: 'エリートランカー' },
+  { pt: 3000, rank: 'レジェンドⅠ', label: '🔴 レジェンド昇格報酬：💎2000 ＋ 🖼️アイコン[🔴伝説]', bling: 2000, icon: '🔴伝説' },
+  { pt: 4500, rank: 'マスター',     label: '👑 マスター到達報酬：💎5000 ＋ 🏷️【ガチバトルマスター】', bling: 5000, ttl: 'ガチバトルマスター' }
+];
+
+function claimRankedRewardStep(idx) {
+  const st = rankedRewardSteps[idx];
+  if (!st) return;
+  if ((sv.rkPt || 0) < st.pt) {
+    alert(`ガチバポイントが足りません！（必要: ${st.pt}pt / 現在: ${sv.rkPt || 0}pt）`);
+    return;
+  }
+  if (!sv.rkDone) sv.rkDone = {};
+  if (sv.rkDone[st.pt]) return;
+
+  sv.rkDone[st.pt] = true;
+  if (st.cn) sv.cn = (sv.cn || 0) + st.cn;
+  if (st.pp) sv.pp = (sv.pp || 0) + st.pp;
+  if (st.cred) sv.cred = (sv.cred || 0) + st.cred;
+  if (st.bling) sv.bling = (sv.bling || 0) + st.bling;
+  if (st.ttl) { if (!sv.ttl.includes(st.ttl)) sv.ttl.push(st.ttl); sv.curTtl = st.ttl; }
+  if (st.icon) { if (!sv.unlockedIcons) sv.unlockedIcons = []; if (!sv.unlockedIcons.includes(st.icon)) sv.unlockedIcons.push(st.icon); sv.photo = st.icon; }
+
+  save();
+  startRanked();
+  alert(`⚔️ ガチバトル「${st.rank}」昇格報酬を受け取りました！\n${st.label}`);
+}
+
+const _origStartRankedRoad = startRanked;
+startRanked = function() {
+  _origStartRankedRoad();
+  if (!sv.rkDone) sv.rkDone = {};
+  const rkScr = document.getElementById('s-ranked');
+  if (!rkScr) return;
+  let box = document.getElementById('rk-road-box');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'rk-road-box';
+    box.style.cssText = 'width:100%;max-width:520px;background:#0f172a;border:2px solid #e879f9;border-radius:8px;padding:6px;margin-top:6px;max-height:130px;overflow-y:auto;';
+    rkScr.insertBefore(box, rkScr.lastElementChild);
+  }
+  box.innerHTML = `<div style="font-size:11px;color:#f472b6;font-weight:bold;margin-bottom:4px;">⚔️ ガチバトル ランク到達報酬（現在: ${rankedTitle(sv.rkPt || 0)}）</div>` +
+    rankedRewardSteps.map((st, idx) => {
+      const done = !!sv.rkDone[st.pt];
+      const ok = (sv.rkPt || 0) >= st.pt;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 4px;border-bottom:1px solid #334155;font-size:10px;">` +
+        `<div><b style="color:#fde047;">${st.rank} (${st.pt}pt)</b>：${st.label}</div>` +
+        `<button class="sm" style="background:${done ? '#576574' : (ok ? '#4ade80' : '#334155')};color:${(!done && ok) ? '#000' : '#fff'};padding:2px 8px;margin:0;" onclick="claimRankedRewardStep(${idx})">${done ? '✔済' : (ok ? '受取!' : '🔒')}</button></div>`;
+    }).join('');
+};
+// =========================================================
+// ▼ 本家ブロスタ完全再現 アルティメット拡張パック【第3回 / 全5回】 ▼
+// =========================================================
+
+// 1. ハンバーガーメニューに「🎨 カタログ(全スキン)」＆「📦 トロフィー箱」ボタンを追加
+const bsDrawer3 = document.getElementById('bs-drawer');
+if (bsDrawer3 && !bsDrawer3.innerHTML.includes('openCatalog')) {
+  const extraBtns =
+    `<button class="sm" style="background:#f472b6;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openCatalog()">🎨 カタログ（全スキン図鑑・購入）</button>` +
+    `<button class="sm" style="background:#38bdf8;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openTrophyBoxModal()">📦 トロフィーボックス開封</button>`;
+  bsDrawer3.children[1].insertAdjacentHTML('afterend', extraBtns);
+}
+
+// 2. カタログ画面（全キャラの全スキンを検索・レア度絞り込み・ジュエルチップでいつでも直接購入）
+const catScr = document.createElement('div');
+catScr.id = 's-catalog';
+catScr.className = 'scr';
+catScr.innerHTML =
+  `<h3 style="margin:0 0 4px 0;color:#f472b6;font-size:16px;">🎨 スキンカタログ（全スキン図鑑＆ジュエルチップ購入）</h3>` +
+  `<div style="font-size:12px;color:#fde047;margin-bottom:4px;">所持ジュエルチップ: <b id="cat-bling" style="color:#f472b6;">0</b> 💎 ｜ <span id="cat-comp">0/0</span></div>` +
+  `<div style="display:flex;gap:4px;margin-bottom:6px;flex-wrap:wrap;justify-content:center;">` +
+  `<input id="cat-q" type="text" placeholder="🔍キャラ名・スキン名" oninput="renderCatalogList()" style="padding:3px 6px;border-radius:6px;border:1px solid #f472b6;background:#0f172a;color:#fff;font-size:11px;width:130px;user-select:auto;-webkit-user-select:auto;">` +
+  `<select id="cat-rar" onchange="renderCatalogList()" style="padding:3px;border-radius:6px;font-size:11px;font-weight:bold;">` +
+  `<option value="all">全レア度</option><option value="R">🟢 R (1,000💎)</option><option value="SR">🟣 SR (2,750💎)</option><option value="UR">🌟 UR (5,000💎)</option><option value="LR">🌈 LR (9,000💎)</option><option value="ULR">💠 ULR (15,000💎)</option>` +
+  `</select></div>` +
+  `<div id="cat-list" class="g4" style="max-height:52vh;overflow-y:auto;"></div>` +
+  `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+document.body.appendChild(catScr);
+
+function openCatalog() {
+  renderCatalogList();
+  go('s-catalog');
+}
+
+function renderCatalogList() {
+  document.getElementById('cat-bling').textContent = sv.bling || 0;
+  const compEl = document.getElementById('cat-comp');
+  if (compEl) compEl.textContent = getSkinCompText().replace('🎨 スキンコンプリート率: ', '');
+
+  const q = (document.getElementById('cat-q').value || '').trim().toLowerCase();
+  const rf = document.getElementById('cat-rar').value || 'all';
+  const rarCostMap = { R: 1000, SR: 2750, UR: 5000, LR: 9000, ULR: 15000 };
+
+  let list = Object.keys(skins).filter(k => skins[k] && skins[k].target && !skins[k].isEvent && k !== 'banana');
+  if (rf !== 'all') list = list.filter(k => skins[k].rar === rf);
+  if (q) {
+    list = list.filter(k => {
+      const s = skins[k];
+      const cn = (s.target && C[s.target]) ? C[s.target].n : '';
+      return (s.n + cn).toLowerCase().includes(q);
+    });
+  }
+
+  const box = document.getElementById('cat-list');
+  box.innerHTML = list.slice(0, 80).map(skId => {
+    const s = skins[skId];
+    const owned = sv.sk.includes(skId);
+    const cn = (s.target && C[s.target]) ? C[s.target].n : '';
+    const cost = rarCostMap[s.rar] || 1000;
+    const rarCol = s.rar === 'ULR' ? '#00f2fe' : (s.rar === 'LR' ? '#f472b6' : (s.rar === 'UR' ? '#fde047' : (s.rar === 'SR' ? '#c084fc' : '#4ade80')));
+    return `<div class="crd" style="border-color:${rarCol};padding:5px 3px;">` +
+      `<div style="font-size:18px;">${s.icon || '🎨'}</div>` +
+      `<div style="color:${rarCol};font-size:10px;line-height:1.2;">${s.n.split('(')[0]}</div>` +
+      `<div style="font-size:9px;color:#cbd5e1;margin:2px 0;">(${cn})</div>` +
+      `<button class="opt ${owned ? 'sel' : ''}" style="background:${owned ? '#2ecc71' : '#db2777'};color:#fff;" onclick="buyCatalogSkin('${skId}',${cost})">${owned ? '✔装備する' : `💎${cost}`}</button>` +
+      `</div>`;
+  }).join('');
+}
+
+function buyCatalogSkin(skId, cost) {
+  const s = skins[skId];
+  if (!s) return;
+  if (sv.sk.includes(skId)) {
+    if (s.target && sv.unlocked.includes(s.target)) ck = s.target;
+    skk = skId;
+    save(); renderCatalogList();
+    alert(`✨ 「${s.n}」を装備しました！`);
+    return;
+  }
+  if ((sv.bling || 0) < cost) {
+    alert(`💎 ジュエルチップが足りません！（必要: 💎${cost} / 現在: 💎${sv.bling || 0}）`);
+    return;
+  }
+  sv.bling -= cost;
+  sv.sk.push(skId);
+  if (s.target && sv.unlocked.includes(s.target)) ck = s.target;
+  skk = skId;
+  save(); renderCatalogList();
+  alert(`🎉 カタログで「${s.n}」を購入＆装備しました！`);
+}
+
+// 3. トロフィーボックス（スモール〜ウルトラボックス開封）システム
+const tboxScr = document.createElement('div');
+tboxScr.id = 's-tbox';
+tboxScr.className = 'scr';
+tboxScr.innerHTML =
+  `<h3 style="margin:0 0 4px 0;color:#38bdf8;font-size:16px;">📦 トロフィーボックス（シーズン箱）</h3>` +
+  `<div id="tbox-info" style="font-size:12px;color:#fde047;margin-bottom:6px;"></div>` +
+  `<div id="tbox-list" class="g4" style="max-height:48vh;overflow-y:auto;"></div>` +
+  `<div id="tbox-res" style="min-height:42px;font-size:13px;color:#4ade80;font-weight:bold;margin-top:6px;text-align:center;"></div>` +
+  `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+document.body.appendChild(tboxScr);
+
+const trophyBoxes = [
+  { id: 'tb_small', name: '📦 スモールボックス', costT: 100, cnCost: 150, desc: 'コイン・PP・ジュエルチップ+150', fn: () => { sv.cn += 200; sv.pp += 60; sv.bling = (sv.bling || 0) + 150; return '🪙+200 ⚡+60 💎+150 獲得！'; } },
+  { id: 'tb_big',   name: '🎁 ビッグボックス',   costT: 300, cnCost: 400, desc: 'R/SR専用スキン高確率＋💎400', fn: () => { sv.bling = (sv.bling || 0) + 400; return rewardByRarity(3); } },
+  { id: 'tb_mega',  name: '🌟 メガボックス',     costT: 600, cnCost: 900, desc: 'UR/LRスキン＆未所持キャラ抽選＋💎800', fn: () => { sv.bling = (sv.bling || 0) + 800; return rewardByRarity(4); } },
+  { id: 'tb_ultra', name: '💠 ウルトラボックス', costT: 1000, cnCost: 2000, desc: 'ULR/LRスキン確定枠＋💎1500＋💠300', fn: () => { sv.bling = (sv.bling || 0) + 1500; sv.cred = (sv.cred || 0) + 300; const pool = Object.keys(skins).filter(k => !sv.sk.includes(k) && (skins[k].rar === 'ULR' || skins[k].rar === 'LR') && !skins[k].isEvent && k !== 'banana'); if (pool.length > 0) { const p = pool[Math.floor(Math.random() * pool.length)]; sv.sk.push(p); return `💠超レア「${skins[p].n}」＋💎1500＋💠300 獲得！`; } return '💎+1500 ＋ 💠+300 獲得！'; } }
+];
+
+function openTrophyBoxModal() {
+  document.getElementById('tbox-info').textContent = `現在の総トロフィー: 🏆 ${sv.t || 0} ｜ 所持コイン: 🪙 ${sv.cn || 0}`;
+  const box = document.getElementById('tbox-list');
+  box.innerHTML = trophyBoxes.map((tb, idx) => {
+    const canOpen = (sv.t || 0) >= tb.costT;
+    return `<div class="crd" style="border-color:${canOpen ? '#38bdf8' : '#475569'};padding:8px 4px;">` +
+      `<div style="font-size:12px;color:#fde047;">${tb.name}</div>` +
+      `<div style="font-size:9px;color:#cbd5e1;margin:4px 0;">必要総トロ: 🏆${tb.costT}<br>${tb.desc}</div>` +
+      `<button class="opt" style="background:${canOpen ? '#0284c7' : '#334155'};color:#fff;" onclick="openSingleTrophyBox(${idx})">${canOpen ? `🪙${tb.cnCost} で開封` : `🔒🏆${tb.costT}必要`}</button>` +
+      `</div>`;
+  }).join('');
+  go('s-tbox');
+}
+
+function openSingleTrophyBox(idx) {
+  const tb = trophyBoxes[idx];
+  if (!tb) return;
+  if ((sv.t || 0) < tb.costT) { alert(`総トロフィー ${tb.costT}🏆 以上で解放されます！`); return; }
+  if ((sv.cn || 0) < tb.cnCost) { alert(`コインが足りません！（${tb.cnCost}🪙必要）`); return; }
+  sv.cn -= tb.cnCost;
+  const res = tb.fn();
+  save();
+  openTrophyBoxModal();
+  document.getElementById('tbox-res').innerHTML = `🎉 ${tb.name} 開封結果：<br>${res}`;
+}
+
+// 4. プレイヤー「バトルカード（Battle Card）」表示（プロフィール画面＆VS画面に追加）
+const _origRenderProfileCardBs = renderProfileScreen;
+renderProfileScreen = function(p, backScr) {
+  _origRenderProfileCardBs(p, backScr);
+  const cardEl = document.getElementById('prof-card');
+  if (!cardEl) return;
+  const rkCol = p.rkPt >= 3000 ? '#ef4444' : (p.rkPt >= 1900 ? '#a855f7' : (p.rkPt >= 1000 ? '#38bdf8' : (p.rkPt >= 450 ? '#facc15' : '#94a3b8')));
+  const favPin = (p.isMe && sv.eqPins && sv.eqPins[0]) ? sv.eqPins[0] : '👑';
+  cardEl.style.border = `3px solid ${rkCol}`;
+  cardEl.style.boxShadow = `0 0 16px ${rkCol}`;
+  cardEl.insertAdjacentHTML('afterbegin',
+    `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,0.45);padding:3px 8px;border-radius:6px;margin-bottom:6px;font-size:10px;">` +
+    `<span style="color:${rkCol};font-weight:bold;">🪪 BATTLE CARD ・ ${rankedTitle(p.rkPt)}</span>` +
+    `<span style="font-size:14px;">お気に入りピンズ: ${favPin}</span></div>`
+  );
+};
+// =========================================================
+// ▼ 本家ブロスタ完全再現 アルティメット拡張パック【第4回 / 全5回】 ▼
+// =========================================================
+
+// 1. クラブ画面に「🐷 クラブ・メガピッグ（チケット制＆Lv.1〜Lv.5進化＆連続スタードロップ）」を追加
+function ensureMegaPigState() {
+  const now = new Date();
+  const weekKey = `${now.getFullYear()}-W${Math.ceil((now.getDate() + 6) / 7)}-${now.getMonth() + 1}`;
+  if (!sv.clubPig || sv.clubPig.week !== weekKey) {
+    sv.clubPig = {
+      week: weekKey,
+      tickets: 15,
+      wins: 0,
+      opened: false
+    };
+  }
+}
+ensureMegaPigState();
+
+function getMegaPigLevel(wins) {
+  if (wins >= 15) return { lv: 5, name: '👑 メガピッグ Lv.5 (MAX!)', drops: 10, cn: 1000, bling: 800 };
+  if (wins >= 11) return { lv: 4, name: '🌟 メガピッグ Lv.4',        drops: 7,  cn: 700,  bling: 500 };
+  if (wins >= 7)  return { lv: 3, name: '🟣 メガピッグ Lv.3',        drops: 5,  cn: 500,  bling: 350 };
+  if (wins >= 3)  return { lv: 2, name: '🔵 メガピッグ Lv.2',        drops: 3,  cn: 300,  bling: 200 };
+  return                 { lv: 1, name: '🐷 メガピッグ Lv.1',        drops: 1,  cn: 150,  bling: 100 };
+}
+
+// 2. クラブ画面描画（renderClubScreen）にメガピッグ貯金箱パネルを統合
+const _origRenderClubPig = renderClubScreen;
+renderClubScreen = function() {
+  _origRenderClubPig();
+  if (!sv.club) return;
+  ensureMegaPigState();
+  const body = document.getElementById('club-body');
+  if (!body) return;
+
+  const p = sv.clubPig;
+  const info = getMegaPigLevel(p.wins);
+  const pct = Math.min(100, Math.round((p.wins / 15) * 100));
+
+  const pigPanel =
+    `<div style="background:linear-gradient(135deg,#db2777,#7c3aed);border:2.5px solid #fde047;border-radius:10px;padding:7px;margin-bottom:6px;text-align:center;box-shadow:0 3px 0 #000;">` +
+    `<div style="font-size:13px;font-weight:bold;color:#fde047;">${info.name}（勝利数: ${p.wins} / 15勝）</div>` +
+    `<div style="background:#0f172a;height:10px;border-radius:6px;margin:4px 0;overflow:hidden;border:1px solid #000;">` +
+    `<div style="background:#4ade80;width:${pct}%;height:100%;"></div></div>` +
+    `<div style="font-size:10px;color:#fff;margin-bottom:4px;">残りチケット: 🎫<b>${p.tickets}/15枚</b> ｜ 現在の貯金箱報酬: ⭐スタードロップ <b>${info.drops}個</b> ＋ 🪙${info.cn} ＋ 💎${info.bling}</div>` +
+    `<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">` +
+    `<button class="sm" style="background:#fde047;color:#000;margin:0;padding:4px 12px;" onclick="playClubMegaPig()">🐷 チケット消費でメガピッグ出撃！</button>` +
+    `<button class="sm" style="background:${p.opened ? '#576574' : '#4ade80'};color:${p.opened ? '#fff' : '#000'};margin:0;padding:4px 12px;" onclick="openClubMegaPigBox()">${p.opened ? '✔今週分開封済' : `🎁 メガピッグを開封する(${info.drops}連)`}</button>` +
+    `</div></div>`;
+
+  body.insertAdjacentHTML('afterbegin', pigPanel);
+};
+
+function playClubMegaPig() {
+  ensureMegaPigState();
+  if (sv.clubPig.tickets <= 0) {
+    alert('メガピッグのチケットを使い切りました！（右のボタンから貯金箱を開封できます）');
+    return;
+  }
+  sv.clubPig.tickets--;
+  window._isClubMegaPigMatch = true;
+  save();
+  setMd('megapig');
+  quickPlay();
+}
+
+// メガピッグ勝利時にクラブ貯金箱へ勝利数を加算
+const _origEndClubPig = end;
+end = function(txt, rank) {
+  const wasOver = over;
+  _origEndClubPig(txt, rank);
+  if (!wasOver && window._isClubMegaPigMatch) {
+    window._isClubMegaPigMatch = false;
+    const win = txt.includes('勝利') || txt.includes('1位');
+    if (win) {
+      ensureMegaPigState();
+      sv.clubPig.wins = Math.min(15, (sv.clubPig.wins || 0) + 1);
+      if (sv.club && Array.isArray(sv.club.logs)) {
+        sv.club.logs.push(`🐷 <b>${sv.nm || 'プレイヤー'}</b> がメガピッグで勝利！(通算 ${sv.clubPig.wins}/15勝)`);
+      }
+      save();
+      msg.innerHTML += `<div style="color:#f472b6;font-size:13px;margin-top:4px;">🐷 クラブ・メガピッグ貯金箱 +1勝！（現在 ${sv.clubPig.wins}/15勝）</div>`;
+    }
+  }
+};
+
+function openClubMegaPigBox() {
+  ensureMegaPigState();
+  const p = sv.clubPig;
+  if (p.opened) {
+    alert('今週のメガピッグはすでに開封済みです！');
+    return;
+  }
+  if (p.wins <= 0) {
+    alert('まずは「🐷 チケット消費でメガピッグ出撃！」で1勝以上しよう！');
+    return;
+  }
+  const info = getMegaPigLevel(p.wins);
+  p.opened = true;
+  sv.cn = (sv.cn || 0) + info.cn;
+  sv.bling = (sv.bling || 0) + info.bling;
+
+  let dropLogs = [];
+  for (let i = 0; i < info.drops; i++) {
+    let rar = 0;
+    for (let t = 0; t < 4; t++) {
+      if (rar < 4 && Math.random() < [0.55, 0.42, 0.30, 0.22][rar]) rar++;
+    }
+    sv.cred = (sv.cred || 0) + ([30, 60, 120, 250, 500][rar] || 30);
+    dropLogs.push(rewardByRarity(rar));
+  }
+  save();
+  renderClubScreen();
+  alert(`🎉 ${info.name} 開封結果！\n🪙コイン+${info.cn} 💎ジュエルチップ+${info.bling}\n\n⭐ スタードロップ ${info.drops}連結果：\n` + dropLogs.join('\n'));
+}
+// =========================================================
+// ▼ 本家ブロスタ完全再現 アルティメット拡張パック【第5回 / 全5回】 ▼
+// =========================================================
+
+// 1. ハンバーガーメニューに「🗺️ マップメーカー」ボタンを追加
+const bsDrawer5 = document.getElementById('bs-drawer');
+if (bsDrawer5 && !bsDrawer5.innerHTML.includes('openMapMaker')) {
+  const mmBtn = `<button class="sm" style="background:#facc15;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openMapMaker()">🗺️ マップメーカー（ステージ作成）</button>`;
+  bsDrawer5.children[1].insertAdjacentHTML('afterend', mmBtn);
+}
+
+// 2. マップメーカー画面のHTML生成（マス目タップで壁・壊せる壁・草むら・水・ジャンプ台を自由配置）
+const mmScr = document.createElement('div');
+mmScr.id = 's-mapmaker';
+mmScr.className = 'scr';
+mmScr.innerHTML =
+  `<h3 style="margin:0 0 4px 0;color:#fde047;font-size:15px;">🗺️ マップメーカー（オリジナルステージ作成）</h3>` +
+  `<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;margin-bottom:4px;font-size:11px;">` +
+  `<input id="mm-name" type="text" maxlength="10" value="マイステージ" style="padding:3px 6px;border-radius:6px;border:1px solid #38bdf8;background:#0f172a;color:#fff;width:110px;font-weight:bold;user-select:auto;-webkit-user-select:auto;">` +
+  `<button class="sm" style="background:#8395a7;margin:0;padding:4px 7px;" onclick="window._mmBrush='wall'">🧱壁</button>` +
+  `<button class="sm" style="background:#e17055;margin:0;padding:4px 7px;" onclick="window._mmBrush='bwall'">📦壊壁</button>` +
+  `<button class="sm" style="background:#10ac84;margin:0;padding:4px 7px;" onclick="window._mmBrush='bush'">🌿草むら</button>` +
+  `<button class="sm" style="background:#0984e3;margin:0;padding:4px 7px;" onclick="window._mmBrush='water'">💧水</button>` +
+  `<button class="sm" style="background:#1dd1a1;color:#000;margin:0;padding:4px 7px;" onclick="window._mmBrush='pad'">🚀バネ</button>` +
+  `<button class="sm" style="background:#334155;margin:0;padding:4px 7px;" onclick="window._mmBrush='erase'">🧹消す</button>` +
+  `</div>` +
+  `<div id="mm-grid" style="display:grid;grid-template-columns:repeat(16,1fr);gap:1px;width:100%;max-width:480px;background:#0f172a;border:2px solid #fde047;padding:3px;border-radius:6px;"></div>` +
+  `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">` +
+  `<button class="sm" style="background:#ef4444;" onclick="clearMapMakerGrid()">全消去</button>` +
+  `<button class="btn" style="padding:5px 18px;font-size:14px;margin:0;" onclick="saveAndPlayCustomMap()">💾 保存してステージ選択へ！</button>` +
+  `<button class="sm" onclick="go('s1')">戻る</button>` +
+  `</div>`;
+document.body.appendChild(mmScr);
+
+window._mmBrush = 'wall';
+window._mmCells = Array(16 * 10).fill('');
+
+function openMapMaker() {
+  if (sv.customMap && Array.isArray(sv.customMap.cells) && sv.customMap.cells.length === 160) {
+    window._mmCells = [...sv.customMap.cells];
+    document.getElementById('mm-name').value = sv.customMap.name || 'マイステージ';
+  }
+  renderMapMakerGrid();
+  go('s-mapmaker');
+}
+
+function clearMapMakerGrid() {
+  window._mmCells = Array(16 * 10).fill('');
+  renderMapMakerGrid();
+}
+
+function renderMapMakerGrid() {
+  const grid = document.getElementById('mm-grid');
+  if (!grid) return;
+  const colMap = { wall: '#8395a7', bwall: '#e17055', bush: '#10ac84', water: '#0984e3', pad: '#1dd1a1', '': '#feca57' };
+  const iconMap = { wall: '🧱', bwall: '📦', bush: '🌿', water: '💧', pad: '🚀', '': '' };
+  grid.innerHTML = window._mmCells.map((val, idx) =>
+    `<div onclick="paintMapCell(${idx})" style="aspect-ratio:1/1;background:${colMap[val] || '#feca57'};display:flex;align-items:center;justify-content:center;font-size:11px;cursor:pointer;border-radius:2px;">${iconMap[val] || ''}</div>`
+  ).join('');
+}
+
+function paintMapCell(idx) {
+  window._mmCells[idx] = (window._mmBrush === 'erase') ? '' : window._mmBrush;
+  renderMapMakerGrid();
+}
+
+function registerSavedCustomMap() {
+  if (!sv.customMap) return;
+  stgNames['custom_map'] = '🛠️ ' + (sv.customMap.name || 'マイステージ');
+  const stgSelBox = document.querySelector('#s2 div');
+  if (stgSelBox && !stgSelBox.innerHTML.includes('custom_map')) {
+    stgSelBox.innerHTML += `<button class="stg" style="border-color:#fde047;color:#fde047;" onclick="setStg('custom_map',this)">🛠️ ${sv.customMap.name || 'マイステージ'}</button>`;
+  }
+}
+if (sv.customMap) registerSavedCustomMap();
+
+function saveAndPlayCustomMap() {
+  const nm = (document.getElementById('mm-name').value || 'マイステージ').trim();
+  sv.customMap = { name: nm, cells: [...window._mmCells] };
+  save();
+  registerSavedCustomMap();
+  stg = 'custom_map';
+  alert(`🗺️ オリジナルステージ「${nm}」を保存しました！\nモードを選んで出撃できます！`);
+  go('s2');
+}
+
+// カスタムステージ出撃時の地形展開（16x10グリッドを3200x2080マップへ変換）
+const _origResetCustomMap = reset;
+reset = function() {
+  _origResetCustomMap();
+  if (stg === 'custom_map' && sv.customMap && Array.isArray(sv.customMap.cells)) {
+    wl = []; bwl = []; bs = []; waters = []; pads = [];
+    const cw = MW / 16, chH = MH / 10;
+    sv.customMap.cells.forEach((cell, idx) => {
+      if (!cell) return;
+      const gx = idx % 16, gy = Math.floor(idx / 16);
+      const x = gx * cw, y = gy * chH;
+      if (cell === 'wall') wl.push({ x, y, w: cw, h: chH });
+      else if (cell === 'bwall') bwl.push({ x, y, w: cw, h: chH, hp: 180 });
+      else if (cell === 'bush') bs.push({ x, y, w: cw, h: chH });
+      else if (cell === 'water') waters.push({ x, y, w: cw, h: chH });
+      else if (cell === 'pad') pads.push({ x: x + cw / 2, y: y + chH / 2, tx: 1600, ty: 1040 });
+    });
+  }
+};
+
+// 3. 草むら出入り時の「ガサッ」葉っぱ飛散エフェクト＆毒ガスの緑霧演出
+const _origUpdLeafGas = upd;
+upd = function() {
+  if (play && !over && ch) {
+    ch.forEach(c => {
+      if (!c || c.dead) return;
+      const nowInBush = inB(c);
+      if (c._wasInBush !== undefined && c._wasInBush !== nowInBush) {
+        spawnPtc(c.x, c.y, '#10ac84', 6, 4);
+      }
+      c._wasInBush = nowInBush;
+    });
+  }
+  _origUpdLeafGas();
+};
+
+const _origDrwGasFog = drw;
+drw = function() {
+  _origDrwGasFog();
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+  if (play && (curMd === 'royale' || curMd === 'ko' || curMd === 'color_br') && gas > 0) {
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    const gy = gas * 0.65;
+    ctx.strokeStyle = '#2ecc71';
+    ctx.lineWidth = 6;
+    ctx.setLineDash([18, 12]);
+    ctx.strokeRect(gas, gy, MW - gas * 2, MH - gy * 2);
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
