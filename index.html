@@ -13139,6 +13139,337 @@ applyPrefs = function() {
     `<div style="display:flex;gap:4px;">${badge(1)}${badge(4)}${badge(8)}</div>`;
 };
 applyPrefs();
+// =========================================================
+// ▼ ブロスタパス全50ティア大増量 ＆ MAX到達後の無限ボーナス報酬ループ ▼
+// =========================================================
+
+// 1. 全50ティアの豪華報酬テーブルを生成
+const passTiers50 = Array.from({ length: 50 }, (_, i) => {
+  const t = i + 1;
+  if (t === 50) return { tier: t, n: '💠【最終報酬】ランダムULRスキン確定 ＆ 称号【ブロスタパス超越神】＆ 🪙2000', cn: 2000, pp: 500, cred: 300, bling: 1000, type: 'ulr', ttl: 'ブロスタパス超越神' };
+  if (t === 30) return { tier: t, n: '🌈【中間目玉】限定LRスキン「ディバイン」＆ 🪙1000 ＆ 💎500', cn: 1000, pp: 250, bling: 500, sk: 'divine' };
+  if (t % 10 === 0) return { tier: t, n: `🌟 レジェンド確定スタードロップ ＆ 💠クレジット+150 ＆ 💎300`, cn: 300, pp: 100, cred: 150, bling: 300, type: 'sd_legend' };
+  if (t % 5 === 0) return { tier: t, n: `⭐ スタードロップ ＋ 💎ジュエルチップ +${150 + t * 5}`, cn: 150, pp: 50, bling: 150 + t * 5, type: 'sd_rand' };
+  if (t % 4 === 0) return { tier: t, n: `💠 スターロードクレジット +${60 + t * 3}`, cn: 0, pp: 0, cred: 60 + t * 3 };
+  if (t % 3 === 0) return { tier: t, n: `💎 ジュエルチップ +${120 + t * 6}`, cn: 0, pp: 0, bling: 120 + t * 6 };
+  if (t % 2 === 0) return { tier: t, n: `⚡ パワーポイント +${60 + t * 8}`, cn: 0, pp: 60 + t * 8 };
+  return { tier: t, n: `🪙 コイン +${150 + t * 20}`, cn: 150 + t * 20, pp: 0 };
+});
+
+function grantSinglePassTier50(pt) {
+  let extra = '';
+  if (pt.cn) sv.cn = (sv.cn || 0) + pt.cn;
+  if (pt.pp) sv.pp = (sv.pp || 0) + pt.pp;
+  if (pt.cred) sv.cred = (sv.cred || 0) + pt.cred;
+  if (pt.bling) sv.bling = (sv.bling || 0) + pt.bling;
+  if (pt.sk && !sv.sk.includes(pt.sk)) { sv.sk.push(pt.sk); skk = pt.sk; }
+  if (pt.ttl) { if (!sv.ttl.includes(pt.ttl)) sv.ttl.push(pt.ttl); sv.curTtl = pt.ttl; }
+  if (pt.type === 'sd_legend') {
+    extra = '\n' + rewardByRarity(4);
+  } else if (pt.type === 'sd_rand') {
+    let rar = 0;
+    for (let k = 0; k < 4; k++) if (rar < 4 && Math.random() < [0.55, 0.42, 0.30, 0.22][rar]) rar++;
+    extra = '\n' + rewardByRarity(rar);
+  } else if (pt.type === 'ulr') {
+    const pool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === 'ULR' && !skins[k].isEvent && k !== 'banana');
+    if (pool.length > 0) {
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      sv.sk.push(pick);
+      extra = `\n💠 究極ULRスキン「${skins[pick].n}」獲得！`;
+    } else {
+      sv.cn += 3000;
+      extra = '\n🪙 全ULR所持済のためコイン+3000獲得！';
+    }
+  }
+  return extra;
+}
+
+// 2. MAXティア（Tier 50 = 5,000 XP）到達後、150 XPごとに何度でも受け取れる無限ボーナス処理
+function getPassBonusCount() {
+  const xp = sv.psXp || 0;
+  if (xp < 5000) return { totalEarned: 0, claimed: sv.psBonusClaimed || 0, avail: 0, nextIn: 5000 - xp };
+  const extraXp = xp - 5000;
+  const totalEarned = Math.floor(extraXp / 150) + 1;
+  const claimed = sv.psBonusClaimed || 0;
+  const avail = Math.max(0, totalEarned - claimed);
+  const nextIn = 150 - (extraXp % 150);
+  return { totalEarned, claimed, avail, nextIn };
+}
+
+function claimPassBonusLoop() {
+  const b = getPassBonusCount();
+  if (b.avail <= 0) {
+    alert(`ボーナス報酬の必要XPまであと ${b.nextIn} XP です！（ミッションやバトルでXPを貯めよう）`);
+    return;
+  }
+  sv.psBonusClaimed = (sv.psBonusClaimed || 0) + 1;
+  sv.cn = (sv.cn || 0) + 250;
+  sv.bling = (sv.bling || 0) + 150;
+  sv.cred = (sv.cred || 0) + 40;
+  let rar = 1;
+  for (let k = 0; k < 3; k++) if (rar < 4 && Math.random() < [0.45, 0.35, 0.25][k]) rar++;
+  const dropRes = rewardByRarity(rar);
+  save();
+  openPass();
+  alert(`♾️ MAXティア無限ボーナス（通算 ${sv.psBonusClaimed}回目）受取！\n🪙コイン+250 ｜ 💎ジュエルチップ+150 ｜ 💠クレジット+40\n${dropRes}`);
+}
+
+function claimAllPass50() {
+  if (!sv.psDone) sv.psDone = {};
+  const xp = sv.psXp || 0;
+  let cnt = 0;
+  passTiers50.forEach(pt => {
+    const unlocked = xp >= (pt.tier - 1) * 100;
+    if (unlocked && !sv.psDone[pt.tier]) {
+      sv.psDone[pt.tier] = true;
+      grantSinglePassTier50(pt);
+      cnt++;
+    }
+  });
+  // MAX達成後の無限ボーナスも溜まっていればまとめて全部受け取る
+  const b = getPassBonusCount();
+  let bonusCnt = 0;
+  while (getPassBonusCount().avail > 0) {
+    sv.psBonusClaimed = (sv.psBonusClaimed || 0) + 1;
+    sv.cn = (sv.cn || 0) + 250;
+    sv.bling = (sv.bling || 0) + 150;
+    sv.cred = (sv.cred || 0) + 40;
+    let rar = 1;
+    for (let k = 0; k < 3; k++) if (rar < 4 && Math.random() < [0.45, 0.35, 0.25][k]) rar++;
+    rewardByRarity(rar);
+    bonusCnt++;
+  }
+  if (cnt === 0 && bonusCnt === 0) return;
+  save();
+  openPass();
+  alert(`🎉 ブロスタパス報酬を一括受け取りしました！\n・通常ティア受取: ${cnt}件\n・♾️MAX無限ボーナス受取: ${bonusCnt}回分`);
+}
+
+// 3. ブロスタパス画面（openPass）を全50ティア＋無限ボーナスカード表示へ上書き
+openPass = function() {
+  if (!sv.psDone) sv.psDone = {};
+  const xp = sv.psXp || 0;
+  const curTier = Math.min(50, Math.floor(xp / 100) + 1);
+  const bInfo = getPassBonusCount();
+
+  const unclaimedTierCnt = passTiers50.filter(pt => xp >= (pt.tier - 1) * 100 && !sv.psDone[pt.tier]).length;
+  const totalUnclaimed = unclaimedTierCnt + bInfo.avail;
+
+  const infoEl = document.getElementById('ps-info');
+  infoEl.innerHTML =
+    `現在ティア: <b>Tier ${curTier} / 50</b> ｜ 累計XP: <b>${xp} XP</b>` +
+    (totalUnclaimed > 0 ? ` <button class="sm" style="background:#4ade80;color:#000;margin-left:6px;padding:3px 10px;" onclick="claimAllPass50()">🎁 未受取を一括受取(${totalUnclaimed}件)</button>` : '');
+
+  const plEl = document.getElementById('pass-list');
+  plEl.innerHTML = '';
+
+  // 先頭に「♾️ Tier 50達成後・ずっと受け取れる無限ボーナスカード」を配置
+  const bonusCard = document.createElement('div');
+  bonusCard.style.cssText = `display:flex;justify-content:space-between;align-items:center;padding:8px;margin-bottom:6px;border:2.5px solid #fde047;border-radius:8px;background:linear-gradient(135deg,rgba(234,179,8,0.28),rgba(124,58,237,0.35));`;
+  bonusCard.innerHTML =
+    `<div style="padding-right:6px;">` +
+      `<b style="color:#fde047;font-size:12px;">♾️ MAX到達後・無限ボーナス報酬（通算受取: ${bInfo.claimed}回）</b><br>` +
+      `<span style="font-size:10px;color:#fff;">Tier 50達成後、150 XPごとに何度でも受取可能！<br>報酬: ⭐スタードロップ ＋ 🪙250 ＋ 💎150 ＋ 💠40（次のボーナスまであと ${bInfo.nextIn} XP）</span>` +
+    `</div>`;
+  const bBtn = document.createElement('button');
+  bBtn.className = 'sm';
+  bBtn.style.background = bInfo.avail > 0 ? '#4ade80' : '#334155';
+  bBtn.style.color = bInfo.avail > 0 ? '#000' : '#fff';
+  bBtn.style.whiteSpace = 'nowrap';
+  bBtn.textContent = bInfo.avail > 0 ? `🎁受取 (${bInfo.avail}回分!)` : (xp >= 5000 ? `あと${bInfo.nextIn}XP` : '🔒Tier50到達で解放');
+  bBtn.onclick = () => claimPassBonusLoop();
+  bonusCard.appendChild(bBtn);
+  plEl.appendChild(bonusCard);
+
+  // Tier 1 〜 Tier 50 の一覧を描画
+  passTiers50.forEach(pt => {
+    const reqXp = (pt.tier - 1) * 100;
+    const unlocked = xp >= reqXp;
+    const claimed = !!sv.psDone[pt.tier];
+    const isMilestone = (pt.tier % 10 === 0 || pt.tier === 50);
+
+    const row = document.createElement('div');
+    row.style.cssText = `display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #475569;background:${isMilestone ? 'rgba(56,189,248,0.14)' : 'transparent'};`;
+    row.innerHTML = `<div><b style="color:${isMilestone ? '#38bdf8' : '#fde047'};">Tier ${pt.tier}</b> <span style="font-size:10px;color:#cbd5e1;">(${reqXp} XP)</span><br><span style="font-size:11px;">${pt.n}</span></div>`;
+
+    const btn = document.createElement('button');
+    btn.className = 'sm';
+    btn.style.background = claimed ? '#576574' : (unlocked ? '#4ade80' : '#334155');
+    btn.style.color = (unlocked && !claimed) ? '#000' : '#fff';
+    btn.style.whiteSpace = 'nowrap';
+    btn.textContent = claimed ? '✔受取済' : (unlocked ? '🎁受取！' : '🔒未到達');
+    btn.onclick = () => {
+      if (!unlocked || claimed) return;
+      sv.psDone[pt.tier] = true;
+      const ex = grantSinglePassTier50(pt);
+      save();
+      openPass();
+      alert(`🎫 Tier ${pt.tier} 報酬を受け取りました！\n${pt.n}${ex}`);
+    };
+    row.appendChild(btn);
+    plEl.appendChild(row);
+  });
+
+  go('s-pass');
+};
+
+// 4. ロビー左下のブロスタパス進捗バーも「Tier X / 50」＆「MAX無限ボーナス」表示に対応
+const _origApplyPrefsPass50 = applyPrefs;
+applyPrefs = function() {
+  _origApplyPrefsPass50();
+  const xp = sv.psXp || 0;
+  const tier = Math.min(50, Math.floor(xp / 100) + 1);
+  const bInfo = getPassBonusCount();
+  const ptEl = document.getElementById('bs-pass-tier');
+  const pbEl = document.getElementById('bs-pass-bar');
+  if (ptEl) {
+    if (xp >= 5000) {
+      ptEl.innerHTML = bInfo.avail > 0
+        ? `<span style="color:#4ade80;font-weight:bold;">MAX! ♾️ボーナス ${bInfo.avail}個受取可!</span>`
+        : `Tier 50 MAX (♾️次まで${bInfo.nextIn}XP)`;
+    } else {
+      ptEl.textContent = `Tier ${tier}/50 (${xp % 100}/100)`;
+    }
+  }
+  if (pbEl) {
+    pbEl.style.width = xp >= 5000 ? `${Math.round(((150 - bInfo.nextIn) / 150) * 100)}%` : `${xp % 100}%`;
+  }
+};
+applyPrefs();
+// =========================================================
+// ▼ 毎日ログイン報酬 14日サイクル倍増 ＆ 運試しルーレット・抽選機能 ▼
+// =========================================================
+
+// 1. 運試し抽選ヘルパー（レア〜レジェンド昇格＆大当たり抽選）
+function rollLuckyDailyReward(minRar = 0) {
+  let rar = minRar;
+  const upRates = [0.55, 0.45, 0.35, 0.25];
+  for (let i = rar; i < 4; i++) {
+    if (Math.random() < upRates[i]) rar++;
+    else break;
+  }
+  const rarNames = ['🟢レア', '🔵スーパーレア', '🟣ハイパーレア', '🔴ウルトラレア', '🌟レジェンド'];
+  const credBonus = [25, 50, 100, 220, 450][rar] || 25;
+  const blingBonus = [40, 80, 180, 350, 800][rar] || 40;
+  sv.cred = (sv.cred || 0) + credBonus;
+  sv.bling = (sv.bling || 0) + blingBonus;
+  const mainPrize = rewardByRarity(rar);
+  return `【${rarNames[rar]}】${mainPrize}（＋💎${blingBonus} 💠${credBonus}）`;
+}
+
+// 2. 全14日サイクルの毎日ログイン報酬定義（確定報酬 ＋ 運試し抽選）
+const dailyRewardList14 = [
+  { day: 1,  txt: '🪙 コイン +300 ＋ 🎲運試しスタードロップ', fn: () => { sv.cn = (sv.cn || 0) + 300; return rollLuckyDailyReward(0); } },
+  { day: 2,  txt: '⚡ パワーポイント +120 ＋ 💎ジュエルチップ +100', fn: () => { sv.pp = (sv.pp || 0) + 120; sv.bling = (sv.bling || 0) + 100; return '確定ボーナス受取！'; } },
+  { day: 3,  txt: '🎲【運試しDAY】コイン 300〜2,000枚 ランダム抽選！', fn: () => { const pool =; const got = pool[Math.floor(Math.random() * pool.length)]; sv.cn = (sv.cn || 0) + got; return `🎰 抽選結果：🪙 コイン +${got} 枚大当たり！`; } },
+  { day: 4,  txt: '💠 クレジット +80 ＋ 🎲運試しスタードロップ', fn: () => { sv.cred = (sv.cred || 0) + 80; return rollLuckyDailyReward(0); } },
+  { day: 5,  txt: '🎪 イベントpt +50 ＋ 💎ジュエルチップ +200', fn: () => { sv.evPt = (sv.evPt || 0) + 50; sv.bling = (sv.bling || 0) + 200; return 'イベント＆ジュエル受取！'; } },
+  { day: 6,  txt: '🎲【運試しDAY】PP 150〜1,000 ランダム抽選！', fn: () => { const pool =; const got = pool[Math.floor(Math.random() * pool.length)]; sv.pp = (sv.pp || 0) + got; return `🎰 抽選結果：⚡ パワーポイント +${got} 獲得！`; } },
+  { day: 7,  txt: '👑【7日達成】限定スキン「7日皆勤王冠」＋ 🔴ウルトラ以上確定抽選！', fn: () => { if (!sv.sk.includes('login_crown')) sv.sk.push('login_crown'); return rollLuckyDailyReward(3); } },
+  { day: 8,  txt: '🪙 コイン +600 ＋ 🎲運試しスタードロップ', fn: () => { sv.cn = (sv.cn || 0) + 600; return rollLuckyDailyReward(1); } },
+  { day: 9,  txt: '💎 ジュエルチップ +300 ＋ 💠クレジット +100', fn: () => { sv.bling = (sv.bling || 0) + 300; sv.cred = (sv.cred || 0) + 100; return 'ジュエル＆クレジット獲得！'; } },
+  { day: 10, txt: '🎲【超運試し】50%で未所持キャラ解放 / 50%で🪙2,500！', fn: () => { if (Math.random() < 0.5) { const k = unlockRandomChar(true); if (k && C[k]) return `🎉 大当たり！新ブロウラー「${C[k].n}」解放！！`; } sv.cn = (sv.cn || 0) + 2500; return '🪙 コイン +2,500 枚獲得！'; } },
+  { day: 11, txt: '⚡ パワーポイント +350 ＋ 🎲運試しスタードロップ', fn: () => { sv.pp = (sv.pp || 0) + 350; return rollLuckyDailyReward(1); } },
+  { day: 12, txt: '🎪 イベントpt +100 ＋ 💎ジュエルチップ +450', fn: () => { sv.evPt = (sv.evPt || 0) + 100; sv.bling = (sv.bling || 0) + 450; return 'イベント＆ジュエル大量獲得！'; } },
+  { day: 13, txt: '🎲【運試しDAY】ジュエルチップ 300〜2,000 ランダム抽選！', fn: () => { const pool =; const got = pool[Math.floor(Math.random() * pool.length)]; sv.bling = (sv.bling || 0) + got; return `🎰 抽選結果：💎 ジュエルチップ +${got} 獲得！`; } },
+  { day: 14, txt: '💠【14日皆勤】ULRスキン or 未所持キャラ確定 ＋ 🪙3000 ＆ 💎1500', fn: () => {
+    sv.cn = (sv.cn || 0) + 3000; sv.bling = (sv.bling || 0) + 1500;
+    const ulrPool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === 'ULR' && !skins[k].isEvent && k !== 'banana');
+    if (ulrPool.length > 0 && Math.random() < 0.65) {
+      const pick = ulrPool[Math.floor(Math.random() * ulrPool.length)];
+      sv.sk.push(pick);
+      return `💠 究極ULRスキン「${skins[pick].n}」確定獲得！！`;
+    }
+    const k = unlockRandomChar(true);
+    return k && C[k] ? `🎉 新ブロウラー「${C[k].n}」確定解放！！` : '🌟 レジェンド確定スタードロップ：' + rollLuckyDailyReward(4);
+  }}
+];
+
+// 3. 1日1回無料で回せる「🎲 今日の運試しルーレット」
+function spinDailyLuckyRoulette() {
+  const today = new Date().toDateString();
+  if (sv.dailySpinDate === today) {
+    alert('本日の無料運試しルーレットはすでに回しました！（毎日0:00に復活します）');
+    return;
+  }
+  sv.dailySpinDate = today;
+
+  const outcomes = [
+    { w: 30, msg: '🟢 末吉：🪙 コイン +300 ＆ ⚡ PP +100', fn: () => { sv.cn = (sv.cn || 0) + 300; sv.pp = (sv.pp || 0) + 100; } },
+    { w: 25, msg: '🔵 中吉：💎 ジュエルチップ +350 ＆ 💠 クレジット +80', fn: () => { sv.bling = (sv.bling || 0) + 350; sv.cred = (sv.cred || 0) + 80; } },
+    { w: 20, msg: '🟣 吉：🪙 コイン +1,000 ＆ ⚡ PP +300', fn: () => { sv.cn = (sv.cn || 0) + 1000; sv.pp = (sv.pp || 0) + 300; } },
+    { w: 15, msg: '🔴 大吉：専用スキン抽選！ ' + rollLuckyDailyReward(3), fn: () => {} },
+    { w: 7,  msg: '🌟 超大吉：未所持ブロウラー確定解放！', fn: () => { const k = unlockRandomChar(true); if (k && C[k]) alert(`🎉 超大吉！新ブロウラー「${C[k].n}」を解放しました！`); else { sv.cn += 3000; } } },
+    { w: 3,  msg: '💠 神引き（3%）：ULR（究極レア）スキン確定解放！！', fn: () => {
+      const ulrPool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === 'ULR' && !skins[k].isEvent && k !== 'banana');
+      if (ulrPool.length > 0) { const p = ulrPool[Math.floor(Math.random() * ulrPool.length)]; sv.sk.push(p); alert(`💠 神引き！！究極ULRスキン「${skins[p].n}」を獲得しました！`); }
+      else { sv.cn += 5000; }
+    }}
+  ];
+
+  const totalW = outcomes.reduce((s, o) => s + o.w, 0);
+  let r = Math.random() * totalW;
+  let picked = outcomes[0];
+  for (const o of outcomes) {
+    if (r < o.w) { picked = o; break; }
+    r -= o.w;
+  }
+  picked.fn();
+  sv.lastRouletteRes = picked.msg;
+  save();
+  openDailyModal(false);
+  alert(`🎲 今日の運試しルーレット結果！\n\n${picked.msg}`);
+}
+
+// 4. ログインチェック＆毎日報酬モーダル（14日サイクル＋運試しルーレットボタン表示）
+checkDailyLogin = function(showPopup = true) {
+  const today = new Date().toDateString();
+  if (sv.lastLogin === today) return false;
+  sv.lastLogin = today;
+  sv.loginDay = ((sv.loginDay || 0) % 14) + 1;
+  const r = dailyRewardList14[sv.loginDay - 1];
+  const rollRes = r.fn();
+  sv.lastDailyRollRes = rollRes || '';
+  save();
+  if (showPopup) {
+    setTimeout(() => openDailyModal(true), 250);
+  }
+  return true;
+};
+
+openDailyModal = function(justClaimed = false) {
+  const claimedNow = checkDailyLogin(false);
+  const todayStr = new Date().toDateString();
+  const todayDone = sv.lastLogin === todayStr;
+  const curDay = sv.loginDay || 1;
+  const spunToday = sv.dailySpinDate === todayStr;
+
+  const titleEl = document.querySelector('#s-daily h3');
+  if (titleEl) titleEl.textContent = '📅 毎日ログインボーナス（全14日サイクル＆運試し）';
+
+  document.getElementById('dl-timer').innerHTML =
+    (justClaimed || claimedNow ? `🎉 ${curDay}日目の報酬を受け取りました！ ｜ ` : `現在 ${curDay} / 14日目 受取済 ｜ `) +
+    getNextDailyResetText() +
+    (sv.lastDailyRollRes ? `<div style="color:#4ade80;font-size:11px;margin-top:3px;">✨ 本日のログイン抽選結果：${sv.lastDailyRollRes}</div>` : '') +
+    `<div style="margin-top:5px;">` +
+    `<button class="sm" style="background:${spunToday ? '#576574' : 'linear-gradient(135deg,#f472b6,#fde047)'};color:${spunToday ? '#fff' : '#000'};padding:5px 14px;" onclick="spinDailyLuckyRoulette()">` +
+    `${spunToday ? '✔ 本日の運試しルーレット済' : '🎲 今日の無料運試しルーレットを回す！(ULR/新キャラ確率あり)'}</button>` +
+    (spunToday && sv.lastRouletteRes ? `<div style="font-size:10px;color:#38bdf8;margin-top:2px;">結果: ${sv.lastRouletteRes}</div>` : '') +
+    `</div>`;
+
+  const box = document.getElementById('dl-list');
+  box.innerHTML = dailyRewardList14.map(r => {
+    const isCurrent = r.day === curDay && todayDone;
+    const isPast = r.day < curDay;
+    const isLucky = r.txt.includes('運試し') || r.day === 7 || r.day === 14;
+    const badge = isCurrent ? '✅ 本日受取済！' : (isPast ? '✔ 完了' : (r.day === (curDay % 14) + 1 ? '🔜 次回の報酬' : '🔒 未到達'));
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #475569;background:${isCurrent ? 'rgba(74,222,128,0.18)' : (isLucky ? 'rgba(244,114,182,0.12)' : 'transparent')};">` +
+      `<div style="font-size:11px;"><b style="color:${isLucky ? '#f472b6' : '#fde047'};">${r.day}日目</b>：${r.txt}</div>` +
+      `<span style="font-size:10px;font-weight:bold;color:${isCurrent ? '#4ade80' : '#cbd5e1'};white-space:nowrap;margin-left:6px;">${badge}</span></div>`;
+  }).join('');
+
+  go('s-daily');
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
