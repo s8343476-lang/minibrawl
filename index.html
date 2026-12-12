@@ -10642,6 +10642,152 @@ openFriends = function() {
   go('s-friend');
   refreshAllFriendsNow(false);
 };
+// =========================================================
+// ▼ 通信対戦の死亡判定・PvPバランス修正 ＆ 妨害時間短縮パッチ ▼
+// =========================================================
+
+// 1. 通信対戦のゲスト入力にプレイヤーIDを付与し、スロットズレによる無敵化を防止
+const _origShtNetFix = sht;
+sht = function(sh, tx, ty, isU) {
+  if (md === 'online' && netRole === 'guest' && sh && sh.isP) {
+    if (sh.dead || over || sh.stn > 0) return;
+    sendNet({ t: 'in', id: myNetId, slot: mySlot, dx: 0, dy: 0, sh: !isU, ul: isU, tx: tx, ty: ty });
+    return;
+  }
+  _origShtNetFix(sh, tx, ty, isU);
+};
+
+const _origUltNetFix = ult;
+ult = function(sh, tx, ty) {
+  if (md === 'online' && netRole === 'guest' && sh && sh.isP) {
+    if (sh.dead || over || sh.stn > 0) return;
+    sendNet({ t: 'in', id: myNetId, slot: mySlot, dx: 0, dy: 0, sh: false, ul: true, tx: tx, ty: ty });
+    return;
+  }
+  _origUltNetFix(sh, tx, ty);
+};
+
+// 2. 通信対戦開始時：スロットズレ修正＆PvP用HP上限（極端な高HPキャラの適正化）
+const _origResetNetFix = reset;
+reset = function() {
+  _origResetNetFix();
+  if (md === 'online') {
+    // 各キャラに所有者IDを紐付け
+    ch.forEach(c => {
+      const pr = netPeers.find(p => p && p.nm === c.nm);
+      if (pr) c.ownerId = pr.id;
+      if (c.isP) c.ownerId = myNetId;
+
+      // 通信対戦では隠しキャラ等の極端なHPを最大260に調整して決着がつくようにする
+      if (c.mhp > 260 && !c.king) {
+        c.mhp = 260;
+        c.hp = 260;
+      }
+      if (c.mul > 1.8) c.mul = 1.6;
+    });
+  }
+};
+
+// 3. ホスト・ゲスト間の同期をプレイヤーID基準で確実に反映（全員正しくHP減少＆死亡する）
+const _origHandleNetFix = handleNetData;
+handleNetData = function(data) {
+  if (netRole === 'host' && data && data.t === 'in' && play && data.id) {
+    const byId = ch.find(c => c && c.ownerId === data.id);
+    if (byId) {
+      const realIdx = ch.indexOf(byId);
+      if (realIdx >= 0) data.slot = realIdx;
+    }
+  }
+  _origHandleNetFix(data);
+  if (netRole === 'guest' && data && data.t === 'sync' && Array.isArray(data.ch) && play) {
+    data.ch.forEach((sc, i) => {
+      const target = (sc.ownerId ? ch.find(c => c && c.ownerId === sc.ownerId) : null) || ch[i];
+      if (!target) return;
+      if (target.isP) {
+        const wasDead = target.dead;
+        target.hp = sc.hp;
+        target.mhp = sc.mhp;
+        target.dead = sc.dead;
+        target.ul = sc.ul;
+        target.hc = sc.hc;
+        target.gm = sc.gm;
+        if (wasDead && !sc.dead) { target.x = sc.x; target.y = sc.y; }
+      } else {
+        Object.assign(target, sc);
+      }
+    });
+  }
+};
+
+// 4. 通信対戦のダメージ補正（撃ち合いでしっかり倒せるように与ダメ1.35倍＆回復抑制）
+const _origHitBalanceV13 = hit;
+hit = function(att, tgt, raw) {
+  if (md === 'online' && att && tgt && att.tm !== tgt.tm) {
+    raw = Math.round(raw * 1.35);
+  }
+  _origHitBalanceV13(att, tgt, raw);
+  // 通信対戦中の過剰回復を抑制
+  if (md === 'online' && att && att.k === 'suramaru_bat' && !att.dead) {
+    att.hp = Math.min(att.mhp, att.hp - 35);
+  }
+};
+
+// 5. 妨害（スタン・鈍足・炎上・毒）の時間を大幅短縮＆連続スタン耐性（ハメ防止）
+const _origUpdCcFix = upd;
+upd = function() {
+  if (play && !over && ch) {
+    ch.forEach(c => {
+      if (!c || c.dead) return;
+      if (c._ccImmune > 0) c._ccImmune--;
+
+      // スタン時間の上限を35フレーム（約1.1秒）に制限＋連続スタン耐性
+      if (c.stn > 0) {
+        if (c._ccImmune > 0) {
+          c.stn = 0;
+        } else {
+          if (c.stn > 35) c.stn = 35;
+          if (c.stn === 1) c._ccImmune = 90; // スタン解除後3秒間は再スタンしない
+        }
+      }
+      // 鈍足（スロウ）の上限を65フレーム（約2秒）に制限
+      if (c.slw > 65) c.slw = 65;
+      // 炎上・毒の上限を90フレーム（約2.8秒）に制限
+      if (c.brn > 90) c.brn = 90;
+      if (c.psnT > 90) c.psnT = 90;
+
+      // 通信対戦では自然回復の開始を遅らせる
+      if (md === 'online' && c.hd === 179) c.hd = 270;
+    });
+  }
+
+  _origUpdCcFix();
+
+  // ホストの同期パケットに ownerId を含める
+  if (md === 'online' && netRole === 'host' && play && (tmr % 4 === 0 || over)) {
+    sendNet({
+      t: 'sync', onMode: onMode, stg: stg, peers: tmr < 3780 ? netPeers : null,
+      ch: ch.map(c => ({
+        ownerId: c.ownerId || '',
+        x: Math.round(c.x), y: Math.round(c.y), hp: Math.ceil(c.hp), mhp: c.mhp,
+        am: c.am, mam: c.mam, ul: Math.floor(c.ul), hc: Math.floor(c.hc), hct: c.hct,
+        gd: c.gd, gm: c.gm, dead: c.dead, col: c.col, k: c.k, nm: c.nm, ttl: c.ttl
+      })),
+      bl: bl.map(b => ({ x: Math.round(b.x), y: Math.round(b.y), r: b.r, isH: b.isH, isU: b.isU, slash: b.slash, ang: b.ang, sh: { tm: b.sh.tm, isP: b.sh.isP } })),
+      gm: gm, ball: ball, bB: bB, rB: rB, bG: bG, rG: rG, bZ: bZ, rZ: rZ, gas: Math.round(gas), over: over, msg: msg.innerHTML
+    });
+  }
+};
+
+// 6. 鈍足（スロウ）時の移動速度低下を緩和（50%減 → 25%減）
+const _origMvCcFix = mv;
+mv = function(c, dx, dy) {
+  if (c && c.slw > 0) {
+    // 元のmvで0.5倍になる分を1.5倍して実質0.75倍（25%減）に緩和
+    _origMvCcFix(c, dx * 1.5, dy * 1.5);
+    return;
+  }
+  _origMvCcFix(c, dx, dy);
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
