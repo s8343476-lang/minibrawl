@@ -12129,6 +12129,216 @@ uiChar = function() {
     }
   });
 };
+// =========================================================
+// ▼ 本家ブロスタ風「💎 ジュエルショップ（毎日日替わりランダムスキン枠）」 ▼
+// =========================================================
+
+// 1. ジュエルチップ（sv.bling）の初期化＆獲得連動
+if (typeof sv.bling !== 'number') sv.bling = 500;
+
+const _origTapFreeSdBling = tapFreeStarDrop;
+tapFreeStarDrop = function() {
+  const wasReady = sdState && sdState.taps >= 4;
+  const rarNow = sdState ? sdState.rar : 0;
+  _origTapFreeSdBling();
+  if (wasReady) {
+    const blingGain = [50, 100, 200, 400, 1000][rarNow] || 50;
+    sv.bling = (sv.bling || 0) + blingGain;
+    save();
+    const resEl = document.getElementById('g-res');
+    if (resEl) resEl.innerHTML += `<br><span style="color:#f472b6;">＋ 💎ジュエルチップ +${blingGain} 獲得！</span>`;
+  }
+};
+
+const _origEndBling = end;
+end = function(txt, rank) {
+  const wasOver = over;
+  _origEndBling(txt, rank);
+  if (!wasOver) {
+    const win = txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇');
+    const bGain = win ? 40 : 10;
+    sv.bling = (sv.bling || 0) + bGain;
+    save();
+    msg.innerHTML += `<div style="color:#f472b6;font-size:12px;margin-top:2px;">💎 ジュエルチップ +${bGain} 獲得！(所持: 💎${sv.bling})</div>`;
+  }
+};
+
+// 2. 日替わりラインナップ（毎日0:00に自動更新・6枠ランダム選出）を生成する関数
+function getDailyJewelShopOffers() {
+  const now = new Date();
+  const dayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  if (sv.jShop && sv.jShop.date === dayKey && Array.isArray(sv.jShop.items) && sv.jShop.items.length > 0) {
+    return sv.jShop.items;
+  }
+
+  const rarPrices = {
+    R:   { bling: 1000, cn: 300 },
+    SR:  { bling: 2750, cn: 650 },
+    UR:  { bling: 5000, cn: 1200 },
+    LR:  { bling: 9000, cn: 2500 },
+    ULR: { bling: 15000, cn: 4500 }
+  };
+
+  // 全キャラの専用スキン（R / SR / UR / LR / ULR）から日替わりで5枠選出
+  const allTargetSkins = Object.keys(skins).filter(skId =>
+    skins[skId] && skins[skId].target && !skins[skId].isEvent && skId !== 'banana'
+  );
+  // 未所持優先でシャッフル
+  const unowned = allTargetSkins.filter(k => !sv.sk.includes(k));
+  const pool = (unowned.length >= 5 ? unowned : allTargetSkins).slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+
+  const offers = pool.slice(0, 5).map(skId => {
+    const skObj = skins[skId];
+    const rar = skObj.rar || 'R';
+    const price = rarPrices[rar] || rarPrices.R;
+    const isBlingPay = Math.random() < 0.7; // 70%はジュエルチップ価格、30%はコイン特価
+    return {
+      kind: 'skin',
+      skId: skId,
+      payType: isBlingPay ? 'bling' : 'cn',
+      cost: isBlingPay ? price.bling : price.cn
+    };
+  });
+
+  // 6枠目は「日替わりランダムエモートピンズ」枠
+  const lockedPins = (typeof allPinsPool !== 'undefined' ? allPinsPool : ['🔥', '💀', '🎉', '😎', '💎']).filter(p => !(sv.pins || []).includes(p));
+  if (lockedPins.length > 0) {
+    const pickPin = lockedPins[Math.floor(Math.random() * lockedPins.length)];
+    offers.push({ kind: 'pin', pin: pickPin, payType: 'bling', cost: 750 });
+  } else {
+    offers.push({ kind: 'pp_pack', payType: 'cn', cost: 150 });
+  }
+
+  sv.jShop = { date: dayKey, items: offers };
+  save();
+  return offers;
+}
+
+function buyJewelOffer(idx) {
+  const offers = getDailyJewelShopOffers();
+  const it = offers[idx];
+  if (!it) return;
+
+  if (it.kind === 'skin') {
+    const skObj = skins[it.skId];
+    if (!skObj) return;
+    if (sv.sk.includes(it.skId)) {
+      if (skObj.target && sv.unlocked.includes(skObj.target)) { ck = skObj.target; }
+      skk = it.skId;
+      save(); openShop();
+      alert(`✨ 「${skObj.n}」を装備しました！`);
+      return;
+    }
+    if (it.payType === 'bling') {
+      if ((sv.bling || 0) < it.cost) { alert(`💎 ジュエルチップが足りません！（必要: 💎${it.cost} / 現在: 💎${sv.bling || 0}）`); return; }
+      sv.bling -= it.cost;
+    } else {
+      if ((sv.cn || 0) < it.cost) { alert(`🪙 コインが足りません！（必要: 🪙${it.cost} / 現在: 🪙${sv.cn || 0}）`); return; }
+      sv.cn -= it.cost;
+    }
+    sv.sk.push(it.skId);
+    if (skObj.target && sv.unlocked.includes(skObj.target)) {
+      ck = skObj.target;
+    }
+    skk = it.skId;
+    save();
+    openShop();
+    alert(`🎉 ジュエルショップで\n「${skObj.n}」を購入＆装備しました！`);
+  } else if (it.kind === 'pin') {
+    if ((sv.pins || []).includes(it.pin)) return;
+    if ((sv.bling || 0) < it.cost) { alert(`💎 ジュエルチップが足りません！（必要: 💎${it.cost}）`); return; }
+    sv.bling -= it.cost;
+    if (!sv.pins) sv.pins = ['👍', '😡', '😭', '👑'];
+    sv.pins.push(it.pin);
+    save();
+    openShop();
+    alert(`😀 限定ピンズ「 ${it.pin} 」を購入しました！（ピンズ設定から装備可能）`);
+  } else if (it.kind === 'pp_pack') {
+    if ((sv.cn || 0) < it.cost) { alert('🪙 コインが足りません！'); return; }
+    sv.cn -= it.cost;
+    sv.pp = (sv.pp || 0) + 120;
+    save();
+    openShop();
+    alert('⚡ パワーポイント +120 を購入しました！');
+  }
+}
+
+// 3. ショップ画面（openShop）の上部に「💎 ジュエルショップ（日替わり6枠）」を追加描画
+const _origOpenShopJewel = openShop;
+openShop = function() {
+  _origOpenShopJewel();
+
+  const cnEl = document.getElementById('sh-cn');
+  if (cnEl && cnEl.parentElement) {
+    cnEl.parentElement.innerHTML =
+      `🪙 <b style="color:#feca57;" id="sh-cn">${sv.cn || 0}</b> ｜ ` +
+      `⚡PP: <b style="color:#e056fd;" id="sh-pp">${sv.pp || 0}</b> ｜ ` +
+      `💎ジュエルチップ: <b style="color:#f472b6;">${sv.bling || 0}</b>`;
+  }
+
+  const sl = document.getElementById('shop-list');
+  if (!sl || !sl.parentElement) return;
+
+  let jWrap = document.getElementById('jewel-shop-sec');
+  if (!jWrap) {
+    jWrap = document.createElement('div');
+    jWrap.id = 'jewel-shop-sec';
+    jWrap.style.cssText = 'width:100%;background:linear-gradient(180deg,rgba(244,114,182,0.22),rgba(15,23,42,0.85));border:2.5px solid #f472b6;border-radius:10px;padding:7px;margin-bottom:8px;';
+    sl.parentElement.insertBefore(jWrap, sl);
+  }
+
+  const now = new Date();
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+  const diffMs = Math.max(0, nextMidnight - now);
+  const hrs = Math.floor(diffMs / (1000 * 60 * 60));
+  const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+
+  const offers = getDailyJewelShopOffers();
+  const cardsHtml = offers.map((it, idx) => {
+    if (it.kind === 'skin') {
+      const skObj = skins[it.skId];
+      if (!skObj) return '';
+      const owned = sv.sk.includes(it.skId);
+      const targetName = (skObj.target && C[skObj.target]) ? C[skObj.target].n : '全キャラ';
+      const titleShort = skObj.n.split('(')[0];
+      const rarCol = skObj.rar === 'ULR' ? '#00f2fe' : (skObj.rar === 'LR' ? '#f472b6' : (skObj.rar === 'UR' ? '#fde047' : (skObj.rar === 'SR' ? '#c084fc' : '#4ade80')));
+      const priceLabel = owned ? '✔所持済(装備)' : (it.payType === 'bling' ? `💎${it.cost}` : `🪙${it.cost}`);
+      return `<div class="crd" style="border-color:${rarCol};padding:5px 3px;">` +
+        `<div style="font-size:18px;margin-bottom:1px;">${skObj.icon || '🎨'}</div>` +
+        `<div style="color:${rarCol};font-size:10px;line-height:1.2;">${titleShort}</div>` +
+        `<div style="font-size:9px;color:#cbd5e1;margin:2px 0;">(${targetName})</div>` +
+        `<button class="opt ${owned ? 'sel' : ''}" style="background:${owned ? '#2ecc71' : (it.payType === 'bling' ? '#db2777' : '#d97706')};color:#fff;" onclick="buyJewelOffer(${idx})">${priceLabel}</button>` +
+        `</div>`;
+    } else if (it.kind === 'pin') {
+      const owned = (sv.pins || []).includes(it.pin);
+      return `<div class="crd" style="border-color:#fde047;padding:5px 3px;">` +
+        `<div style="font-size:20px;margin-bottom:1px;">${it.pin}</div>` +
+        `<div style="color:#fde047;font-size:10px;">限定ピンズ</div>` +
+        `<div style="font-size:9px;color:#cbd5e1;margin:2px 0;">エモート枠</div>` +
+        `<button class="opt ${owned ? 'sel' : ''}" style="background:${owned ? '#2ecc71' : '#db2777'};color:#fff;" onclick="buyJewelOffer(${idx})">${owned ? '✔所持済' : `💎${it.cost}`}</button>` +
+        `</div>`;
+    } else {
+      return `<div class="crd" style="border-color:#a855f7;padding:5px 3px;">` +
+        `<div style="font-size:18px;margin-bottom:1px;">⚡</div>` +
+        `<div style="color:#e879f9;font-size:10px;">PP +120</div>` +
+        `<div style="font-size:9px;color:#cbd5e1;margin:2px 0;">日替わり特売</div>` +
+        `<button class="opt" style="background:#d97706;color:#fff;" onclick="buyJewelOffer(${idx})">🪙${it.cost}</button>` +
+        `</div>`;
+    }
+  }).join('');
+
+  jWrap.innerHTML =
+    `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;padding:0 4px;">` +
+      `<span style="font-size:12px;font-weight:bold;color:#f472b6;">💎 ジュエルショップ（日替わりスキン＆ピンズ）</span>` +
+      `<span style="font-size:10px;color:#fde047;">⏳ 更新まで ${hrs}時間${mins}分</span>` +
+    `</div>` +
+    `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">${cardsHtml}</div>`;
+};
+
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
 
