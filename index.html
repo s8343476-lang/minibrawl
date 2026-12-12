@@ -10914,6 +10914,29 @@ mk = function(x, y, col, tm, isP, k, gI, sI, gr, pName, lvVal, ttlVal, isClone, 
   const cleanPrst = (typeof prstVal === 'number' && !isNaN(prstVal)) ? prstVal : undefined;
   return _origMkLvSafe(x, y, col, tm, isP, k, gI, sI, gr, pName, cleanLv, ttlVal, isClone, cleanPrst);
 };
+// =========================================================
+// ▼ 通常攻撃（stn）の停止時間を極短化（約0.4秒）＆連続ハメ完全防止 ▼
+// =========================================================
+const _origUpdStnShort = upd;
+upd = function() {
+  if (play && !over && ch) {
+    ch.forEach(c => {
+      if (!c || c.dead) return;
+      if (c._stnCool > 0) c._stnCool--;
+
+      // すでに18フレーム以上の長いスタンが入っていたら即座に16フレーム（約0.5秒）へ切り詰める
+      if (c.stn > 16) {
+        if (c._stnCool > 0) {
+          c.stn = 0; // クールタイム中は再停止しない
+        } else {
+          c.stn = 16;
+          c._stnCool = 85; // 解除後約2.5秒間は再停止無効
+        }
+      }
+    });
+  }
+  _origUpdStnShort();
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
