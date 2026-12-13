@@ -14913,6 +14913,22 @@ end = function(txt, rank) {
     updateCharOnlyLayout();
   };
 })();
+// =========================================================
+// ▼ キャラ選択画面：下の4枠（ガジェ・スタパ・ギア・スキン）を非表示 ▼
+// =========================================================
+(function hideBottomEquipPanel() {
+  const st = document.createElement('style');
+  st.textContent = `
+    #s3 .g4, #s3-mode-toggle, #s3-to-list-btn, #det {
+      display: none !important;
+    }
+    #s3 #cl {
+      max-height: 70vh !important;
+      min-height: 300px !important;
+    }
+  `;
+  document.head.appendChild(st);
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
