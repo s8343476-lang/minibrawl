@@ -13932,7 +13932,104 @@ drw = function() {
 
   ctx.restore();
 };
+// =========================================================
+// ▼ モード限定表示：エメハンはエメラルドのみ／賞金稼ぎは賞金のみ ▼
+// =========================================================
+const _origDrwModeOnlyHud = drw;
+drw = function() {
+  _origDrwModeOnlyHud();
+  if (!play || !ch) return;
 
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+  if (curMd !== 'gem' && curMd !== 'bounty') return;
+
+  ctx.save();
+
+  // 1. タイマーの左右スコア（エメハンなら💎のみ、賞金稼ぎなら⭐のみ）
+  let leftText = '';
+  let rightText = '';
+
+  if (curMd === 'gem') {
+    let blueGem = 0, redGem = 0;
+    ch.forEach(c => {
+      if (!c) return;
+      if (c.tm === 'blue') blueGem += (c.gm || 0);
+      else if (c.tm === 'red') redGem += (c.gm || 0);
+    });
+    leftText = `青 💎 ${blueGem}`;
+    rightText = `赤 💎 ${redGem}`;
+  } else if (curMd === 'bounty') {
+    leftText = `青 ⭐ ${bB}`;
+    rightText = `赤 ⭐ ${rB}`;
+  }
+
+  // タイマー左側（青チーム）
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.fillRect(235, 6, 104, 24);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(235, 6, 104, 24);
+
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText(leftText, 287, 18);
+
+  // タイマー右側（赤チーム）
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.fillRect(461, 6, 104, 24);
+  ctx.strokeStyle = '#ff6b6b';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(461, 6, 104, 24);
+
+  ctx.fillStyle = '#ff6b6b';
+  ctx.fillText(rightText, 513, 18);
+
+  // 2. キャラの頭上表示（エメハンなら💎所持数のみ、賞金稼ぎなら⭐賞金星のみ）
+  ctx.translate(-cam.x, -cam.y);
+  ch.forEach(c => {
+    if (!c || c.dead) return;
+    const al = pl ? c.tm === pl.tm : c.tm === 'blue';
+    if (!al && ((inB(c) && !(pl && (hasGr(pl, 'vis') || pl.visT > 0))) || c.inv > 0)) return;
+
+    let badgeText = '';
+    let borderCol = '#1dd1a1';
+    let textCol = '#ffffff';
+
+    if (curMd === 'gem') {
+      const gemCnt = c.gm || 0;
+      if (gemCnt <= 0) return;
+      badgeText = `💎 ${gemCnt}`;
+      borderCol = '#1dd1a1';
+      textCol = '#1dd1a1';
+    } else if (curMd === 'bounty') {
+      const btyCnt = c.bty || 2;
+      badgeText = `⭐ ${btyCnt}`;
+      borderCol = c.isP ? '#fde047' : '#ff9f43';
+      textCol = c.isP ? '#fde047' : '#ffffff';
+    }
+
+    if (!badgeText) return;
+
+    const labelY = c.ttl ? c.y - 68 : c.y - 56;
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(badgeText).width + 12;
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.fillRect(c.x - tw / 2, labelY - 9, tw, 18);
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(c.x - tw / 2, labelY - 9, tw, 18);
+
+    ctx.fillStyle = textCol;
+    ctx.fillText(badgeText, c.x, labelY);
+  });
+
+  ctx.restore();
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
