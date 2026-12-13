@@ -14464,6 +14464,43 @@ end = function(txt, rank) {
     }
   });
 };
+// =========================================================
+// ▼ キャラ名が四角い枠からはみ出ないよう自動調整するCSS ▼
+// =========================================================
+(function fixCharNameOverflow() {
+  const st = document.createElement('style');
+  st.textContent = `
+    .crd {
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
+      min-width: 0 !important;
+      font-size: clamp(9px, 1.3vw, 11px) !important;
+      padding: 5px 3px !important;
+      line-height: 1.25 !important;
+    }
+    .crd > div {
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
+      max-width: 100% !important;
+    }
+    #cl, #dex-list, #rk-cl, #d3-cl, #prof-chars {
+      grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    }
+    #prof-chars {
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+    #lob-cname {
+      max-width: 100% !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
+      font-size: clamp(12px, 2vw, 15px) !important;
+    }
+  `;
+  document.head.appendChild(st);
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
