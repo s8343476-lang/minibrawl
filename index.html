@@ -13675,6 +13675,68 @@ applyPrefs();
   };
   setTimeout(fitScreen, 100);
 })();
+// =========================================================
+// ▼ キャラ画面の選択反応＆一覧表示の確実化パッチ ▼
+// =========================================================
+(function fixCharSelectionTouch() {
+  const st = document.createElement('style');
+  st.textContent = `
+    #s3 {
+      justify-content: flex-start !important;
+      padding-top: 8px !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch;
+    }
+    #cl {
+      max-height: 220px !important;
+      min-height: 120px !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y !important;
+    }
+    #cl .crd {
+      cursor: pointer !important;
+      pointer-events: auto !important;
+      touch-action: manipulation !important;
+      min-height: 44px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    #gl, #sl, #grl, #skl {
+      pointer-events: auto !important;
+      touch-action: manipulation !important;
+    }
+  `;
+  document.head.appendChild(st);
+
+  // キャラカード生成後にタッチ・クリック両方で確実に選択できるようイベントを補強
+  const _origUiCharTouchFix = uiChar;
+  uiChar = function() {
+    _origUiCharTouchFix();
+    const cl = document.getElementById('cl');
+    if (!cl) return;
+    Array.from(cl.children).forEach(card => {
+      if (card.dataset.touchBound) return;
+      card.dataset.touchBound = '1';
+      let startY = 0;
+      card.addEventListener('touchstart', e => {
+        if (e.touches && e.touches[0]) startY = e.touches[0].clientY;
+      }, { passive: true });
+      card.addEventListener('touchend', e => {
+        if (e.changedTouches && e.changedTouches[0]) {
+          const moveY = Math.abs(e.changedTouches[0].clientY - startY);
+          // スクロールではなくタップだった場合のみ確実にクリックを発火
+          if (moveY < 10 && typeof card.onclick === 'function') {
+            e.preventDefault();
+            card.onclick();
+          }
+        }
+      }, { passive: false });
+    });
+  };
+})();
 
 
 // 起動時に毎日ログボをチェック
