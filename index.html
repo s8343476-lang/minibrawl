@@ -15070,6 +15070,395 @@ end = function(txt, rank) {
     syncCharScreenMode();
   };
 })();
+// =========================================================
+// ▼ イベント拡張：常時イベント（毎日可能）＆ 特別イベント（3日交代限定） ▼
+// =========================================================
+
+// 1. 常時イベント（毎日いつでも遊べる6種類）
+const permanentEvents = [
+  {
+    id: 'perm_coin_rush',
+    title: '🪙 コインラッシュ大乱闘',
+    desc: '毎日開催！バトル勝利時の獲得コインが2倍＆マップにコイン箱が多数出現！',
+    md: 'gem', stg: 'arena',
+    bgCol: '#feca57', ptcCol: '#ffe135',
+    bannerBg: 'linear-gradient(135deg, #f39c12, #d35400)',
+    coin2x: true
+  },
+  {
+    id: 'perm_pp_arena',
+    title: '⚡ パワー強化道場',
+    desc: '毎日開催！全キャラの必殺技チャージ速度が超アップ＆勝利でPP追加獲得！',
+    md: 'wipe', stg: 'colo',
+    bgCol: '#a29bfe', ptcCol: '#e056fd',
+    bannerBg: 'linear-gradient(135deg, #8e44ad, #3498db)',
+    ultRegen: 0.65
+  },
+  {
+    id: 'perm_hyper_brawl',
+    title: '🔥 ハイパー連射アリーナ',
+    desc: '毎日開催！全キャラの移動速度＆リロード速度が超加速するハイスピード戦！',
+    md: 'bounty', stg: 'cyber',
+    bgCol: '#2c3e50', ptcCol: '#00f2fe',
+    bannerBg: 'linear-gradient(135deg, #00d2d3, #0984e3)',
+    hanabiMode: true
+  },
+  {
+    id: 'perm_giant_clash',
+    title: '🛡️ 巨神タイタン決戦',
+    desc: '毎日開催！全キャラのHPが1.8倍になり、重厚な総力戦が楽しめる！',
+    md: 'zone', stg: 'fort',
+    bgCol: '#636e72', ptcCol: '#dfe6e9',
+    bannerBg: 'linear-gradient(135deg, #2d3436, #636e72)',
+    giantHp: true
+  },
+  {
+    id: 'perm_boss_hunt',
+    title: '🤖 巨大ロボ討伐戦',
+    desc: '毎日開催！仲間と協力して超巨大ボスを撃破し、イベントptと強化素材を稼ごう！',
+    md: 'boss', stg: 'magma',
+    bgCol: '#ffbe76', ptcCol: '#ff4757',
+    bannerBg: 'linear-gradient(135deg, #eb2f06, #b71540)'
+  },
+  {
+    id: 'perm_rainbow_survival',
+    title: '🌈 カラフルサバイバル',
+    desc: '毎日開催！ランダムアイテムが次々出現するハチャメチャ10人バトロワ！',
+    md: 'color_br', stg: 'neonpark',
+    bgCol: '#2f3542', ptcCol: '#ff9ff3',
+    bannerBg: 'linear-gradient(135deg, #ff6b81, #5f27cd)'
+  }
+];
+
+// 2. 特別イベント（3日ごとに1つだけ開放される限定イベント12種類）
+const specialEvents12 = [
+  { id: 'ev_halloween', title: '🎃 ハロウィン・ナイトメア', desc: '敵撃破で「🎃かぼちゃ爆弾」が出現し周囲を巻き込み大爆発！', md: 'wipe', stg: 'ruins', bgCol: '#2c2142', ptcCol: '#ff9f43', bannerBg: 'linear-gradient(135deg, #5f27cd, #ff9f43)', pumpkinBomb: true },
+  { id: 'ev_xmas', title: '🎄 ホーリー・クリスマス', desc: 'マップに「🎁プレゼント」が降下！拾うとHP全回復＆無敵＆必殺100%！', md: 'gem', stg: 'glacier', bgCol: '#eaf6ff', ptcCol: '#ffffff', bannerBg: 'linear-gradient(135deg, #ee5253, #10ac84)', xmasPresent: true },
+  { id: 'ev_summer', title: '🎆 サマー・花火フェスティバル', desc: '夏祭り大乱闘！移動＆リロード超加速＋撃破で花火が打ち上がる！', md: 'bounty', stg: 'twin', bgCol: '#ffeaa7', ptcCol: '#ff6b6b', bannerBg: 'linear-gradient(135deg, #0984e3, #00cec9)', hanabiMode: true },
+  { id: 'ev_newyear', title: '🎍 迎春・お正月お年玉乱闘', desc: '黄金アリーナで運試し！ウルト超高速チャージ＆バトル勝利コイン2倍！', md: 'zone', stg: 'colo', bgCol: '#f6e58d', ptcCol: '#ff4757', bannerBg: 'linear-gradient(135deg, #eb3b5a, #f7b731)', ultRegen: 0.55, coin2x: true },
+  { id: 'ev_sakura', title: '🌸 春爛漫・桜吹雪の決戦', desc: '桜舞う戦場！全キャラが毎秒HP自動回復し、長期戦の総力バトルに！', md: 'ko', stg: 'bush', bgCol: '#ffdde1', ptcCol: '#ff9ff3', bannerBg: 'linear-gradient(135deg, #ff9ff3, #ee5253)', sakuraRegen: true },
+  { id: 'ev_valentine', title: '🍫 バレンタイン・スウィート大戦', desc: '甘い罠の乱闘！攻撃を当てた敵をスロウ（減速）状態にする特別ルール！', md: 'gem', stg: 'arena', bgCol: '#6c3400', ptcCol: '#ff6b81', bannerBg: 'linear-gradient(135deg, #833471, #e55039)', sweetSlow: true },
+  { id: 'ev_moon', title: '🌕 十五夜・月見うさぎ祭', desc: 'お月見パワーで超軽量化！全員の移動速度が1.4倍になり超ハイスピード戦！', md: 'ball', stg: 'sky', bgCol: '#2f3542', ptcCol: '#ffe135', bannerBg: 'linear-gradient(135deg, #2c3e50, #f1c40f)', moonSpeed: true },
+  { id: 'ev_cyber', title: '⚡ サイバー・ネオンオーバーロード', desc: '電脳空間バトル！全員のガジェット回数が無限＆リロード速度2倍！', md: 'wipe', stg: 'cyber', bgCol: '#1e272e', ptcCol: '#00f2fe', bannerBg: 'linear-gradient(135deg, #00d2d3, #5f27cd)', cyberInfGad: true },
+  { id: 'ev_dragon', title: '🐉 ドラゴン・ラグナロク決戦', desc: '終末の竜王戦！全員の攻撃力1.5倍＆戦場にランダム隕石が降り注ぐ！', md: 'heist', stg: 'magma', bgCol: '#4a1c1c', ptcCol: '#ff4757', bannerBg: 'linear-gradient(135deg, #eb2f06, #fa983a)', dragonMeteor: true },
+  { id: 'ev_atlantis', title: '🌊 深海アトランティス・秘宝戦', desc: '海の神殿決戦！全キャラが水上歩行可能になり、必殺技チャージ速度2倍！', md: 'zone', stg: 'bridge', bgCol: '#0a3d62', ptcCol: '#48dbfb', bannerBg: 'linear-gradient(135deg, #0c2461, #1e90ff)', seaWalk: true },
+  { id: 'ev_galaxy', title: '🌌 銀河帝国・グラビティ大戦', desc: '宇宙ステーション決戦！超高速リロード＆全キャラの弾速と射程が大幅UP！', md: 'ko', stg: 'space', bgCol: '#192a56', ptcCol: '#a29bfe', bannerBg: 'linear-gradient(135deg, #192a56, #8c7ae6)', hanabiMode: true },
+  { id: 'ev_pharaoh', title: '🏜️ 古代ファラオ・砂漠の秘宝', desc: 'ピラミッド決戦！全員のHP自動再生＋金庫破壊の総力戦！', md: 'heist', stg: 'pyramid', bgCol: '#e1b12c', ptcCol: '#fbc531', bannerBg: 'linear-gradient(135deg, #c23616, #e1b12c)', sakuraRegen: true }
+];
+
+// 3. 3日ごとに切り替わる「現在開催中の特別イベント（1つだけ）」を厳密に取得（手動切替なし）
+function getActiveSpecialEvent() {
+  const daysSinceEpoch = Math.floor(Date.now() / (1000 * 60 * 60 * 24));
+  const periodIdx = Math.floor(daysSinceEpoch / 3);
+  const remDays = 3 - (daysSinceEpoch % 3);
+  const ev = specialEvents12[periodIdx % specialEvents12.length];
+  return { ev, remDays, activeIdx: periodIdx % specialEvents12.length };
+}
+
+window._evTab = 'special'; // 'special' = 特別イベント（3日交代）, 'perm' = 常時イベント（毎日）, 'shop' = 交換所
+window._selPermIdx = 0;
+
+// 4. イベント画面（openEvent）を「特別イベント（3日限定）」「常時イベント（毎日）」「交換所」の3タブ構成へ刷新
+openEvent = function() {
+  const { ev: spEv, remDays, activeIdx } = getActiveSpecialEvent();
+  const banner = document.getElementById('ev-banner');
+  const box = document.getElementById('ev-shop');
+  const ptEl = document.getElementById('ev-pt');
+  if (ptEl) ptEl.textContent = sv.evPt || 0;
+
+  // 画面下部の既存「▶ イベント出撃！」ボタンを非表示にしてタブ内の専用出撃ボタンに統一
+  const sEv = document.getElementById('s-event');
+  if (sEv) {
+    const oldGoBtn = Array.from(sEv.querySelectorAll('button.btn')).find(b => b.textContent.includes('イベント出撃'));
+    if (oldGoBtn) oldGoBtn.style.display = 'none';
+  }
+
+  // 上部バナーに切り替えタブを表示
+  banner.style.background = 'rgba(15, 23, 42, 0.9)';
+  banner.style.border = '2px solid #feca57';
+  banner.innerHTML =
+    `<div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;">` +
+      `<button class="sm" style="background:${window._evTab === 'special' ? '#ff6b6b;color:#fff' : '#334155'};margin:0;padding:6px 10px;" onclick="window._evTab='special';openEvent();">⏳ 特別イベント (3日交代)</button>` +
+      `<button class="sm" style="background:${window._evTab === 'perm' ? '#1dd1a1;color:#0f172a' : '#334155'};margin:0;padding:6px 10px;" onclick="window._evTab='perm';openEvent();">♾️ 常時イベント (毎日可能)</button>` +
+      `<button class="sm" style="background:${window._evTab === 'shop' ? '#feca57;color:#0f172a' : '#334155'};margin:0;padding:6px 10px;" onclick="window._evTab='shop';openEvent();">🎁 イベントpt交換所</button>` +
+    `</div>`;
+
+  if (window._evTab === 'special') {
+    // ▼ 特別イベントタブ：3日ごとに変わる現在開催中の1種のみプレイ可能（他はスケジュール表示のみ）
+    let html =
+      `<div style="background:${spEv.bannerBg};padding:10px;border-radius:10px;border:2px solid #fde047;margin-bottom:8px;text-align:center;">` +
+        `<div style="font-size:11px;background:rgba(0,0,0,0.5);display:inline-block;padding:2px 10px;border-radius:10px;margin-bottom:4px;">🔥 現在開催中（あと <b>${remDays}日</b> で次のイベントへ交代！）</div>` +
+        `<div style="font-size:17px;font-weight:bold;color:#fff;text-shadow:1px 1px 3px #000;">${spEv.title}</div>` +
+        `<div style="font-size:11px;color:#fff;margin:4px 0;">${spEv.desc}</div>` +
+        `<button class="btn" style="padding:7px 22px;font-size:15px;margin-top:4px;" onclick="launchSpecialEvent()">▶ この特別イベントに出撃！</button>` +
+      `</div>` +
+      `<h4>📅 特別イベント・ローテーション一覧（3日ごとに1つだけ開放）</h4>`;
+
+    specialEvents12.forEach((item, idx) => {
+      const isNow = (idx === activeIdx);
+      html +=
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #475569;opacity:${isNow ? '1' : '0.55'};background:${isNow ? 'rgba(253,224,71,0.16)' : 'transparent'};">` +
+          `<div style="padding-right:6px;">` +
+            `<b style="color:${isNow ? '#fde047' : '#cbd5e1'};font-size:12px;">${item.title}</b><br>` +
+            `<span style="font-size:10px;color:#94a3b8;">${item.desc}</span>` +
+          `</div>` +
+          `<span style="font-size:10px;font-weight:bold;padding:3px 8px;border-radius:6px;background:${isNow ? '#2ecc71' : '#1e293b'};color:${isNow ? '#000' : '#94a3b8'};white-space:nowrap;">` +
+            `${isNow ? '🟢 開催中！' : '🔒 開催期間外'}` +
+          `</span>` +
+        `</div>`;
+    });
+    box.innerHTML = html;
+
+  } else if (window._evTab === 'perm') {
+    // ▼ 常時イベントタブ：毎日いつでも好きなイベントを選んでプレイ可能
+    let html = `<h4>♾️ 常時イベント（毎日いつでも制限なしでプレイ可能！）</h4>`;
+    permanentEvents.forEach((item, idx) => {
+      html +=
+        `<div style="background:${item.bannerBg};padding:8px;border-radius:8px;border:1.5px solid #fff;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;">` +
+          `<div style="text-align:left;">` +
+            `<div style="font-size:13px;font-weight:bold;color:#fff;text-shadow:1px 1px 2px #000;">${item.title}</div>` +
+            `<div style="font-size:10px;color:#f8fafc;">${item.desc}</div>` +
+          `</div>` +
+          `<button class="btn" style="padding:6px 14px;font-size:13px;margin:0;white-space:nowrap;flex-shrink:0;" onclick="launchPermanentEvent(${idx})">▶ 出撃</button>` +
+        `</div>`;
+    });
+    box.innerHTML = html;
+
+  } else {
+    // ▼ イベントpt交換所タブ
+    let html = `<h4>🎁 イベントpt交換所（特別イベント勝利で+35pt / 常時イベント勝利で+20pt）</h4>`;
+    const evCk = eventCharMap[spEv.id];
+    const evChar = C[evCk];
+    if (evChar) {
+      const owned = sv.unlocked && sv.unlocked.includes(evCk);
+      const canBuy = (sv.evPt || 0) >= 80;
+      html +=
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;margin-bottom:6px;border:2px solid #feca57;border-radius:8px;background:rgba(254,202,87,0.18);">` +
+          `<div style="padding-right:6px;"><b style="color:#feca57;font-size:12px;">⭐開催中限定キャラ「${evChar.n}」</b><br><span style="font-size:10px;color:#dfe6e9;">${evChar.ds}</span></div>` +
+          `<button class="sm" style="background:${owned ? '#2ecc71' : (canBuy ? '#feca57' : '#34495e')};color:${(owned || canBuy) ? '#1e272e' : '#fff'};padding:6px 10px;white-space:nowrap;" onclick="claimEventChar('${evCk}')">${owned ? '✔解放済(使う)' : '80 pt'}</button>` +
+        `</div>`;
+    }
+
+    evRewardItems.forEach((it, idx) => {
+      const owned = it.sk && sv.sk.includes(it.sk);
+      const canBuy = (sv.evPt || 0) >= it.cost;
+      html +=
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #576574;">` +
+          `<div style="padding-right:6px;"><b>${it.n}</b></div>` +
+          `<button class="sm" style="background:${owned ? '#576574' : (canBuy ? '#feca57' : '#34495e')};color:${(!owned && canBuy) ? '#1e272e' : '#fff'};padding:6px 10px;white-space:nowrap;" onclick="claimEventReward(${idx})">${owned ? '獲得済' : `${it.cost} pt`}</button>` +
+        `</div>`;
+    });
+    box.innerHTML = html;
+  }
+
+  go('s-event');
+};
+
+// 5. 特別イベント出撃（3日交代で開催中の1種のみ出撃可能）
+function launchSpecialEvent() {
+  const { ev } = getActiveSpecialEvent();
+  const targetEvCk = eventCharMap[ev.id];
+  window._activeEvent = ev;
+  window._activeEventKind = 'special';
+  window._evItems = new Array();
+  md = ev.md; stg = ev.stg;
+  go('g-scr'); play = true; reset();
+
+  ch.forEach(c => {
+    if (c.tm === 'red' && targetEvCk && C[targetEvCk]) {
+      const ref = C[targetEvCk];
+      const mul = c.mul || 1;
+      c.k = targetEvCk; c.c = ref; c.nm = ref.n; c.col = ref.evCol || '#ee5253';
+      c.mhp = Math.round(ref.hp * mul); c.hp = c.mhp;
+      c.s = ref.s * 0.92; c.mam = ref.am || 3; c.am = c.mam; c.rs = ref.rs || 1.0;
+    }
+    if (ev.hanabiMode) { c.s *= 1.3; c.rs *= 1.4; }
+    if (ev.moonSpeed)  { c.s *= 1.4; }
+    if (ev.cyberInfGad) { c.gd = 99; c.rs *= 1.8; }
+    if (ev.dragonMeteor) { c.mul *= 1.5; }
+    if (ev.seaWalk) { c.c = Object.assign({}, c.c, { tr: 'water' }); }
+  });
+}
+
+// 6. 常時イベント出撃（毎日いつでも出撃可能）
+function launchPermanentEvent(idx) {
+  const ev = permanentEvents[idx];
+  if (!ev) return;
+  window._activeEvent = ev;
+  window._activeEventKind = 'perm';
+  window._evItems = new Array();
+  md = ev.md; stg = ev.stg;
+  go('g-scr'); play = true; reset();
+
+  ch.forEach(c => {
+    if (ev.hanabiMode) { c.s *= 1.3; c.rs *= 1.4; }
+    if (ev.giantHp) { c.mhp = Math.round(c.mhp * 1.8); c.hp = c.mhp; }
+  });
+}
+
+// 7. イベント終了時のポイント報酬（特別イベントは+35pt、常時イベントは+20pt）
+const _origEndEvSplit = end;
+end = function(txt, rank) {
+  const wasOver = over;
+  const evKind = window._activeEventKind;
+  const hadEv = !!window._activeEvent;
+  _origEndEvSplit(txt, rank);
+  if (!wasOver && hadEv) {
+    const win = txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇');
+    const bonusDiff = evKind === 'special' ? (win ? 5 : 2) : (win ? -10 : -3);
+    if (bonusDiff !== 0) {
+      sv.evPt = Math.max(0, (sv.evPt || 0) + bonusDiff);
+      save();
+    }
+    window._activeEventKind = null;
+  }
+};
+// =========================================================
+// ▼ イベント限定キャラ大幅追加（1イベントにつき2〜3体ラインナップ） ▼
+// =========================================================
+
+// 1. 新しいイベント限定キャラ10体を追加（銀河・ファラオ＋既存イベントの2体目・3体目）
+Object.assign(C, {
+  // 銀河帝国（ev_galaxy）専用キャラ2体
+  ev_char_galaxy1: {
+    n: '🌌星帝ゼノ・オメガ', hp: 220, s: 4.5, d: 34, r: 66, p: 2, sp: 0.06, b: 2, am: 4, rs: 1.45,
+    t: 'ray_pierce', tr: 'fastu', ut: 'nuke', evIcon: '🪐', evCol: '#8c7ae6', isEventChar: true,
+    ds: '【銀河限定】壁貫通4連コズミック光線＆高速ウルト/銀河ビッグバン大爆発',
+    g: ['後方ジャンプ', 'ウルト+50%'], gk: ['bjump', 'ult50'], u: ['射程UP', '攻撃+5'], uk: ['rng', 'atk5'], _tankBuffed: true
+  },
+  ev_char_galaxy2: {
+    n: '👽エイリアン司令官・Z', hp: 185, s: 4.7, d: 26, r: 56, p: 3, sp: 0.12, b: 1, am: 4, rs: 1.4,
+    t: 'stn', tr: 'life', ut: 'pull', evIcon: '🛸', evCol: '#00f2fe', isEventChar: true,
+    ds: '【銀河限定】UFO重力停止3連弾＆命中35%回復/ブラックホール引き寄せ',
+    g: ['4秒透明', 'ダッシュ'], gk: ['invis', 'dash'], u: ['停止延長', '速度UP'], uk: ['stn2', 'spd'], _tankBuffed: true
+  },
+
+  // 古代ファラオ（ev_pharaoh）専用キャラ2体
+  ev_char_pharaoh1: {
+    n: '👑黄金ファラオ・ラー', hp: 265, s: 4.0, d: 32, r: 58, p: 3, sp: 0.10, b: 1, am: 4, rs: 1.35,
+    t: 'fire', tr: 'heal', ut: 'beam', evIcon: '☀️', evCol: '#fbc531', isEventChar: true,
+    ds: '【砂漠限定】太陽神の業火3連＆治癒特性/ピラミッド極太サンビーム',
+    g: ['周囲50回復', '半減盾'], gk: ['aheal', 'shd'], u: ['炎上延長', 'HP+30'], uk: ['fire2', 'hp30'], _tankBuffed: true
+  },
+  ev_char_pharaoh2: {
+    n: '🐺冥界神アヌビス・極', hp: 200, s: 4.6, d: 35, r: 38, p: 2, sp: 0.08, b: 2, am: 4, rs: 1.4,
+    t: 'dashatk', tr: 'life', ut: 'clone', evIcon: '🦂', evCol: '#c23616', isEventChar: true,
+    ds: '【砂漠限定】冥界の双刃4連突進＆命中35%回復/ミイラ分身軍団召喚',
+    g: ['4秒透明', 'HP70回復'], gk: ['invis', 'heal70'], u: ['撃破時全回復', '攻撃+5'], uk: ['killfull', 'atk5'], _tankBuffed: true
+  },
+
+  // 既存イベントの追加2体目キャラ6体
+  ev_char_halloween2: {
+    n: '👻死神ウィッチ・リリス', hp: 185, s: 4.5, d: 30, r: 58, p: 3, sp: 0.12, b: 1, am: 4, rs: 1.4,
+    t: 'psn', tr: 'life', ut: 'tp', evIcon: '🦇', evCol: '#8c7ae6', isEventChar: true,
+    ds: '【ハロウィン限定】呪いのコウモリ3連＆命中回復/ナイトメアワープ急襲',
+    g: ['4秒透明', '毒ガス拡散'], gk: ['invis', 'poison'], u: ['猛毒強化', '速度UP'], uk: ['psn2', 'spd'], _tankBuffed: true
+  },
+  ev_char_xmas2: {
+    n: '⛄吹雪の雪だるま王', hp: 310, s: 3.8, d: 28, r: 48, p: 5, sp: 0.18, b: 1, am: 4, rs: 1.3,
+    t: 'ice', tr: 'tank', ut: 'slowfield', evIcon: '❄️', evCol: '#48dbfb', isEventChar: true,
+    ds: '【クリスマス限定】HP310＆5連ブリザード弾/絶対零度フリーズ領域',
+    g: ['冷気爆発', '半減盾'], gk: ['nova', 'shd'], u: ['鈍足敵+10', 'HP+30'], uk: ['slw10', 'hp30'], _tankBuffed: true
+  },
+  ev_char_summer2: {
+    n: '🍧かき氷マスター・シロクマ', hp: 240, s: 4.2, d: 27, r: 52, p: 3, sp: 0.10, b: 2, am: 4, rs: 1.4,
+    t: 'ice', tr: 'water', ut: 'fan', evIcon: '🍧', evCol: '#00cec9', isEventChar: true,
+    ds: '【サマー限定】水上歩行＆6連かき氷ショット/真夏の冷気ハリケーン',
+    g: ['HP70回復', 'ダッシュ'], gk: ['heal70', 'dash'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true
+  },
+  ev_char_dragon2: {
+    n: '🐲蒼氷竜姫・ティアマト', hp: 250, s: 4.3, d: 31, r: 54, p: 3, sp: 0.12, b: 2, am: 4, rs: 1.4,
+    t: 'chn', tr: 'water', ut: 'storm', evIcon: '💎', evCol: '#0984e3', isEventChar: true,
+    ds: '【竜王戦限定】水上飛行＆6連竜雷撃/天罰ブリザードストーム',
+    g: ['半減盾', 'ウルト+50%'], gk: ['shd', 'ult50'], u: ['HP+30', '攻撃+5'], uk: ['hp30', 'atk5'], _tankBuffed: true
+  },
+  ev_char_cyber2: {
+    n: '👾電脳ハッカー・ネオ', hp: 175, s: 4.8, d: 29, r: 60, p: 2, sp: 0.06, b: 2, am: 5, rs: 1.5,
+    t: 'chn', tr: 'initg', ut: 'rapid', evIcon: '👾', evCol: '#00f2fe', isEventChar: true,
+    ds: '【サイバー限定】Lv1ガジェ5回＆4連電撃ウイルス/無限ハッキング連射',
+    g: ['全リロード', '4秒透明'], gk: ['rldall', 'invis'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true
+  },
+  ev_char_atlantis2: {
+    n: '🦈深海鮫王・メガロドン', hp: 290, s: 4.4, d: 36, r: 36, p: 1, sp: 0, b: 2, am: 4, rs: 1.35,
+    t: 'dashatk', tr: 'water', ut: 'dash', evIcon: '🦈', evCol: '#0c2461', isEventChar: true,
+    ds: '【深海限定】水上超速＆ジョーズ2連突進噛みつき/大津波突進',
+    g: ['HP70回復', 'ダッシュ'], gk: ['heal70', 'dash'], u: ['撃破時全回復', 'HP+30'], uk: ['killfull', 'hp30'], _tankBuffed: true
+  }
+});
+
+// 2. イベントIDごとに「複数の専用限定キャラ配列」を紐付け（1イベントに2〜3体！）
+const eventMultiCharMap = {
+  ev_halloween: ['ev_char_halloween', 'ev_char_halloween2'],
+  ev_xmas:      ['ev_char_xmas', 'ev_char_xmas2'],
+  ev_summer:    ['ev_char_summer', 'ev_char_summer2'],
+  ev_newyear:   ['ev_char_newyear', 'ev_char_sakura'],
+  ev_sakura:    ['ev_char_sakura', 'ev_char_valentine'],
+  ev_valentine: ['ev_char_valentine', 'ev_char_sakura'],
+  ev_moon:      ['ev_char_moon', 'ev_char_galaxy1'],
+  ev_cyber:     ['ev_char_cyber', 'ev_char_cyber2'],
+  ev_dragon:    ['ev_char_dragon', 'ev_char_dragon2'],
+  ev_atlantis:  ['ev_char_atlantis', 'ev_char_atlantis2'],
+  ev_galaxy:    ['ev_char_galaxy1', 'ev_char_galaxy2', 'ev_char_cyber2'],
+  ev_pharaoh:   ['ev_char_pharaoh1', 'ev_char_pharaoh2']
+};
+
+// 3. 特別イベント出撃時：紐づいた複数限定キャラの中からランダムで敵チームにも登場！
+const _origLaunchSpecialMulti = launchSpecialEvent;
+launchSpecialEvent = function() {
+  const { ev } = getActiveSpecialEvent();
+  const charPool = eventMultiCharMap[ev.id] || [];
+  window._activeEvent = ev;
+  window._activeEventKind = 'special';
+  window._evItems = new Array();
+  md = ev.md; stg = ev.stg;
+  go('g-scr'); play = true; reset();
+
+  ch.forEach((c, idx) => {
+    if (c.tm === 'red' && charPool.length > 0) {
+      const pickCk = charPool[idx % charPool.length];
+      const ref = C[pickCk];
+      if (ref) {
+        const mul = c.mul || 1;
+        c.k = pickCk; c.c = ref; c.nm = ref.n; c.col = ref.evCol || '#ee5253';
+        c.mhp = Math.round(ref.hp * mul); c.hp = c.mhp;
+        c.s = ref.s * 0.92; c.mam = ref.am || 3; c.am = c.mam; c.rs = ref.rs || 1.0;
+      }
+    }
+    if (ev.hanabiMode) { c.s *= 1.3; c.rs *= 1.4; }
+    if (ev.moonSpeed)  { c.s *= 1.4; }
+    if (ev.cyberInfGad) { c.gd = 99; c.rs *= 1.8; }
+    if (ev.dragonMeteor) { c.mul *= 1.5; }
+    if (ev.seaWalk) { c.c = Object.assign({}, c.c, { tr: 'water' }); }
+  });
+};
+
+// 4. イベントpt交換所タブで、現在開催中の特別イベントに紐づく限定キャラを【全員分】並べて表示！
+const _origOpenEventMulti = openEvent;
+openEvent = function() {
+  _origOpenEventMulti();
+  if (window._evTab !== 'shop') return;
+
+  const { ev: spEv } = getActiveSpecialEvent();
+  const charList = eventMultiCharMap[spEv.id] || [];
+  const box = document.getElementById('ev-shop');
+  if (!box) return;
+
+  let charsHtml = `<h4>⭐ 開催中「${spEv.title}」限定キャラ（80 pt で解放！）</h4>`;
+  charList.forEach(evCk => {
+    const evChar = C[evCk];
+    if (!evChar) return;
+    const owned = sv.unlocked && sv.unlocked.includes(evCk);
+    const canBuy = (sv.evPt || 0) >= 80;
+    charsHtml +=
+      `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;margin-bottom:6px;border:2px solid #feca57;border-radius:8px;background:rgba(254,202,87,0.18);">` +
+        `<div style="padding-right:6px;"><b style="color:#feca57;font-size:12px;">${evChar.n}</b><br><span style="font-size:10px;color:#dfe6e9;">${evChar.ds}</span></div>` +
+        `<button class="sm" style="background:${owned ? '#2ecc71' : (canBuy ? '#feca57' : '#34495e')};color:${(owned || canBuy) ? '#1e272e' : '#fff'};padding:6px 10px;white-space:nowrap;flex-shrink:0;" onclick="claimEventChar('${evCk}')">${owned ? '✔解放済(使う)' : '80 pt'}</button>` +
+      `</div>`;
+  });
+
+  // 既存の単体限定キャラ表示部分を複数キャラ一覧に差し替え
+  box.innerHTML = charsHtml + box.innerHTML.replace(/^<h4>[\s\S]*?(?=<h4>|<h4>🎁)/, '');
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
