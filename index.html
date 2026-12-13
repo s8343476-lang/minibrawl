@@ -14265,6 +14265,205 @@ drw = function() {
   ctx.restore();
 };
 
+// =========================================================
+// ▼ 通信対戦（フレンドバトル）専用：全キャラ 0覚醒・Lv.11 統一ルール ▼
+// =========================================================
+
+// 1. 通信部屋でキャラ選択画面を開いた時、未所持キャラもすべて選択でき、Lv.11・0覚醒の状態でガジェ・スタパ・ギアを自由に選べるようにする
+const _origUiCharOnlineFlat = uiChar;
+uiChar = function() {
+  if (md === 'online' || inOnlineRoom) {
+    if (!sv._backupLvOnline) {
+      sv._backupLvOnline = Object.assign({}, sv.lv);
+      sv._backupPrstOnline = Object.assign({}, sv.prst);
+      sv._backupUnlOnline = [...(sv.unlocked || ['bal', 'shg', 'snp'])];
+    }
+    // 一時的に全キャラ解放＆Lv.11・0覚醒（★0）状態にして装備を自由に選択させる
+    Object.keys(C).forEach(k => {
+      if (k !== 'suramaru_god' && k !== 'banana_god' && k !== 'suramaru_bat') {
+        sv.lv[k] = 11;
+        sv.prst[k] = 0;
+        if (!sv.unlocked.includes(k)) sv.unlocked.push(k);
+      }
+    });
+  } else if (sv._backupLvOnline) {
+    // 通常モードに戻ったら元のレベル・覚醒・所持状態へ即復元
+    sv.lv = sv._backupLvOnline;
+    sv.prst = sv._backupPrstOnline;
+    sv.unlocked = sv._backupUnlOnline;
+    delete sv._backupLvOnline;
+    delete sv._backupPrstOnline;
+    delete sv._backupUnlOnline;
+  }
+  _origUiCharOnlineFlat();
+};
+
+// 画面移動時にバックアップが残っていれば元のセーブデータへ復元する安全処理
+const _origGoOnlineFlat = go;
+go = function(id) {
+  if (id !== 's3' && sv._backupLvOnline) {
+    sv.lv = sv._backupLvOnline;
+    sv.prst = sv._backupPrstOnline;
+    sv.unlocked = sv._backupUnlOnline;
+    delete sv._backupLvOnline;
+    delete sv._backupPrstOnline;
+    delete sv._backupUnlOnline;
+  }
+  _origGoOnlineFlat(id);
+};
+
+// 2. 通信部屋の待機スロット＆送信データも「Lv.11 / 0覚醒」で送信
+const _origMakeMyPeerDataFlat = makeMyPeerData;
+makeMyPeerData = function(rdy) {
+  const d = _origMakeMyPeerDataFlat(rdy);
+  d.lv = 11;
+  d.prst = 0;
+  return d;
+};
+
+// 3. 通信対戦開始時：人間プレイヤーもBOTも全員「0覚醒・Lv.11・ステータス倍率1.50（Lv.11基準）」に完全統一！
+const _origResetOnlineFlat11 = reset;
+reset = function() {
+  _origResetOnlineFlat11();
+  if (md === 'online' && ch) {
+    const lv11Mul = 1.50; // Lv.1(1.0) + Lv.2〜11の10レベル分(0.05×10) + 0覚醒(0) = 1.50倍
+    ch.forEach(c => {
+      if (!c) return;
+      c.lv = 11;
+      c.prst = 0;
+      c.mul = lv11Mul;
+
+      const spBonus = (c.c && c.c.uk && c.c.uk[c.sI]) === 'hp30' ? 30 : ((c.c && c.c.uk && c.c.uk[c.sI]) === 'hp25' ? 25 : 0);
+      const flatHp = Math.round((c.c ? c.c.hp : 100) * lv11Mul + (hasGr(c, 'shd') ? 25 : 0) + spBonus);
+      c.mhp = flatHp;
+      c.hp = flatHp;
+
+      // Lv.11基準のガジェット回数も保証
+      const canGad = true;
+      c.gd = canGad ? ((hasGr(c, 'gad') ? 4 : 3) + (c.c && c.c.tr === 'initg' ? 2 : 0)) : 0;
+      if (c.isP) {
+        const ghEl = document.getElementById('gh');
+        if (ghEl) ghEl.textContent = 'ガジェ:' + c.gd;
+      }
+    });
+  }
+};
+// =========================================================
+// ▼ 未所持プレイヤーには隠しキャラを「？？？」で表示する処理 ▼
+// =========================================================
+const secretCharKeys = ['suramaru_god', 'banana_god', 'suramaru_bat'];
+
+function hasSecretChar(ckey) {
+  if (!secretCharKeys.includes(ckey)) return true;
+  if (sv && sv.unlocked && sv.unlocked.includes(ckey)) return true;
+  if (ckey === 'suramaru_god' && sv && sv.codes && sv.codes['suramaru_char']) return true;
+  if (ckey === 'banana_god' && sv && sv.codes && sv.codes['banana_char']) return true;
+  if (ckey === 'suramaru_bat' && sv && sv.codes && sv.codes['suramaru_bat']) return true;
+  return false;
+}
+
+// 1. キャラ選択画面（uiChar）：未所持の隠しキャラは「🔒？？？ / あいことば限定」に表示
+const _origUiCharSecretMask = uiChar;
+uiChar = function() {
+  _origUiCharSecretMask();
+  const cl = document.getElementById('cl');
+  if (!cl) return;
+
+  Array.from(cl.children).forEach(card => {
+    const txt = card.textContent || '';
+    secretCharKeys.forEach(skKey => {
+      if (!hasSecretChar(skKey) && C[skKey] && txt.includes(C[skKey].n)) {
+        card.style.opacity = '0.45';
+        card.innerHTML = `🔒？？？<br><span style="font-size:9px;color:#e056fd;">あいことば限定</span>`;
+        card.onclick = () => alert('？？？\nこのキャラクターは秘密の「あいことば」で解放されます！');
+      }
+    });
+  });
+};
+
+// 2. ブロウラー図鑑画面（openDex）：未所持の隠しキャラは性能も名前も「？？？」にする
+const _origOpenDexSecretMask = openDex;
+openDex = function() {
+  _origOpenDexSecretMask();
+  const box = document.getElementById('dex-list');
+  if (!box) return;
+
+  const allK = Object.keys(C);
+  Array.from(box.children).forEach((card, idx) => {
+    const k = allK[idx];
+    if (k && !hasSecretChar(k)) {
+      card.style.opacity = '0.45';
+      card.innerHTML = `🔒？？？<br><span style="font-size:9px;color:#e056fd;">シークレット</span>`;
+      card.onclick = () => {
+        document.getElementById('dex-det').innerHTML =
+          `<b style="color:#e056fd;font-size:13px;">？？？ (シークレットキャラ)</b><br>` +
+          `HP:？？？ ｜ 攻撃:？？？ ｜ 速度:？？？ ｜ 射程:？？？<br>` +
+          `<span style="color:#ccc;">ショップの「あいことば」入力から解放できる秘密のキャラクターです。</span>`;
+      };
+    }
+  });
+};
+
+// 3. 他人のプロフィール画面（renderProfileScreen）：自分が持っていない隠しキャラは「？？？」で表示
+const _origRenderProfileSecretMask = renderProfileScreen;
+renderProfileScreen = function(p, backScr) {
+  _origRenderProfileSecretMask(p, backScr);
+  if (p.isMe) return;
+
+  const charsBox = document.getElementById('prof-chars');
+  if (!charsBox) return;
+  const sortedChars = [...p.unlocked].filter(k => C[k]).sort((a, b) => (p.c[b] || 0) - (p.c[a] || 0));
+
+  Array.from(charsBox.children).forEach((card, idx) => {
+    const k = sortedChars[idx];
+    if (k && !hasSecretChar(k)) {
+      const trp = p.c[k] || 0;
+      const lv = p.lv[k] || 1;
+      card.innerHTML =
+        `<div style="font-weight:bold;color:#e056fd;font-size:10px;">？？？</div>` +
+        `<div style="color:#feca57;font-size:11px;font-weight:bold;">🏆 ${trp}</div>` +
+        `<div style="color:#1dd1a1;font-size:9px;">Lv.${lv} (${rnk(trp)})</div>`;
+    }
+  });
+};
+
+// 4. 通信部屋の待機スロット（renderRoomUI）：相手が隠しキャラを選んでいても未所持なら「？？？」にする
+const _origRenderRoomSecretMask = renderRoomUI;
+renderRoomUI = function() {
+  _origRenderRoomSecretMask();
+  const slotsEl = document.getElementById('rm-slots');
+  if (!slotsEl) return;
+
+  Array.from(slotsEl.children).forEach((card, idx) => {
+    const p = netPeers[idx];
+    if (p && p.ck && !hasSecretChar(p.ck) && C[p.ck]) {
+      card.innerHTML = card.innerHTML.replace(C[p.ck].n, '？？？');
+    }
+  });
+};
+
+// 5. バトル開始カットイン＆リザルト画面でも、未所持の隠しキャラ名を「？？？」にマスクする
+const _origShowVsSecretMask = showBrawlVsIntro;
+showBrawlVsIntro = function() {
+  _origShowVsSecretMask();
+  const introEl = document.getElementById('bs-intro');
+  if (!introEl) return;
+  secretCharKeys.forEach(skKey => {
+    if (!hasSecretChar(skKey) && C[skKey]) {
+      introEl.innerHTML = introEl.innerHTML.split(C[skKey].n).join('？？？');
+    }
+  });
+};
+
+const _origEndSecretMask = end;
+end = function(txt, rank) {
+  _origEndSecretMask(txt, rank);
+  secretCharKeys.forEach(skKey => {
+    if (!hasSecretChar(skKey) && C[skKey]) {
+      msg.innerHTML = msg.innerHTML.split(C[skKey].n).join('？？？');
+    }
+  });
+};
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
