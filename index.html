@@ -14823,6 +14823,96 @@ end = function(txt, rank) {
     }
   };
 })();
+// =========================================================
+// ▼ キャラ選択画面：最初はキャラだけ大きく表示＆タップで即選択 ▼
+// =========================================================
+(function setCharOnlyMode() {
+  window._s3Step = 'list';
+
+  function updateCharOnlyLayout() {
+    const s3 = document.getElementById('s3');
+    const cl = document.getElementById('cl');
+    const det = document.getElementById('det');
+    const g4 = s3 ? s3.querySelector('.g4') : null;
+    const filterBar = s3 ? s3.firstElementChild : null;
+    if (!s3 || !cl || !det || !g4) return;
+
+    const isEquip = (window._s3Step === 'equip');
+
+    // 1. キャラ選択モード（デフォルト）：キャラ一覧だけを大きく表示
+    cl.style.display = isEquip ? 'none' : 'grid';
+    cl.style.maxHeight = '62vh';
+    if (filterBar) filterBar.style.display = isEquip ? 'none' : 'flex';
+
+    // 2. スキン・装備モードのときだけ詳細と4枠を表示
+    det.style.display = isEquip ? 'block' : 'none';
+    g4.style.display = isEquip ? 'grid' : 'none';
+
+    // 3. 上部の切り替えボタン（「⚙️ 選択中キャラのスキン・強化」⇔「◀ キャラ一覧に戻る」）
+    let toggleBtn = document.getElementById('s3-mode-toggle');
+    if (!toggleBtn) {
+      toggleBtn = document.createElement('button');
+      toggleBtn.id = 's3-mode-toggle';
+      toggleBtn.className = 'sm';
+      toggleBtn.style.cssText = 'width:100%;max-width:480px;padding:7px;margin:4px 0;font-size:12px;';
+      s3.insertBefore(toggleBtn, det);
+    }
+
+    const curName = (C[ck] && C[ck].n) ? C[ck].n : '選択中キャラ';
+    if (isEquip) {
+      toggleBtn.style.background = '#38bdf8';
+      toggleBtn.style.color = '#0f172a';
+      toggleBtn.textContent = '◀ キャラ一覧に戻る';
+      toggleBtn.onclick = () => {
+        window._s3Step = 'list';
+        updateCharOnlyLayout();
+      };
+    } else {
+      toggleBtn.style.background = '#facc15';
+      toggleBtn.style.color = '#0f172a';
+      toggleBtn.textContent = `⚙️ 「${curName}」のスキン・ガジェ・強化を開く`;
+      toggleBtn.onclick = () => {
+        window._s3Step = 'equip';
+        updateCharOnlyLayout();
+      };
+    }
+  }
+
+  // 画面を開いた時は必ず「キャラ一覧のみ」の状態にする
+  const _origGoCharOnly = go;
+  go = function(id) {
+    if (id === 's3') window._s3Step = 'list';
+    _origGoCharOnly(id);
+    if (id === 's3') updateCharOnlyLayout();
+  };
+
+  // キャラ一覧でキャラをタップした時は、画面遷移せず「そのキャラを選択状態にするだけ」にする
+  const _origUiCharOnly = uiChar;
+  uiChar = function() {
+    _origUiCharOnly();
+    const cl = document.getElementById('cl');
+    if (cl) {
+      Array.from(cl.children).forEach(card => {
+        const txt = card.textContent || '';
+        if (txt.includes('🔒') || txt.includes('＋作成')) return;
+        const charName = txt.split('Lv.')[0].replace(/★\d+/, '').trim();
+        const foundKey = Object.keys(C).find(k => C[k].n === charName);
+        if (foundKey) {
+          card.onclick = () => {
+            ck = foundKey;
+            gi = 0;
+            si = 0;
+            if (skk === 'char_m' && !(sv.csk && sv.csk[foundKey])) skk = 'def';
+            if (skins[skk] && skins[skk].target && skins[skk].target !== foundKey) skk = 'def';
+            save();
+            uiChar();
+          };
+        }
+      });
+    }
+    updateCharOnlyLayout();
+  };
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
