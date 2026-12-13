@@ -14030,6 +14030,241 @@ drw = function() {
 
   ctx.restore();
 };
+// =========================================================
+// ▼ 本家ブロスタ（Brawl Stars）公式勝利条件＆制限時間完全再現 ▼
+// =========================================================
+
+// 1. モード別の公式制限時間（約33FPS基準：1秒 = 33フレーム）
+const brawlModeTimeLimits = {
+  gem:      33 * 210, // 3分30秒（最大制限時間＋15秒カウントダウン）
+  bounty:   33 * 120, // 2分00秒（または20星先取で即勝利）
+  ball:     33 * 150, // 2分30秒（2点先取、同点なら60秒延長戦）
+  heist:    33 * 150, // 2分30秒（金庫破壊、時間切れは残HP%判定）
+  zone:     33 * 180, // 3分00秒（100%先取、時間切れは占領%判定）
+  ko:       33 * 90,  // 1ラウンド1分30秒（2ラウンド先取制）
+  wipe:     33 * 120, // 2分00秒（10キル先取、時間切れはキル数判定）
+  duel:     33 * 120, // 2分00秒（1vs1 3本先取）
+  duel3:    33 * 120, // 1ラウンド2分00秒（3体交代戦）
+  king:     33 * 150, // 2分30秒
+  bomb:     33 * 150, // 2分30秒
+  megapig:  33 * 150  // 2分30秒
+};
+
+// 2. 試合開始時の初期化（賞金稼ぎのブルースター・ノックアウトのラウンド数など）
+const _origResetBrawlRules = reset;
+reset = function() {
+  _origResetBrawlRules();
+  window._matchElapsed = 0;
+  window._otElapsed = 0;
+  window._overtimeActive = false;
+  window._blueStarHolder = null; // 賞金稼ぎ：中央のブルースター所持者
+  window._blueStarPos = { x: 1600, y: 1040, active: true };
+  if (window._koBlueRounds === undefined) {
+    window._koBlueRounds = 0;
+    window._koRedRounds = 0;
+  }
+};
+
+// 3. 賞金稼ぎ：倒されたときの星加算＆20星先取即勝利＆ブルースター引き継ぎ
+const _origHitBrawlRules = hit;
+hit = function(att, tgt, raw) {
+  const wasAlive = tgt && !tgt.dead;
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+  _origHitBrawlRules(att, tgt, raw);
+
+  if (wasAlive && tgt && tgt.dead && !tgt.isClone && curMd === 'bounty') {
+    // ブルースターを持っていたキャラが倒されたら倒した側へ移動
+    if (window._blueStarHolder === tgt && att && !att.dead) {
+      window._blueStarHolder = att;
+      pp.push({ x: att.x, y: att.y - 35, t: '💠ブルースター奪取！', l: 40, c: '#38bdf8' });
+    }
+    // 本家ブロスタ公式：先に20個（⭐20）到達で即勝利！
+    if (bB >= 20) { end('青チームの勝利！⭐20達成！'); return; }
+    if (rB >= 20) { end('赤チームの勝利！⭐20達成！'); return; }
+  }
+};
+
+// 4. 各モードの本家公式進行・カウントダウン・タイムアップ判定
+const _origUpdBrawlRules = upd;
+upd = function() {
+  if (play && !over) {
+    window._matchElapsed = (window._matchElapsed || 0) + 1;
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const maxF = brawlModeTimeLimits[curMd] || 0;
+
+    // ▼ エメラルドハント：10個以上で15秒カウントダウン（約495F）、3分30秒終了時は多い方が勝利
+    if (curMd === 'gem') {
+      let bg = 0, rg = 0;
+      ch.forEach(c => { if (c.tm === 'blue') bg += c.gm; else rg += c.gm; });
+      if (bg >= 10 && bg > rg) {
+        if (cd >= 495) { end('青チームの勝利！💎'); return; }
+      } else if (rg >= 10 && rg > bg) {
+        if (cd >= 495) { end('赤チームの勝利！💎'); return; }
+      }
+      if (maxF > 0 && window._matchElapsed >= maxF) {
+        if (bg !== rg) { end(bg > rg ? '青チームの勝利！💎' : '赤チームの勝利！💎'); return; }
+      }
+    }
+
+    // ▼ 賞金稼ぎ：中央のブルースター取得＆2分00秒終了時（同点ならブルースター所持チーム勝利）
+    if (curMd === 'bounty') {
+      if (window._blueStarPos && window._blueStarPos.active) {
+        const picker = ch.find(c => !c.dead && Math.hypot(c.x - 1600, c.y - 1040) < c.r + 24);
+        if (picker) {
+          window._blueStarPos.active = false;
+          window._blueStarHolder = picker;
+          if (picker.tm === 'blue') bB++; else rB++;
+          pp.push({ x: picker.x, y: picker.y - 32, t: '💠ブルースター獲得！', l: 40, c: '#38bdf8' });
+          if (bB >= 20) { end('青チームの勝利！⭐20達成！'); return; }
+          if (rB >= 20) { end('赤チームの勝利！⭐20達成！'); return; }
+        }
+      }
+      if (maxF > 0 && window._matchElapsed >= maxF) {
+        if (bB > rB) { end('青チームの勝利！⭐'); return; }
+        if (rB > bB) { end('赤チームの勝利！⭐'); return; }
+        const blueHasStar = window._blueStarHolder && window._blueStarHolder.tm === 'blue';
+        end(blueHasStar ? '青チームの勝利！(💠ブルースター判定)' : '赤チームの勝利！(💠ブルースター判定)');
+        return;
+      }
+    }
+
+    // ▼ ブロストライカー（サッカー）：2分30秒経過で同点なら1分00秒の壁崩壊延長戦！
+    if (curMd === 'ball') {
+      if (!window._overtimeActive && window._matchElapsed >= maxF) {
+        if (bG !== rG) {
+          end(bG > rG ? '青チームの勝利！⚽' : '赤チームの勝利！⚽');
+          return;
+        } else {
+          window._overtimeActive = true;
+          window._otElapsed = 0;
+          wl = new Array(); bwl = new Array();
+          if (typeof showBsAnnounce === 'function') showBsAnnounce('🔥 OVERTIME! 延長戦（1:00） 🔥', '#ff6b6b', 100);
+        }
+      } else if (window._overtimeActive) {
+        window._otElapsed = (window._otElapsed || 0) + 1;
+        if (bG !== rG) {
+          end(bG > rG ? '青チームのゴールデンゴール勝利！⚽' : '赤チームのゴールデンゴール勝利！⚽');
+          return;
+        }
+        if (window._otElapsed >= 33 * 60) {
+          end('引き分け（DRAW）！⚽');
+          return;
+        }
+      }
+    }
+
+    // ▼ ハイスト：2分30秒終了時、金庫の残りHPが多いチームが勝利！
+    if (curMd === 'heist' && maxF > 0 && window._matchElapsed >= maxF) {
+      const bSf = sf.find(s => s.tm === 'blue');
+      const rSf = sf.find(s => s.tm === 'red');
+      const bHp = bSf ? Math.max(0, bSf.hp) : 0;
+      const rHp = rSf ? Math.max(0, rSf.hp) : 0;
+      end(bHp >= rHp ? `青チームの勝利！(金庫残HP ${bHp} vs ${rHp})` : `赤チームの勝利！(金庫残HP ${rHp} vs ${bHp})`);
+      return;
+    }
+
+    // ▼ ホットゾーン：3分00秒終了時、占領%が高いチームが勝利！
+    if (curMd === 'zone' && maxF > 0 && window._matchElapsed >= maxF) {
+      end(bZ >= rZ ? `青チームの勝利！(${Math.floor(bZ)}% vs ${Math.floor(rZ)}%)` : `赤チームの勝利！(${Math.floor(rZ)}% vs ${Math.floor(bZ)}%)`);
+      return;
+    }
+
+    // ▼ ワイプアウト・メガピッグ：2分00秒（メガピッグ2分30秒）終了時、キル数が多い方が勝利！
+    if ((curMd === 'wipe' || curMd === 'megapig') && maxF > 0 && window._matchElapsed >= maxF) {
+      end(bB >= rB ? '青チームの勝利！🔥' : '赤チームの勝利！🔥');
+      return;
+    }
+
+    // ▼ ノックアウト：1ラウンド1分30秒（45秒後から毒ガス収縮開始）
+    if (curMd === 'ko') {
+      if (window._matchElapsed < 33 * 45) gas = 0; // 最初の45秒はガスが迫らない
+      if (maxF > 0 && window._matchElapsed >= maxF) {
+        const bAl = ch.filter(c => c.tm === 'blue' && !c.dead && !c.isClone).length;
+        const rAl = ch.filter(c => c.tm === 'red' && !c.dead && !c.isClone).length;
+        end(bAl >= rAl ? '青チームのノックアウト勝利！💀' : '赤チームのノックアウト勝利！💀');
+        return;
+      }
+    }
+  }
+
+  _origUpdBrawlRules();
+};
+
+// 5. 上部タイマー＆カウントダウンの数字を本家ブロスタの公式秒数と完全同期
+const _origDrwBrawlRulesTimer = drw;
+drw = function() {
+  _origDrwBrawlRulesTimer();
+  if (!play) return;
+
+  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+  const maxF = brawlModeTimeLimits[curMd] || 0;
+
+  ctx.save();
+
+  // 中央のブルースター（賞金稼ぎで未取得の間マップ中央に表示）
+  if (curMd === 'bounty' && window._blueStarPos && window._blueStarPos.active) {
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ctx.font = '26px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('💠', 1600, 1040);
+    ctx.restore();
+  }
+
+  // 上部中央の公式残り時間タイマーを上書き描画
+  let remSec = 0;
+  let labelStr = '';
+  if (curMd === 'ball' && window._overtimeActive) {
+    remSec = Math.max(0, Math.ceil((33 * 60 - (window._otElapsed || 0)) / 33));
+    labelStr = `🔥 0:${String(remSec).padStart(2, '0')}`;
+  } else if (maxF > 0) {
+    remSec = Math.max(0, Math.ceil((maxF - (window._matchElapsed || 0)) / 33));
+    const m = Math.floor(remSec / 60);
+    const s = String(remSec % 60).padStart(2, '0');
+    labelStr = `⏱ ${m}:${s}`;
+  } else {
+    const elSec = Math.floor((window._matchElapsed || 0) / 33);
+    labelStr = `⏱ ${Math.floor(elSec / 60)}:${String(elSec % 60).padStart(2, '0')}`;
+  }
+
+  const urgent = maxF > 0 && remSec <= 10;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fillRect(345, 6, 110, 24);
+  ctx.strokeStyle = urgent ? '#ff4757' : '#fde047';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(345, 6, 110, 24);
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = urgent ? '#ff6b6b' : '#ffffff';
+  ctx.fillText(labelStr, 400, 18);
+
+  // エメラルドハントの15秒カウントダウン数字を中央少し上に表示
+  if (curMd === 'gem' && cd > 0) {
+    const cd15 = Math.max(1, Math.ceil((495 - cd) / 33));
+    let bg = 0, rg = 0;
+    ch.forEach(c => { if (c.tm === 'blue') bg += c.gm; else rg += c.gm; });
+    const col = bg > rg ? '#38bdf8' : '#ff6b6b';
+    const pulse = 1 + Math.sin(tmr * 0.35) * 0.12;
+
+    ctx.save();
+    ctx.translate(400, 145);
+    ctx.scale(pulse, pulse);
+    ctx.font = '900 54px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#0f172a';
+    ctx.strokeText(String(cd15), 0, 0);
+    ctx.fillStyle = col;
+    ctx.fillText(String(cd15), 0, 0);
+    ctx.restore();
+  }
+
+  ctx.restore();
+};
+
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
