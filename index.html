@@ -14595,6 +14595,89 @@ end = function(txt, rank) {
     });
   };
 })();
+// =========================================================
+// ▼ スキン欄のスクロール有効化 ＆ アカウントのトロフィー潰れ解消 ▼
+// =========================================================
+(function fixSkinScrollAndTrophyLayout() {
+  const st = document.createElement('style');
+  st.textContent = `
+    /* 1. スキン・ギア欄を親のタッチ制限から解放してスムーズにスクロール可能にする */
+    #s3 .g4 {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 6px !important;
+    }
+    #s3 .g4 .crd {
+      height: auto !important;
+      min-height: 95px !important;
+      max-height: 135px !important;
+      overflow: hidden !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    #gl, #sl, #grl, #skl {
+      flex: 1 !important;
+      min-height: 68px !important;
+      max-height: 105px !important;
+      overflow-y: scroll !important;
+      -webkit-overflow-scrolling: touch !important;
+      touch-action: pan-y !important;
+      overscroll-behavior: contain !important;
+      padding-right: 4px !important;
+    }
+
+    /* 2. ロビー上部＆アカウント画面のトロフィー表示が潰れないよう横幅と折り返しを修正 */
+    #s1 > div:first-child {
+      flex-wrap: wrap !important;
+      gap: 6px !important;
+    }
+    #s1 > div:first-child > div {
+      flex-shrink: 0 !important;
+      min-width: fit-content !important;
+    }
+    #tt, #cn, #pp-cnt, #top-emld-cnt {
+      display: inline-block !important;
+      min-width: 18px !important;
+      font-size: 13px !important;
+      font-weight: 900 !important;
+      color: #fde047 !important;
+      text-shadow: 1px 1px 0 #000 !important;
+    }
+
+    /* 3. アカウント切り替え画面（#acc-list）の縦潰れを防止 */
+    #acc-list > div {
+      min-height: 64px !important;
+      flex-wrap: wrap !important;
+      gap: 6px !important;
+    }
+    #acc-list > div > div:first-child {
+      min-width: 210px !important;
+      flex: 1 1 auto !important;
+    }
+    #acc-list > div > div:first-child > div {
+      white-space: normal !important;
+      overflow: visible !important;
+      line-height: 1.35 !important;
+    }
+  `;
+  document.head.appendChild(st);
+
+  // スキン欄・ギア欄のスクロール操作が親画面（#s3）に奪われないようにする
+  function enableInnerScroll(el) {
+    if (!el || el.dataset.scrollFixed) return;
+    el.dataset.scrollFixed = '1';
+    el.addEventListener('touchmove', e => {
+      e.stopPropagation();
+    }, { passive: true });
+  }
+
+  const _origUiCharScrollFix = uiChar;
+  uiChar = function() {
+    _origUiCharScrollFix();
+    enableInnerScroll(document.getElementById('skl'));
+    enableInnerScroll(document.getElementById('grl'));
+  };
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
