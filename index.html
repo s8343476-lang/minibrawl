@@ -13592,6 +13592,90 @@ applyPrefs = function() {
     `</div>`;
 };
 applyPrefs();
+// =========================================================
+// ▼ スマホ画面をパソコンと同じ横長・高精細レイアウトで見やすく表示 ▼
+// =========================================================
+(function applyPcLayoutOnMobile() {
+  // 1. ビューポートをPC幅（860px基準）に調整してスマホでも窮屈にならないようにする
+  let vp = document.querySelector('meta[name="viewport"]');
+  if (!vp) {
+    vp = document.createElement('meta');
+    vp.name = 'viewport';
+    document.head.appendChild(vp);
+  }
+  vp.content = 'width=860, user-scalable=no';
+
+  // 2. スマホ特有の窮屈な折り返しやスクロールをPC準拠の広いレイアウトへ上書き
+  const pcStyle = document.createElement('style');
+  pcStyle.textContent = `
+    html, body {
+      width: 100vw !important;
+      height: 100dvh !important;
+      overflow: hidden !important;
+    }
+    .scr {
+      width: 94vw !important;
+      max-width: 820px !important;
+      max-height: 92dvh !important;
+      padding: 12px 16px !important;
+    }
+    #g-scr {
+      width: 100vw !important;
+      max-width: none !important;
+      height: 100dvh !important;
+      padding: 0 !important;
+    }
+    .g4 {
+      grid-template-columns: repeat(4, 1fr) !important;
+      gap: 7px !important;
+    }
+    .g6 {
+      grid-template-columns: repeat(6, 1fr) !important;
+      gap: 6px !important;
+    }
+    #cl {
+      max-height: 165px !important;
+    }
+    .crd {
+      font-size: 11px !important;
+      padding: 7px 5px !important;
+    }
+    .sm {
+      font-size: 12px !important;
+      padding: 7px 12px !important;
+    }
+    .btn {
+      font-size: 17px !important;
+      padding: 10px 26px !important;
+    }
+    #bs-drawer {
+      width: 270px !important;
+    }
+  `;
+  document.head.appendChild(pcStyle);
+
+  // 3. 画面サイズ・パッド位置をPC画面比率に合わせて自動最適化
+  const _origFitPc = fitScreen;
+  fitScreen = function() {
+    _origFitPc();
+    const vw = window.innerWidth;
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    const uiEl = document.getElementById('ui');
+    const uiH = uiEl ? uiEl.offsetHeight + 8 : 38;
+    const scale = Math.min((vw * 0.96) / 800, Math.max(200, vh - uiH - 8) / 520);
+    cv.style.width = Math.floor(800 * scale) + 'px';
+    cv.style.height = Math.floor(520 * scale) + 'px';
+    if (uiEl) uiEl.style.width = Math.floor(800 * scale) + 'px';
+
+    const userPadScale = ((sv && sv.pad) ? sv.pad : 100) / 100;
+    const jzEl = document.getElementById('jz');
+    const abEl = document.getElementById('ab-wrap');
+    if (jzEl) jzEl.style.transform = `scale(${userPadScale.toFixed(2)})`;
+    if (abEl) abEl.style.transform = `scale(${userPadScale.toFixed(2)})`;
+  };
+  setTimeout(fitScreen, 100);
+})();
+
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
