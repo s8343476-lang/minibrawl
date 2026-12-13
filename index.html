@@ -14501,6 +14501,100 @@ end = function(txt, rank) {
   `;
   document.head.appendChild(st);
 })();
+// =========================================================
+// ▼ アイコンはみ出し防止 ＆ ガチバトルのキャラ一覧表示修正 ▼
+// =========================================================
+(function fixIconOverflowAndRanked() {
+  const st = document.createElement('style');
+  st.textContent = `
+    /* 1. 丸いアバター・アイコン枠内の絵文字・文字がはみ出ないよう完全制御 */
+    #lob-avatar, #bs-lob-av > div, #prof-card > div > div:first-child {
+      overflow: hidden !important;
+      white-space: nowrap !important;
+      text-overflow: clip !important;
+      font-size: clamp(12px, 2vw, 15px) !important;
+      line-height: 1 !important;
+      flex-shrink: 0 !important;
+    }
+    /* VSカットイン画面・リザルト画面のキャラ丸アイコン内の文字サイズ調整 */
+    #bs-intro div[style*="border-radius:50%"],
+    #msg div[style*="border-radius:50%"] {
+      overflow: hidden !important;
+      white-space: nowrap !important;
+      font-size: 11px !important;
+      line-height: 1 !important;
+    }
+    /* カード内の大きい絵文字アイコン（ジュエルショップ・カタログ・ピンズ） */
+    .crd div[style*="font-size:18px"],
+    .crd div[style*="font-size:20px"] {
+      font-size: 15px !important;
+      line-height: 1.2 !important;
+    }
+
+    /* 2. ガチバトル画面（#s-ranked）のレイアウト崩れを直し、キャラ一覧を確実に表示 */
+    #s-ranked {
+      justify-content: flex-start !important;
+      padding-top: 10px !important;
+      overflow-y: auto !important;
+    }
+    #rk-cl {
+      display: grid !important;
+      grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+      gap: 5px !important;
+      width: 100% !important;
+      min-height: 170px !important;
+      max-height: 36vh !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch;
+      background: rgba(15, 23, 42, 0.55);
+      padding: 6px !important;
+      border-radius: 8px;
+      border: 1px solid #475569;
+    }
+    #rk-cl .crd {
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: center !important;
+      align-items: center !important;
+      min-height: 42px !important;
+      padding: 4px 2px !important;
+      font-size: 10px !important;
+    }
+    #rk-road-box {
+      max-height: 115px !important;
+      flex-shrink: 0 !important;
+    }
+  `;
+  document.head.appendChild(st);
+
+  // ロビー中央のアバター文字：先頭が絵文字（🎃や🦇など）なら絵文字1つだけ、文字なら2文字にして丸枠に綺麗に収める
+  const _origApplyPrefsIconFit = applyPrefs;
+  applyPrefs = function() {
+    _origApplyPrefsIconFit();
+    const av = document.getElementById('lob-avatar');
+    const c = C[ck] || C.bal;
+    if (av && c && c.n) {
+      const chars = Array.from(c.n);
+      const isEmojiFirst = chars[0] && chars[0].codePointAt(0) > 0x2500;
+      av.textContent = isEmojiFirst ? chars[0] : chars.slice(0, 2).join('');
+    }
+  };
+  applyPrefs();
+
+  // ガチバトルのBAN選択時にも未所持の隠しキャラ（suramaruコウモリ等）が混ざらないよう整理
+  const _origRenderRankedFix = renderRankedDraft;
+  renderRankedDraft = function() {
+    _origRenderRankedFix();
+    const cl = document.getElementById('rk-cl');
+    if (!cl) return;
+    Array.from(cl.children).forEach(card => {
+      const txt = card.textContent || '';
+      if (txt.includes('suramaruコウモリ') && !hasSecretChar('suramaru_bat')) {
+        card.style.display = 'none';
+      }
+    });
+  };
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
