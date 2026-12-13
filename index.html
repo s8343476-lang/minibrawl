@@ -13737,6 +13737,50 @@ applyPrefs();
     });
   };
 })();
+// =========================================================
+// ▼ ロビー上部＆バトル上部にエメラルド（ジュエルチップ）所持数を表示 ▼
+// =========================================================
+(function showEmeraldTopBar() {
+  const _origApplyPrefsEmerald = applyPrefs;
+  applyPrefs = function() {
+    _origApplyPrefsEmerald();
+
+    // 1. ロビー上部の通貨バー（コイン・PPの並び）にエメラルド数を表示
+    const ppEl = document.getElementById('pp-cnt');
+    if (ppEl && ppEl.parentElement) {
+      let emEl = document.getElementById('top-emld-cnt');
+      if (!emEl) {
+        const span = document.createElement('span');
+        span.innerHTML = ` ｜ 💎<span id="top-emld-cnt" style="color:#1dd1a1;font-weight:bold;">0</span>`;
+        ppEl.parentElement.appendChild(span);
+        emEl = document.getElementById('top-emld-cnt');
+      }
+      if (emEl) emEl.textContent = (sv.bling || 0).toLocaleString();
+    }
+  };
+
+  // 2. バトル画面の上部UIバーにも現在のエメラルド所持数を表示
+  const _origUpdEmerald = upd;
+  upd = function() {
+    _origUpdEmerald();
+    const uiEl = document.getElementById('ui');
+    if (uiEl) {
+      let bEmEl = document.getElementById('battle-emld-cnt');
+      if (!bEmEl) {
+        const div = document.createElement('div');
+        div.style.cssText = 'color:#1dd1a1;font-weight:bold;';
+        div.innerHTML = `💎<span id="battle-emld-cnt">${(sv.bling || 0).toLocaleString()}</span>`;
+        uiEl.insertBefore(div, uiEl.lastElementChild);
+        bEmEl = document.getElementById('battle-emld-cnt');
+      }
+      if (bEmEl && tmr % 30 === 0) {
+        bEmEl.textContent = (sv.bling || 0).toLocaleString();
+      }
+    }
+  };
+
+  applyPrefs();
+})();
 
 
 // 起動時に毎日ログボをチェック
