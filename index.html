@@ -14929,6 +14929,147 @@ end = function(txt, rank) {
   `;
   document.head.appendChild(st);
 })();
+// =========================================================
+// ▼ ① スターロードのキャラ一覧潰れ修正 ▼
+// ▼ ② キャラを1回タップでギア・スキン・強化画面を開く ▼
+// =========================================================
+(function fixStarRoadAndTapToEdit() {
+  const st = document.createElement('style');
+  st.textContent = `
+    /* 1. スターロード画面（#s-gacha）のキャラカード潰れ解消 */
+    #s-gacha {
+      justify-content: flex-start !important;
+      padding-top: 10px !important;
+      overflow-y: auto !important;
+    }
+    #s-gacha .g6 {
+      display: grid !important;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+      gap: 6px !important;
+      width: 100% !important;
+      max-height: 44vh !important;
+      min-height: 150px !important;
+      overflow-y: scroll !important;
+      -webkit-overflow-scrolling: touch !important;
+      padding: 6px !important;
+      background: rgba(15, 23, 42, 0.55) !important;
+      border-radius: 8px !important;
+      border: 1px solid #475569 !important;
+      flex-shrink: 0 !important;
+    }
+    #s-gacha .g6 .crd {
+      height: auto !important;
+      min-height: 50px !important;
+      padding: 6px 4px !important;
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: center !important;
+      align-items: center !important;
+      line-height: 1.3 !important;
+      font-size: 11px !important;
+    }
+
+    /* 2. キャラ画面：一覧時はキャラのみ表示、1回タップしたら詳細＆4枠を表示 */
+    #s3.mode-list #cl {
+      display: grid !important;
+      max-height: 68vh !important;
+      min-height: 280px !important;
+    }
+    #s3.mode-list #det,
+    #s3.mode-list .g4 {
+      display: none !important;
+    }
+
+    #s3.mode-edit #cl,
+    #s3.mode-edit > div:first-child {
+      display: none !important;
+    }
+    #s3.mode-edit #det {
+      display: block !important;
+    }
+    #s3.mode-edit .g4 {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 6px !important;
+    }
+    #s3.mode-edit .g4 .crd {
+      min-height: 115px !important;
+      max-height: 175px !important;
+    }
+    #s3.mode-edit #gl,
+    #s3.mode-edit #sl,
+    #s3.mode-edit #grl,
+    #s3.mode-edit #skl {
+      min-height: 85px !important;
+      max-height: 140px !important;
+      overflow-y: scroll !important;
+      -webkit-overflow-scrolling: touch !important;
+    }
+  `;
+  document.head.appendChild(st);
+
+  window._charEditOpen = false;
+
+  function syncCharScreenMode() {
+    const s3 = document.getElementById('s3');
+    const det = document.getElementById('det');
+    if (!s3 || !det) return;
+
+    s3.classList.toggle('mode-edit', !!window._charEditOpen);
+    s3.classList.toggle('mode-list', !window._charEditOpen);
+
+    let backBtn = document.getElementById('s3-back-list-btn');
+    if (!backBtn) {
+      backBtn = document.createElement('button');
+      backBtn.id = 's3-back-list-btn';
+      backBtn.className = 'sm';
+      backBtn.style.cssText = 'background:#38bdf8;color:#0f172a;width:100%;max-width:480px;padding:7px;margin-bottom:6px;font-size:13px;';
+      backBtn.textContent = '◀ キャラ一覧に戻る';
+      backBtn.onclick = () => {
+        window._charEditOpen = false;
+        syncCharScreenMode();
+      };
+      s3.insertBefore(backBtn, det);
+    }
+    backBtn.style.display = window._charEditOpen ? 'block' : 'none';
+  }
+
+  // キャラ画面を開いた最初は「キャラ一覧だけ」を表示
+  const _origGoCharTapEdit = go;
+  go = function(id) {
+    if (id === 's3') window._charEditOpen = false;
+    _origGoCharTapEdit(id);
+    if (id === 's3') syncCharScreenMode();
+  };
+
+  // 所持キャラを1回タップしたら、そのキャラを選択してギア・スキン・強化画面を開く
+  const _origUiCharTapEdit = uiChar;
+  uiChar = function() {
+    _origUiCharTapEdit();
+    const cl = document.getElementById('cl');
+    if (cl) {
+      Array.from(cl.children).forEach(card => {
+        const txt = card.textContent || '';
+        if (txt.includes('🔒') || txt.includes('＋作成')) return;
+        const charName = txt.split('Lv.')[0].replace(/★\d+/, '').trim();
+        const foundKey = Object.keys(C).find(k => C[k].n === charName);
+        if (foundKey) {
+          card.onclick = () => {
+            ck = foundKey;
+            gi = 0;
+            si = 0;
+            if (skk === 'char_m' && !(sv.csk && sv.csk[foundKey])) skk = 'def';
+            if (skins[skk] && skins[skk].target && skins[skk].target !== foundKey) skk = 'def';
+            window._charEditOpen = true;
+            save();
+            uiChar();
+          };
+        }
+      });
+    }
+    syncCharScreenMode();
+  };
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
