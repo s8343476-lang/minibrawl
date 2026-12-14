@@ -17516,6 +17516,125 @@ openEvent = function() {
     ));
   }
 })();
+// =========================================================
+// ▼ v10.5 最初からコイン等が0になるバグ修正 ＆ 全体バグ修復パッチ ▼
+// =========================================================
+(function fixCurrencyZeroBugAndAllBugs() {
+  // 1. セーブデータ（sv）の数値・配列の欠損や NaN を自動修復し、初期通貨を確実に保証する関数
+  window.sanitizeSaveData = function() {
+    if (!sv || typeof sv !== 'object') sv = {};
+
+    // 初期通貨の安全な復元（未定義や NaN の場合のみ初期値をセット、0以上の数値はそのまま保持）
+    const isFirstBoot = !localStorage.getItem('mbSv3');
+    if (typeof sv.cn !== 'number' || isNaN(sv.cn))       sv.cn    = isFirstBoot ? 200 : 200;
+    if (typeof sv.pp !== 'number' || isNaN(sv.pp))       sv.pp    = isFirstBoot ? 50  : 50;
+    if (typeof sv.cred !== 'number' || isNaN(sv.cred))   sv.cred  = isFirstBoot ? 150 : 150;
+    if (typeof sv.bling !== 'number' || isNaN(sv.bling)) sv.bling = isFirstBoot ? 500 : 500;
+    if (typeof sv.t !== 'number' || isNaN(sv.t))         sv.t     = 0;
+    if (typeof sv.rkPt !== 'number' || isNaN(sv.rkPt))   sv.rkPt  = 0;
+    if (typeof sv.psXp !== 'number' || isNaN(sv.psXp))   sv.psXp  = 0;
+    if (typeof sv.evPt !== 'number' || isNaN(sv.evPt))   sv.evPt  = 0;
+
+    // マイナス値にならないようガード
+    sv.cn    = Math.max(0, Math.floor(sv.cn));
+    sv.pp    = Math.max(0, Math.floor(sv.pp));
+    sv.cred  = Math.max(0, Math.floor(sv.cred));
+    sv.bling = Math.max(0, Math.floor(sv.bling));
+    sv.t     = Math.max(0, Math.floor(sv.t));
+
+    // オブジェクト・配列の欠損修復
+    if (!sv.c || typeof sv.c !== 'object')         sv.c = {};
+    if (!sv.lv || typeof sv.lv !== 'object')       sv.lv = {};
+    if (!sv.prst || typeof sv.prst !== 'object')   sv.prst = {};
+    if (!sv.csk || typeof sv.csk !== 'object')     sv.csk = {};
+    if (!sv.my || typeof sv.my !== 'object')       sv.my = {};
+    if (!sv.codes || typeof sv.codes !== 'object') sv.codes = {};
+    if (!Array.isArray(sv.unlocked) || sv.unlocked.length === 0) {
+      sv.unlocked = new Array('bal', 'shg', 'snp');
+    }
+    if (!Array.isArray(sv.gr) || sv.gr.length !== 2) sv.gr = new Array('spd', 'dmg');
+    if (!Array.isArray(sv.sk) || sv.sk.length === 0) sv.sk = new Array('def');
+    if (!Array.isArray(sv.ttl) || sv.ttl.length === 0) sv.ttl = new Array('新人ブロウラー');
+    if (!sv.curTtl) sv.curTtl = sv.ttl.at(0) || '新人ブロウラー';
+    if (!sv.nm) sv.nm = 'プレイヤー';
+
+    // 選択中キャラ（ck）やスキン（skk）が存在しないキーになっていた場合の安全復元
+    if (!ck || !C[ck]) ck = sv.unlocked.at(0) || 'bal';
+    if (!skk || (skk !== 'char_m' && !skins[skk])) skk = 'def';
+  };
+
+  // 2. save() と applyPrefs() のたびに必ずサニタイズ＆全通貨表示を同期
+  const _origSaveBugFix = save;
+  save = function() {
+    window.sanitizeSaveData();
+    _origSaveBugFix();
+    syncAllCurrencyTexts();
+  };
+
+  function syncAllCurrencyTexts() {
+    const ttEl   = document.getElementById('tt');
+    const cnEl   = document.getElementById('cn');
+    const ppEl   = document.getElementById('pp-cnt');
+    const credEl = document.getElementById('cred-cnt');
+    const emEl   = document.getElementById('top-emld-cnt');
+    const miniEl = document.getElementById('bs-cred-mini');
+
+    if (ttEl)   ttEl.textContent   = (sv.t || 0).toLocaleString();
+    if (cnEl)   cnEl.textContent   = (sv.cn || 0).toLocaleString();
+    if (ppEl)   ppEl.textContent   = (sv.pp || 0).toLocaleString();
+    if (credEl) credEl.textContent = (sv.cred || 0).toLocaleString();
+    if (emEl)   emEl.textContent   = (sv.bling || 0).toLocaleString();
+    if (miniEl) miniEl.textContent = `💠${(sv.cred || 0).toLocaleString()}`;
+  }
+
+  const _origApplyPrefsBugFix = applyPrefs;
+  applyPrefs = function() {
+    window.sanitizeSaveData();
+    _origApplyPrefsBugFix();
+    syncAllCurrencyTexts();
+  };
+
+  // 3. 新規アカウント作成時（createNewAccountSlot）にもクレジット150・ジュエル500を付与
+  if (typeof createNewAccountSlot === 'function') {
+    const _origCreateAcc = createNewAccountSlot;
+    createNewAccountSlot = function() {
+      _origCreateAcc();
+      window.sanitizeSaveData();
+      if (sv.t === 0 && sv.cn === 200) {
+        if (typeof sv.cred !== 'number' || sv.cred === 0) sv.cred = 150;
+        if (typeof sv.bling !== 'number' || sv.bling === 0) sv.bling = 500;
+        save();
+      }
+    };
+  }
+
+  // 4. バトル終了・画面遷移時の状態リセット漏れバグを修正
+  const _origGoBugFix = go;
+  go = function(id) {
+    if (id !== 'g-scr') {
+      window._isRandomPlayBonus = false;
+      window._isClubMegaPigMatch = false;
+      window._comboCount = 0;
+      window._comboTimer = 0;
+      const introEl = document.getElementById('bs-intro');
+      if (introEl) introEl.style.display = 'none';
+    }
+    _origGoBugFix(id);
+  };
+
+  // 5. 即時実行して現在のセーブデータと画面表示を修復
+  window.sanitizeSaveData();
+  save();
+
+  // ★バージョンを v10.5 へ自動更新＆「📢 新ギミック・アプデ」一覧に追記
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion('v10.5', 'BUGFIX', new Array(
+      '🛠️【初期通貨0バグ修正】起動時や新規アカウント作成時にコイン(200)・PP(50)・クレジット(150)・ジュエルチップ(500)が0になる不具合を修正！',
+      '🛡️【データ破損・NaN防止ガード】全通貨・トロフィーの数値保護と、バトル画面離脱時のエフェクト残留バグを修復！'
+    ));
+  }
+})();
+
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
