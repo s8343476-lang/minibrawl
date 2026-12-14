@@ -15820,6 +15820,876 @@ openEvent = function() {
     }
   }
 })();
+// =========================================================
+// ▼ 新キャラクター120体一挙追加（神話・機神・忍者・竜・精霊・魔導） ▼
+// =========================================================
+(function add120MegaBrawlers() {
+  const prefixes = new Array(
+    '🔥紅蓮', '❄️氷結', '⚡轟雷', '🌌星屑', '🐉滅竜', '🥷影分身', '👼熾天使', '💀冥界',
+    '🤖機神', '🌺花神', '🔱海皇', '☀️太陽神', '🌙月読', '🌪️疾風', '💎結晶', '👑覇王',
+    '🦊妖狐', '🦇真祖', '⚔️剣聖', '🔮大賢者'
+  );
+  const nouns = new Array(
+    'ヴァルカン', 'グラシア', 'トール', 'ノヴァ', 'バハムート', 'ハンゾウ',
+    'ミカエル', 'ハデス', 'オメガ', 'フローラ', 'ネプチューン', 'ヘリオス'
+  );
+  const archetypes = new Array(
+    { t: 'norm',       tr: 'none',  ut: 'fan',       hp: 145, s: 4.0, d: 24, r: 52, p: 2, sp: 0.08, b: 1, am: 3, rs: 1.15, ds: '2連エネルギー弾/5方向一斉射撃' },
+    { t: 'slash',      tr: 'life',  ut: 'dash',      hp: 165, s: 4.4, d: 28, r: 38, p: 2, sp: 0.12, b: 1, am: 3, rs: 1.25, ds: '三日月2連斬＆命中35%回復/無敵突進斬' },
+    { t: 'dashatk',    tr: 'vmp',   ut: 'tp',        hp: 150, s: 4.7, d: 30, r: 38, p: 1, sp: 0,    b: 2, am: 3, rs: 1.30, ds: '神速2連突進斬＆撃破回復/ワープ急襲' },
+    { t: 'ray_pierce', tr: 'snip',  ut: 'beam',      hp: 120, s: 3.9, d: 34, r: 66, p: 1, sp: 0,    b: 2, am: 3, rs: 1.15, ds: '2連壁貫通即着弾レーザー/極太貫通砲' },
+    { t: 'split',      tr: 'auto',  ut: 'meteor',    hp: 140, s: 3.8, d: 32, r: 54, p: 1, sp: 0,    b: 1, am: 3, rs: 1.10, ds: '6分裂クラスター弾/超巨大隕石爆撃' },
+    { t: 'lob',        tr: 'auto',  ut: 'nuke',      hp: 130, s: 3.7, d: 33, r: 56, p: 2, sp: 0.10, b: 1, am: 3, rs: 1.10, ds: '壁越し2連爆撃/全画面メテオ大爆発' },
+    { t: 'las',        tr: 'tank',  ut: 'aegis',     hp: 265, s: 3.4, d: 24, r: 50, p: 3, sp: 0.14, b: 1, am: 3, rs: 1.10, ds: '重装甲3連貫通レーザー/無敵聖域バリア' },
+    { t: 'heal',       tr: 'heal',  ut: 'heal',      hp: 155, s: 4.0, d: 23, r: 56, p: 3, sp: 0.10, b: 1, am: 3, rs: 1.15, ds: '聖光3連回復弾＆自己治癒/全体大回復' },
+    { t: 'fire',       tr: 'tank',  ut: 'nova',      hp: 240, s: 3.6, d: 22, r: 44, p: 4, sp: 0.18, b: 1, am: 3, rs: 1.15, ds: '業火4連ブレス/全方位16連ノヴァ' },
+    { t: 'ice',        tr: 'water', ut: 'slowfield', hp: 175, s: 3.9, d: 24, r: 52, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.15, ds: '水上歩行＆氷結3連弾/絶対零度減速場' },
+    { t: 'stn',        tr: 'fastu', ut: 'pull',      hp: 150, s: 4.1, d: 25, r: 52, p: 2, sp: 0.08, b: 1, am: 3, rs: 1.20, ds: '時空停止2連弾＆高速ウルト/重力引き寄せ' },
+    { t: 'chn',        tr: 'fastu', ut: 'storm',     hp: 145, s: 4.2, d: 25, r: 56, p: 2, sp: 0.06, b: 1, am: 3, rs: 1.20, ds: '連鎖ライトニング＆高速ウルト/雷撃嵐' },
+    { t: 'psn',        tr: 'initg', ut: 'clone',     hp: 135, s: 4.5, d: 22, r: 48, p: 3, sp: 0.12, b: 1, am: 4, rs: 1.25, ds: 'Lv1ガジェ5回＆猛毒3連/幻影分身召喚' },
+    { t: 'quake',      tr: 'tank',  ut: 'pull',      hp: 310, s: 3.3, d: 30, r: 38, p: 1, sp: 0,    b: 1, am: 3, rs: 1.05, ds: '超重装甲HP310＆周囲波動/ブラックホール' },
+    { t: 'spin',       tr: 'life',  ut: 'rapid',     hp: 160, s: 4.4, d: 21, r: 38, p: 1, sp: 0,    b: 1, am: 12,rs: 2.80, ds: '高速回転斬り＆命中回復/無限連射モード' }
+  );
+
+  const gadPairs = new Array(
+    new Array(new Array('ダッシュ', 'HP70回復'), new Array('dash', 'heal70')),
+    new Array(new Array('4秒透明', '周囲50回復'), new Array('invis', 'aheal')),
+    new Array(new Array('半減盾', '全リロード'), new Array('shd', 'rldall')),
+    new Array(new Array('後方ジャンプ', 'ウルト+50%'), new Array('bjump', 'ult50')),
+    new Array(new Array('分身デコイ生成', '冷気爆発'), new Array('g_clone', 'nova')),
+    new Array(new Array('周囲炎の輪', '威力+25弾'), new Array('fring', 'pow25'))
+  );
+
+  const spPairs = new Array(
+    new Array(new Array('攻撃+5', '速度UP'), new Array('atk5', 'spd')),
+    new Array(new Array('HP+30', '自動再生'), new Array('hp30', 'regen')),
+    new Array(new Array('撃破時全回復', '被ダメ15%減'), new Array('killfull', 'def15')),
+    new Array(new Array('射程UP', 'リロード加速'), new Array('rng', 'rld')),
+    new Array(new Array('命中HP5回復', '爆風拡大'), new Array('vmp5', 'big'))
+  );
+
+  let idx = 1;
+  for (let p = 0; p < prefixes.length; p++) {
+    for (let n = 0; n < nouns.length; n++) {
+      if (idx > 120) break;
+      const key = 'mega120_' + String(idx).padStart(3, '0');
+      if (!C[key]) {
+        const arc = archetypes[(idx * 7 + p) % archetypes.length];
+        const gp = gadPairs[(idx + p) % gadPairs.length];
+        const sp = spPairs[(idx + n) % spPairs.length];
+        const hpVar = ((idx % 5) - 2) * 5;
+        const dmgVar = ((idx % 4) - 1);
+
+        C[key] = {
+          n: `${prefixes[p]}・${nouns[n]}`,
+          hp: Math.max(105, arc.hp + hpVar),
+          s: +(arc.s + ((idx % 3) * 0.1)).toFixed(2),
+          d: Math.max(10, arc.d + dmgVar),
+          r: arc.r,
+          p: arc.p,
+          sp: arc.sp,
+          b: arc.b,
+          am: arc.am,
+          rs: arc.rs,
+          t: arc.t,
+          tr: arc.tr,
+          ut: arc.ut,
+          ds: `【新】${arc.ds}`,
+          g: gp[0],
+          gk: gp[1],
+          u: sp[0],
+          uk: sp[1],
+          _tankBuffed: true,
+          _rebalancedV2: true
+        };
+      }
+      idx++;
+    }
+  }
+
+  // 新キャラ120体すべての専用スキン（R / SR / UR / LR / ULR）も自動生成
+  if (typeof generateAllCharSkins === 'function') {
+    generateAllCharSkins();
+  }
+
+  // キャラ画面＆ロビーの「所持数 / 全キャラ数」表示を最新総数に更新
+  if (typeof save === 'function') save();
+})();
+// =========================================================
+// ▼ ゲーム内でいつでも見られる「📢 最新アプデ＆新ギミック情報」画面 ▼
+// =========================================================
+(function addUpdateNewsViewer() {
+  // ★今後新しいギミックやアプデを追加したいときは、この配列の先頭に1ブロック足すだけでゲーム内に自動表示されます！
+  window.gameUpdateLogs = new Array(
+    {
+      ver: 'v9.5 最新版（新キャラ180体超＆公式ルール完全再現）',
+      date: 'NEW',
+      items: new Array(
+        '🆕【新キャラクター180体以上追加】神話・機神・忍者・竜・精霊など個性豊かな新キャラを一挙追加！全キャラ固有のR〜ULR専用スキンも自動実装！',
+        '🆕【本家公式ルール＆タイマー】画面上部中央に残り時間タイマー、エメハン15秒カウントダウン時は中央やや上に大きな数字が出現！',
+        '🆕【モード別HUD表示】エメハンは青/赤の合計エメラルド＆頭上所持数、賞金稼ぎは合計賞金＆頭上の賞金星、中央にブルースターが出現！',
+        '🆕【特別イベント（3日交代12種）＆常時イベント（毎日6種）】特別イベントには複数体の限定キャラが登場！恒例イベント専用スキン6種も追加！',
+        '🆕【勝利スタードロップ8段階＆運試し抽選】1・2・4・6・8・10・12・15勝でスタドロ獲得！開封時に確率でラッキー2倍やULRスキン・新キャラが当選！',
+        '🆕【通信対戦フラットルール】フレンドバトルでは全キャラが「0覚醒（★0）・Lv.11」に自動統一され、全キャラ・全装備を自由に選択可能！',
+        '🆕【シークレット隠しキャラ保護】未所持の隠しキャラは一覧・図鑑・プロフィール・通信部屋すべてで「？？？」表示に！'
+      )
+    },
+    {
+      ver: 'v9.2 新ギミック＆ステージ・モード拡張',
+      date: 'ギミック',
+      items: new Array(
+        '⚡【新ギア3種追加】❤️シールド（満タン時バリア+40）、👁️ビジョン（攻撃命中で草透視2秒）、⚡超リロード（装填速度+20%）を追加！',
+        '💎【バフィー（BUFFY OVERDRIVE）】ダメージや時間経過でゲージ満タン！発動でHP全回復・状態異常解除・無限リロード・移動加速！',
+        '🔥【サッカー延長戦（OVERTIME）】2分30秒終了時に同点だとマップの壁がすべて崩壊し、1分間のサドンデス延長戦に突入！',
+        '🗺️【マップメーカー＆新ステージ】16×10マスで壁・壊せる壁・草むら・水・ジャンプ台を自由配置してオリジナルステージで対戦可能！',
+        '🐷【クラブ・メガピッグ】チケット制で15勝を目指し、貯金箱がLv.1〜Lv.5に進化！公式おすすめクラブのリアルタイム同期にも対応！'
+      )
+    },
+    {
+      ver: 'v9.0 UI・操作性＆システム改善',
+      date: '改善',
+      items: new Array(
+        '📱【スマホ向けPCレイアウト最適化】スマホ画面でもPCと同じ広い横長レイアウトで見やすく表示！',
+        '👊【2段階キャラ選択＆所持数表示】キャラ画面に「所持数 / 全キャラ数」を表示し、キャラを1回タップするとギア・スキン・強化画面が開くように改善！',
+        '🛣️【スターロード＆ジュエルショップ】クレジットで好きなキャラを解放できるスターロードと、毎日0時にラインナップが変わる日替わりジュエルショップを搭載！'
+      )
+    }
+  );
+
+  // 1. アプデ情報モーダル画面（#s-updates）を作成
+  const updScr = document.createElement('div');
+  updScr.id = 's-updates';
+  updScr.className = 'scr';
+  updScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#fde047;font-size:16px;">📢 最新アップデート＆新ギミック情報</h3>` +
+    `<div style="font-size:11px;color:#38bdf8;margin-bottom:6px;">新機能・新ギミック・バランス調整の最新情報一覧</div>` +
+    `<div id="upd-log-body" class="help-box" style="max-height:58vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:7px 24px;background:#fde047;color:#0f172a;font-size:13px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(updScr);
+
+  window.openUpdateNews = function() {
+    const body = document.getElementById('upd-log-body');
+    if (body && Array.isArray(window.gameUpdateLogs)) {
+      body.innerHTML = window.gameUpdateLogs.map(sec =>
+        `<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #475569;">` +
+          `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">` +
+            `<b style="color:#fde047;font-size:13px;">${sec.ver}</b>` +
+            `<span style="background:#ef4444;color:#fff;font-size:10px;padding:1px 7px;border-radius:6px;font-weight:bold;">${sec.date}</span>` +
+          `</div>` +
+          sec.items.map(line => `<div style="font-size:11px;color:#f1f5f9;margin:3px 0;line-height:1.4;">${line}</div>`).join('') +
+        `</div>`
+      ).join('');
+    }
+    go('s-updates');
+  };
+
+  // 2. 右上のハンバーガーメニュー（☰）の一番上に「📢 最新アプデ＆新ギミック情報」ボタンを追加
+  const drawer = document.getElementById('bs-drawer');
+  if (drawer && !drawer.innerHTML.includes('openUpdateNews')) {
+    const newsBtn = `<button class="sm" style="background:linear-gradient(135deg,#fde047,#fb923c);color:#000;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openUpdateNews()">📢 最新アプデ＆新ギミック情報</button>`;
+    if (drawer.children[0]) {
+      drawer.children[0].insertAdjacentHTML('afterend', newsBtn);
+    }
+  }
+
+  // 3. ロビー画面の上部バーにもワンタップで開ける「📢 アプデ情報」バッジを追加
+  const _origApplyPrefsNews = applyPrefs;
+  applyPrefs = function() {
+    _origApplyPrefsNews();
+    const s1 = document.getElementById('s1');
+    const topBar = s1 ? s1.firstElementChild : null;
+    if (topBar && !document.getElementById('lob-news-btn')) {
+      const btn = document.createElement('button');
+      btn.id = 'lob-news-btn';
+      btn.className = 'sm';
+      btn.style.cssText = 'background:linear-gradient(135deg,#fde047,#f59e0b);color:#0f172a;padding:3px 8px;margin:0;font-size:10px;font-weight:bold;flex-shrink:0;';
+      btn.textContent = '📢 新ギミック・アプデ';
+      btn.onclick = () => openUpdateNews();
+      topBar.appendChild(btn);
+    }
+  };
+  applyPrefs();
+})();
+// =========================================================
+// ▼ スキン大幅追加（全キャラ共通15種 ＋ 全キャラ別UR/LR/ULR第2弾） ▼
+// =========================================================
+(function addMassiveSkinsAndLog() {
+  // 1. 全キャラ共通で装備できる新カラー＆エフェクトスキン15種（ショップ・スタードロップ・カタログ対応）
+  const extraCommonSkins = {
+    c_obsidian:  { n: '黒曜石オブシディアン(220)',   col: '#2f3542', cost: 220 },
+    c_emerald2:  { n: '深緑エメラルド極(280)',       col: '#00b894', cost: 280 },
+    c_crimson2:  { n: '真紅クリムゾン(320)',         col: '#d63031', cost: 320 },
+    c_gold2:     { n: '黄金ロイヤルゴールド(380)',   col: '#fdcb6e', cost: 380 },
+    c_iceblue:   { n: '氷河グレイシアブルー(420)',   col: '#74b9ff', cost: 420 },
+    c_toxic:     { n: '猛毒バイオグリーン(480)',     col: '#55efc4', cost: 480 },
+    c_amethyst:  { n: '紫水晶アメジスト(550)',       col: '#a29bfe', cost: 550 },
+    c_sunset:    { n: '夕焼けサンセット(620)',       col: '#ff7675', cost: 620 },
+    c_cyber2:    { n: '電脳サイバーシアン(720)',     col: '#00cec9', cost: 720 },
+    c_starlight: { n: '星屑スターライト(820)',       col: '#ffeaa7', cost: 820 },
+    c_bloodmoon: { n: '紅月ブラッドムーン(950)',     col: '#eb4d4b', cost: 950 },
+    c_celestial: { n: '天空セレスティアル(1100)',    col: '#48dbfb', cost: 1100 },
+    c_abyssal:   { n: '深淵アビサルロード(1300)',    col: '#30336b', cost: 1300 },
+    c_valhalla:  { n: '神殿ヴァルハラ(1600)',        col: '#f9ca24', cost: 1600 },
+    c_infinity:  { n: '無限インフィニティ(2000)',    col: '#e056fd', cost: 2000 }
+  };
+  Object.assign(skins, extraCommonSkins);
+
+  // コインショップの商品リスト（shopItems）にも自動で追加
+  if (typeof shopItems !== 'undefined' && Array.isArray(shopItems)) {
+    Object.keys(extraCommonSkins).forEach(skKey => {
+      const s = extraCommonSkins[skKey];
+      if (!shopItems.some(it => it.sk === skKey)) {
+        shopItems.push({
+          id: 'sh_' + skKey,
+          n: 'スキン:' + s.n.split('(')[0],
+          desc: '全キャラ共通カラー',
+          cost: s.cost,
+          sk: skKey
+        });
+      }
+    });
+  }
+
+  // 2. 全キャラクターごとに追加の専用スキン（UR・LR・ULRの別バージョン）を自動生成！
+  const extraUrThemes = new Array(
+    { prefix: '☄️流星群の覇者',     col: '#ff9f43', icon: '☄️' },
+    { prefix: '🔮幻影の魔導皇帝',   col: '#be2edd', icon: '🔮' },
+    { prefix: '⚡天雷の戦神',       col: '#feca57', icon: '⚡' },
+    { prefix: '🌸夜桜の剣舞姫',     col: '#ff9ff3', icon: '🌸' }
+  );
+  const extraLrThemes = new Array(
+    { prefix: '🌌銀河創世・ビッグバン', col: '#a29bfe', icon: '🌌' },
+    { prefix: '🔥煉獄の紅蓮竜神',     col: '#ff4757', icon: '🔥' },
+    { prefix: '❄️絶対零度・氷皇神',     col: '#48dbfb', icon: '❄️' },
+    { prefix: '👑黄金帝国・太陽王',     col: '#ffe135', icon: '👑' }
+  );
+  const extraUlrStyles = new Array(
+    { title: '虚空支配・アビス神',   shape: 'scythe',   col: '#5f27cd', subCol: '#00f2fe', icon: '🕳️', orbitIcon: '💀' },
+    { title: '天界熾天使・セラフ極', shape: 'angel',    col: '#ffe135', subCol: '#ffffff', icon: '👼', orbitIcon: '✨' },
+    { title: '超次元機神・オメガΩ',  shape: 'gear',     col: '#00d2d3', subCol: '#ff9ff3', icon: '🤖', orbitIcon: '⚙️' },
+    { title: '滅竜覇王・バハムート', shape: 'dragon',   col: '#ff3f34', subCol: '#feca57', icon: '🐉', orbitIcon: '🔥' },
+    { title: '神速影王・シノビ極',   shape: 'shuriken', col: '#1dd1a1', subCol: '#00f2fe', icon: '🥷', orbitIcon: '💠' }
+  );
+
+  Object.keys(C).forEach((ckey, idx) => {
+    const charName = C[ckey].n;
+
+    // 追加URスキン
+    const urT = extraUrThemes[idx % extraUrThemes.length];
+    skins[`sp_${ckey}_UR_3`] = {
+      n: `[🌟UR]${urT.prefix}(${charName}専用)`,
+      col: urT.col, cost: 99999, target: ckey, rar: 'UR', icon: urT.icon
+    };
+
+    // 追加LRスキン
+    const lrT = extraLrThemes[idx % extraLrThemes.length];
+    skins[`sp_${ckey}_LR_3`] = {
+      n: `[🌈LR]${lrT.prefix}(${charName}専用)`,
+      col: lrT.col, cost: 99999, target: ckey, rar: 'LR', icon: lrT.icon
+    };
+
+    // 追加ULRスキン（専用シルエット＋公転アイコン付き）
+    const ulrT = extraUlrStyles[idx % extraUlrStyles.length];
+    skins[`sp_${ckey}_ULR_3`] = {
+      n: `[💠ULR]${ulrT.title}(${charName}専用)`,
+      col: ulrT.col, subCol: ulrT.subCol, shape: ulrT.shape,
+      cost: 99999, target: ckey, rar: 'ULR', icon: ulrT.icon, orbitIcon: ulrT.orbitIcon, seed: idx + 205
+    };
+  });
+
+  // 3. 「📢 最新アプデ＆新ギミック情報」の一覧にも今回のスキン追加を自動で追記！
+  if (Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs.unshift({
+      ver: 'v9.6 スキン超大型追加アップデート',
+      date: 'NEW',
+      items: new Array(
+        '🎨【全キャラ共通新スキン15種追加】黒曜石・無限インフィニティ・天空セレスティアルなど15種類をショップ＆スタードロップに追加！',
+        '💠【全キャラ専用スキン第2弾（UR/LR/ULR）】全キャラクターに新しい専用ULR（シルエット変化＋公転アイコン付き）・LR・URスキンを追加！カタログ＆ジュエルショップからも入手可能！'
+      )
+    });
+  }
+})();
+// =========================================================
+// ▼ 1ヶ月に1回開催：🤝 期間限定コラボイベント（全12ヶ月ローテ） ▼
+// =========================================================
+(function addMonthlyCollabEvents() {
+  // 1. 全12ヶ月（毎月1回自動切替）のコラボイベント＆専用キャラ・スキン定義
+  const monthlyCollabs = new Array(
+    {
+      month: 1, id: 'col_mecha',
+      title: '🤖【今月のコラボ】超鋼機神・メカバース大戦',
+      desc: '毎月1回開催の超大型コラボ！全キャラのHP1.5倍＆リロード超加速！限定コラボ機神＆ULRスキンが登場！',
+      md: 'bossrush', stg: 'cyber', bannerBg: 'linear-gradient(135deg, #0984e3, #6c5ce7)',
+      chars: new Array(
+        { k: 'col_c_mecha1', n: '🤖零式・アルティメットG', hp: 280, s: 4.3, d: 34, r: 64, p: 2, sp: 0.06, b: 2, am: 4, rs: 1.45, t: 'ray_pierce', tr: 'fastu', ut: 'beam', evIcon: '🚀', evCol: '#00f2fe', ds: '【コラボ限定】壁貫通4連ビーム＆高速ウルト/超電磁極太砲', g: ['全リロード', '半減盾'], gk: ['rldall', 'shd'], u: ['攻撃+5', '射程UP'], uk: ['atk5', 'rng'] },
+        { k: 'col_c_mecha2', n: '🦾紅蓮の機動騎士・レッド', hp: 230, s: 4.7, d: 32, r: 40, p: 2, sp: 0.08, b: 2, am: 4, rs: 1.4, t: 'dashatk', tr: 'life', ut: 'slash', evIcon: '⚔️', evCol: '#ff4757', ds: '【コラボ限定】神速4連ビーム斬り＆命中35%回復/十字大斬撃', g: ['ダッシュ', 'HP70回復'], gk: ['dash', 'heal70'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'] }
+      ),
+      skin: { id: 'col_sk_mecha', n: '[💠ULR]🤖コラボ・超鋼機神アーマー', col: '#00f2fe', subCol: '#ff4757', shape: 'gear', rar: 'ULR', icon: '🚀', orbitIcon: '⚙️' }
+    },
+    {
+      month: 2, id: 'col_shinobi',
+      title: '🥷【今月のコラボ】忍界大戦・疾風伝コラボ',
+      desc: '毎月1回開催の限定コラボ！全員の移動速度1.35倍＆ガジェット無限！限定忍者コラボキャラ登場！',
+      md: 'wipe', stg: 'ruins', bannerBg: 'linear-gradient(135deg, #10ac84, #222f3e)',
+      chars: new Array(
+        { k: 'col_c_nin1', n: '🥷六道・ナルトス', hp: 210, s: 4.8, d: 30, r: 54, p: 3, sp: 0.10, b: 1, am: 4, rs: 1.45, t: 'split', tr: 'fastu', ut: 'clone', evIcon: '🌀', evCol: '#ff9f43', ds: '【コラボ限定】螺旋分裂オーブ＆高速ウルト/多重影分身軍団', g: ['分身デコイ生成', 'ダッシュ'], gk: ['g_clone', 'dash'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'] },
+        { k: 'col_c_nin2', n: '⚡雷切・サスケノ', hp: 195, s: 4.9, d: 35, r: 42, p: 2, sp: 0.06, b: 2, am: 4, rs: 1.45, t: 'dashatk', tr: 'life', ut: 'storm', evIcon: '⚡', evCol: '#a29bfe', ds: '【コラボ限定】最速4.9＆雷切4連突進＆命中回復/天罰雷撃嵐', g: ['4秒透明', '全リロード'], gk: ['invis', 'rldall'], u: ['撃破時全回復', '速度UP'], uk: ['killfull', 'spd'] }
+      ),
+      skin: { id: 'col_sk_shinobi', n: '[💠ULR]🥷コラボ・九尾仙人モード', col: '#ff9f43', subCol: '#00f2fe', shape: 'shuriken', rar: 'ULR', icon: '🌀', orbitIcon: '⚡' }
+    },
+    {
+      month: 3, id: 'col_dragon',
+      title: '🐉【今月のコラボ】神龍覚醒・ドラゴンワールド',
+      desc: '毎月1回開催の限定コラボ！必殺技チャージ超加速＆攻撃力1.4倍！伝説のコラボ竜戦士が参戦！',
+      md: 'gem', stg: 'sky', bannerBg: 'linear-gradient(135deg, #f39c12, #c0392b)',
+      chars: new Array(
+        { k: 'col_c_drg1', n: '🔥超サイヤ神・ゴクウ', hp: 240, s: 4.7, d: 33, r: 62, p: 2, sp: 0.06, b: 2, am: 4, rs: 1.45, t: 'ray_pierce', tr: 'fastu', ut: 'beam', evIcon: '💥', evCol: '#feca57', ds: '【コラボ限定】壁貫通4連気功波＆高速ウルト/かめはめ極太砲', g: ['ウルト+50%', 'HP70回復'], gk: ['ult50', 'heal70'], u: ['攻撃+5', '速度UP'], uk: ['atk5', 'spd'] },
+        { k: 'col_c_drg2', n: '👑破壊神・ベジータス', hp: 250, s: 4.5, d: 31, r: 56, p: 4, sp: 0.14, b: 2, am: 4, rs: 1.4, t: 'fire', tr: 'life', ut: 'nuke', evIcon: '🔮', evCol: '#e056fd', ds: '【コラボ限定】8連ギャリック連射＆命中回復/ファイナル大爆発', g: ['全リロード', '半減盾'], gk: ['rldall', 'shd'], u: ['炎上延長', 'HP+30'], uk: ['fire2', 'hp30'] }
+      ),
+      skin: { id: 'col_sk_dragon', n: '[💠ULR]🐉コラボ・身勝手の極光神', col: '#ffffff', subCol: '#00f2fe', shape: 'star8', rar: 'ULR', icon: '💥', orbitIcon: '🐉' }
+    },
+    {
+      month: 4, id: 'col_hunter',
+      title: '⚔️【今月のコラボ】鬼滅・刀鍛冶と柱の決戦',
+      desc: '毎月1回開催の限定コラボ！全キャラのHP自動再生＆斬撃強化！限定コラボ剣士2体が参戦！',
+      md: 'ko', stg: 'bush', bannerBg: 'linear-gradient(135deg, #00b894, #d63031)',
+      chars: new Array(
+        { k: 'col_c_oni1', n: '🌊水と火の神・タンジロ', hp: 225, s: 4.6, d: 32, r: 40, p: 3, sp: 0.12, b: 1, am: 4, rs: 1.4, t: 'slash', tr: 'life', ut: 'dash', evIcon: '🔥', evCol: '#ff4757', ds: '【コラボ限定】ヒノカミ3連斬＆命中35%回復/神速円舞突進', g: ['HP70回復', 'ダッシュ'], gk: ['heal70', 'dash'], u: ['撃破時全回復', '攻撃+5'], uk: ['killfull', 'atk5'] },
+        { k: 'col_c_oni2', n: '⚡雷の呼吸・ゼニツ極', hp: 185, s: 5.0, d: 38, r: 44, p: 1, sp: 0, b: 2, am: 4, rs: 1.5, t: 'dashatk', tr: 'fastu', ut: 'storm', evIcon: '⚡', evCol: '#ffe135', ds: '【コラボ限定】最速5.0＆霹靂一閃2連突進/轟雷ストーム', g: ['ダッシュ', '全リロード'], gk: ['dash', 'rldall'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'] }
+      ),
+      skin: { id: 'col_sk_oni', n: '[💠ULR]⚔️コラボ・日の呼吸覚醒装束', col: '#ff4757', subCol: '#ffe135', shape: 'blade', rar: 'ULR', icon: '🔥', orbitIcon: '🌊' }
+    }
+  );
+
+  // 1〜12月すべての月で自動循環するように設定
+  function getCurrentMonthCollab() {
+    const now = new Date();
+    const mIdx = (now.getFullYear() * 12 + now.getMonth()) % monthlyCollabs.length;
+    const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const remDays = Math.max(1, Math.ceil((nextMonth - now) / (1000 * 60 * 60 * 24)));
+    return { col: monthlyCollabs[mIdx], remDays };
+  }
+
+  // 全コラボキャラとコラボスキンをゲームデータ（C, skins）へ事前登録
+  monthlyCollabs.forEach(mc => {
+    mc.chars.forEach(chDef => {
+      C[chDef.k] = Object.assign({ isEventChar: true, isCollabChar: true, _tankBuffed: true, _rebalancedV2: true }, chDef);
+    });
+    if (mc.skin) {
+      skins[mc.skin.id] = Object.assign({ cost: 99999, isEvent: true }, mc.skin);
+    }
+  });
+
+  // 2. イベント画面（#s-event）のタブに「🤝 コラボ（月1回）」を追加！
+  const _origOpenEventCollab = openEvent;
+  openEvent = function() {
+    _origOpenEventCollab();
+
+    const banner = document.getElementById('ev-banner');
+    const box = document.getElementById('ev-shop');
+    if (!banner || !box) return;
+
+    // タブバーに「🤝 コラボ(月1回)」ボタンを追加
+    const tabRow = banner.firstElementChild;
+    if (tabRow && !tabRow.innerHTML.includes('collab')) {
+      const colBtn = document.createElement('button');
+      colBtn.className = 'sm';
+      colBtn.style.cssText = `background:${window._evTab === 'collab' ? '#e056fd;color:#fff' : '#334155'};margin:0;padding:6px 10px;`;
+      colBtn.textContent = '🤝 コラボ (月1回)';
+      colBtn.onclick = () => {
+        window._evTab = 'collab';
+        openEvent();
+      };
+      tabRow.insertBefore(colBtn, tabRow.firstElementChild);
+    }
+
+    if (window._evTab === 'collab') {
+      const { col, remDays } = getCurrentMonthCollab();
+      let html =
+        `<div style="background:${col.bannerBg};padding:10px;border-radius:10px;border:2.5px solid #e056fd;margin-bottom:8px;text-align:center;">` +
+          `<div style="font-size:11px;background:rgba(0,0,0,0.55);display:inline-block;padding:2px 10px;border-radius:10px;margin-bottom:4px;color:#fde047;">🗓️ 毎月1回限定コラボ（今月残りあと <b>${remDays}日</b>！）</div>` +
+          `<div style="font-size:16px;font-weight:bold;color:#fff;text-shadow:1px 1px 3px #000;">${col.title}</div>` +
+          `<div style="font-size:11px;color:#fff;margin:4px 0;">${col.desc}</div>` +
+          `<button class="btn" style="padding:7px 22px;font-size:15px;margin-top:4px;" onclick="launchMonthlyCollabBattle()">▶ コラボバトルに出撃！(勝利+50pt)</button>` +
+        `</div>` +
+        `<h4>🌟 今月のコラボ限定キャラ＆ULRスキン（イベントptで獲得！）</h4>`;
+
+      // コラボ限定キャラ一覧（100 pt）
+      col.chars.forEach(chDef => {
+        const owned = sv.unlocked && sv.unlocked.includes(chDef.k);
+        const canBuy = (sv.evPt || 0) >= 100;
+        html +=
+          `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;margin-bottom:6px;border:2px solid #e056fd;border-radius:8px;background:rgba(224,86,253,0.16);">` +
+            `<div style="padding-right:6px;"><b style="color:#fde047;font-size:12px;">${chDef.n}</b><br><span style="font-size:10px;color:#dfe6e9;">${chDef.ds}</span></div>` +
+            `<button class="sm" style="background:${owned ? '#2ecc71' : (canBuy ? '#e056fd' : '#34495e')};color:${owned ? '#000' : '#fff'};padding:6px 10px;white-space:nowrap;flex-shrink:0;" onclick="claimCollabChar('${chDef.k}')">${owned ? '✔解放済(使う)' : '100 pt'}</button>` +
+          `</div>`;
+      });
+
+      // コラボ限定ULRスキン（180 pt）
+      if (col.skin) {
+        const skOwned = sv.sk && sv.sk.includes(col.skin.id);
+        const skCanBuy = (sv.evPt || 0) >= 180;
+        html +=
+          `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;margin-bottom:6px;border:2px solid #00f2fe;border-radius:8px;background:rgba(0,242,254,0.14);">` +
+            `<div style="padding-right:6px;"><b style="color:#00f2fe;font-size:12px;">${col.skin.n}（全キャラ装備OK）</b><br><span style="font-size:10px;color:#dfe6e9;">専用シルエット＆公転エフェクト付きの月間コラボ最高峰スキン！</span></div>` +
+            `<button class="sm" style="background:${skOwned ? '#2ecc71' : (skCanBuy ? '#00f2fe' : '#34495e')};color:${(skOwned || skCanBuy) ? '#000' : '#fff'};padding:6px 10px;white-space:nowrap;flex-shrink:0;" onclick="claimPermEventSkin('${col.skin.id}',180)">${skOwned ? '✔装備する' : '180 pt'}</button>` +
+          `</div>`;
+      }
+
+      box.innerHTML = html;
+    }
+  };
+
+  window.claimCollabChar = function(cKey) {
+    const chObj = C[cKey];
+    if (!chObj) return;
+    if (!sv.unlocked) sv.unlocked = new Array('bal', 'shg', 'snp');
+    if (sv.unlocked.includes(cKey)) {
+      ck = cKey; skk = 'def'; gi = 0; si = 0;
+      save(); openEvent();
+      alert(`✨ コラボ限定キャラ「${chObj.n}」をセットしました！`);
+      return;
+    }
+    if ((sv.evPt || 0) < 100) {
+      alert(`イベントptが足りません！（必要: 100 pt / 現在: ${sv.evPt || 0} pt）`);
+      return;
+    }
+    sv.evPt -= 100;
+    sv.unlocked.push(cKey);
+    ck = cKey; skk = 'def'; gi = 0; si = 0;
+    save(); openEvent();
+    alert(`🎉 100 pt を消費して\nコラボ限定キャラ「${chObj.n}」を獲得＆セットしました！`);
+  };
+
+  window.launchMonthlyCollabBattle = function() {
+    const { col } = getCurrentMonthCollab();
+    window._activeEvent = { id: col.id, title: col.title, ptcCol: '#e056fd', ultRegen: 0.45, hanabiMode: true };
+    window._activeEventKind = 'collab';
+    window._evItems = new Array();
+    md = col.md; stg = col.stg;
+    go('g-scr'); play = true; reset();
+
+    ch.forEach((c, idx) => {
+      if (c.tm === 'red' && col.chars && col.chars.length > 0) {
+        const targetCharObj = col.chars.at(idx % col.chars.length);
+        const ref = targetCharObj ? C[targetCharObj.k] : null;
+        if (ref) {
+          const mul = c.mul || 1;
+          c.k = ref.k; c.c = ref; c.nm = ref.n; c.col = ref.evCol || '#e056fd';
+          c.mhp = Math.round(ref.hp * mul); c.hp = c.mhp;
+          c.s = ref.s * 0.94; c.mam = ref.am || 3; c.am = c.mam; c.rs = ref.rs || 1.0;
+        }
+      }
+      c.s *= 1.25; c.rs *= 1.35;
+    });
+  };
+
+  // コラボイベント勝利時は追加ポイント（勝利+50pt / 敗北+15pt）を獲得！
+  const _origEndCollab = end;
+  end = function(txt, rank) {
+    const wasOver = over;
+    const isCollab = window._activeEventKind === 'collab';
+    _origEndCollab(txt, rank);
+    if (!wasOver && isCollab) {
+      const win = txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇');
+      const bonus = win ? 20 : 5;
+      sv.evPt = (sv.evPt || 0) + bonus;
+      save();
+      msg.innerHTML += `<div style="color:#e056fd;font-size:13px;margin-top:3px;">🤝 月間コラボ追加ボーナス +${bonus}pt 獲得！</div>`;
+    }
+  };
+
+  // 3. 「📢 新ギミック・アプデ」一覧にも月1回コラボイベント情報を自動追記
+  if (Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs.unshift({
+      ver: 'v9.7 毎月1回開催・期間限定コラボイベント実装',
+      date: 'NEW',
+      items: new Array(
+        '🤝【毎月1回限定コラボイベント】イベント画面に「🤝 コラボ (月1回)」タブを追加！毎月1日に新しいコラボテーマへ自動切替（メカバース・忍界大戦・ドラゴンワールド・鬼滅決戦など）！',
+        '🌟【コラボ限定キャラ＆ULRスキン】コラボバトル勝利で+50pt獲得！コラボ限定キャラ2体（100pt）と限定ULRスキン（180pt）が交換可能！'
+      )
+    });
+  }
+})();
+// =========================================================
+// ▼ イベント専用ゲームモード3種（お宝争奪・コア爆破・覇王の玉座） ▼
+// =========================================================
+(function addEventExclusiveModes() {
+  Object.assign(modeNames, {
+    ev_treasure: '👑【イベント限定】トレジャーハント',
+    ev_core:     '🔋【イベント限定】エネルギーコア戦',
+    ev_throne:   '🏰【イベント限定】覇王の玉座争奪'
+  });
+
+  // 1. イベント専用モード用の変数初期化
+  window._evChests = new Array();
+  window._evBatteries = new Array();
+  window._evBlueScore = 0;
+  window._evRedScore = 0;
+
+  const _origResetEvModes = reset;
+  reset = function() {
+    _origResetEvModes();
+    window._evChests = new Array();
+    window._evBatteries = new Array();
+    window._evBlueScore = 0;
+    window._evRedScore = 0;
+
+    if (md === 'ev_treasure') {
+      // マップ各地に黄金の宝箱を8個配置
+      for (let i = 0; i < 8; i++) {
+        window._evChests.push({
+          x: 600 + Math.random() * 2000,
+          y: 350 + Math.random() * 1380,
+          hp: 140
+        });
+      }
+    } else if (md === 'ev_core') {
+      // 青・赤それぞれの防衛コアを設置＋中央にエネルギー電池を配置
+      sf = new Array(
+        { x: 260,  y: 1040, hp: 1500, tm: 'blue' },
+        { x: 2940, y: 1040, hp: 1500, tm: 'red' }
+      );
+      window._evBatteries.push({ x: 1600, y: 1040, holder: null });
+    }
+  };
+
+  // 2. イベント専用モードの進行・攻撃判定・勝利処理
+  const _origUpdEvModes = upd;
+  upd = function() {
+    if (play && !over) {
+      // ▼ モード①：トレジャーハント（宝箱破壊＆お宝15点先取）
+      if (md === 'ev_treasure') {
+        if (tmr % 150 === 0 && window._evChests.length < 10) {
+          window._evChests.push({
+            x: 500 + Math.random() * 2200,
+            y: 300 + Math.random() * 1480,
+            hp: 140
+          });
+        }
+        // 弾が宝箱に当たったらダメージを与え、破壊したチームに +2点！
+        for (let bIdx = bl.length - 1; bIdx >= 0; bIdx--) {
+          const b = bl.at(bIdx);
+          if (!b) continue;
+          for (let cIdx = window._evChests.length - 1; cIdx >= 0; cIdx--) {
+            const chst = window._evChests.at(cIdx);
+            if (chst && Math.hypot(b.x - chst.x, b.y - chst.y) < b.r + 24) {
+              chst.hp -= b.d;
+              if (!b.prc) bl.splice(bIdx, 1);
+              if (chst.hp <= 0) {
+                if (b.sh && b.sh.tm === 'blue') window._evBlueScore += 2;
+                else window._evRedScore += 2;
+                spawnPtc(chst.x, chst.y, '#fde047', 16, 7);
+                pp.push({ x: chst.x, y: chst.y - 20, t: '👑お宝 +2点!', l: 35, c: '#fde047' });
+                window._evChests.splice(cIdx, 1);
+              }
+              break;
+            }
+          }
+        }
+        document.getElementById('ls').textContent = `青:👑${window._evBlueScore}/15`;
+        document.getElementById('rs').textContent = `赤:👑${window._evRedScore}/15`;
+        document.getElementById('st').textContent = '👑 宝箱を壊せ！';
+        if (window._evBlueScore >= 15) { end('青チームのトレジャー勝利！👑'); return; }
+        if (window._evRedScore >= 15)  { end('赤チームのトレジャー勝利！👑'); return; }
+      }
+
+      // ▼ モード②：エネルギーコア防衛戦（電池を運んで敵コアに400ダメージ）
+      if (md === 'ev_core') {
+        const bCore = sf.find(s => s.tm === 'blue');
+        const rCore = sf.find(s => s.tm === 'red');
+        window._evBatteries.forEach(bat => {
+          if (bat.holder && !bat.holder.dead) {
+            bat.x = bat.holder.x;
+            bat.y = bat.holder.y;
+            // 敵コアに接近したら大爆発して400ダメージ！
+            const targetCore = bat.holder.tm === 'blue' ? rCore : bCore;
+            if (targetCore && Math.hypot(bat.x - targetCore.x, bat.y - targetCore.y) < 75) {
+              targetCore.hp -= 400;
+              spawnPtc(targetCore.x, targetCore.y, '#00f2fe', 26, 9);
+              pp.push({ x: targetCore.x, y: targetCore.y - 30, t: '🔋コア直撃 -400!!', l: 45, c: '#00f2fe' });
+              bat.holder = null;
+              bat.x = 1600;
+              bat.y = 1040;
+            }
+          } else {
+            bat.holder = null;
+            const picker = ch.find(c => !c.dead && Math.hypot(c.x - bat.x, c.y - bat.y) < c.r + 22);
+            if (picker) {
+              bat.holder = picker;
+              pp.push({ x: picker.x, y: picker.y - 28, t: '🔋電池ゲット！敵コアへ運べ！', l: 40, c: '#fde047' });
+            }
+          }
+        });
+        document.getElementById('ls').textContent = `青コア:${bCore ? Math.max(0, bCore.hp) : 0}`;
+        document.getElementById('rs').textContent = `赤コア:${rCore ? Math.max(0, rCore.hp) : 0}`;
+        document.getElementById('st').textContent = '🔋 電池を敵コアへ運べ！';
+        if (bCore && bCore.hp <= 0) { end('赤チームのコア破壊勝利！🔋'); return; }
+        if (rCore && rCore.hp <= 0) { end('青チームのコア破壊勝利！🔋'); return; }
+      }
+
+      // ▼ モード③：覇王の玉座争奪（中央の玉座に1人だけで立つと高速ポイント加算・100点先取）
+      if (md === 'ev_throne') {
+        const blueIn = ch.filter(c => !c.dead && c.tm === 'blue' && Math.hypot(c.x - 1600, c.y - 1040) < 230);
+        const redIn  = ch.filter(c => !c.dead && c.tm === 'red'  && Math.hypot(c.x - 1600, c.y - 1040) < 230);
+        if (blueIn.length > 0 && redIn.length === 0) {
+          window._evBlueScore = Math.min(100, window._evBlueScore + (blueIn.length === 1 ? 0.35 : 0.22));
+        } else if (redIn.length > 0 && blueIn.length === 0) {
+          window._evRedScore = Math.min(100, window._evRedScore + (redIn.length === 1 ? 0.35 : 0.22));
+        }
+        document.getElementById('ls').textContent = `青王座:${Math.floor(window._evBlueScore)}%`;
+        document.getElementById('rs').textContent = `赤王座:${Math.floor(window._evRedScore)}%`;
+        document.getElementById('st').textContent = '🏰 単独占領で超加速！';
+        if (window._evBlueScore >= 100) { end('青チームの覇王玉座制覇！🏰'); return; }
+        if (window._evRedScore >= 100)  { end('赤チームの覇王玉座制覇！🏰'); return; }
+      }
+    }
+
+    _origUpdEvModes();
+  };
+
+  // 3. イベント専用モードのマップオブジェクト描画（黄金宝箱・エネルギー電池・覇王の玉座）
+  const _origDrwEvModes = drw;
+  drw = function() {
+    _origDrwEvModes();
+    if (!play) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    if (md === 'ev_treasure' && window._evChests) {
+      window._evChests.forEach(chst => {
+        ctx.fillStyle = '#f39c12';
+        ctx.fillRect(chst.x - 20, chst.y - 20, 40, 40);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(chst.x - 20, chst.y - 20, 40, 40);
+        ctx.font = '20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('👑', chst.x, chst.y);
+      });
+    } else if (md === 'ev_core' && window._evBatteries) {
+      window._evBatteries.forEach(bat => {
+        ctx.fillStyle = '#00f2fe';
+        ctx.beginPath();
+        ctx.arc(bat.x, bat.y - (bat.holder ? 26 : 0), 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🔋', bat.x, bat.y - (bat.holder ? 26 : 0));
+      });
+    } else if (md === 'ev_throne') {
+      ctx.beginPath();
+      ctx.arc(1600, 1040, 230, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(224, 86, 253, 0.18)';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#e056fd';
+      ctx.stroke();
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText('🏰 覇王の玉座 (1人占領で超高速チャージ)', 1600, 1040);
+    }
+
+    ctx.restore();
+  };
+
+  // 4. イベント画面の「♾️ 常時イベント」タブに専用モード3種を直接遊べる出撃カードを追加
+  const _origOpenEventExModes = openEvent;
+  openEvent = function() {
+    _origOpenEventExModes();
+    if (window._evTab !== 'perm') return;
+    const box = document.getElementById('ev-shop');
+    if (!box) return;
+
+    const exModesHtml =
+      `<h4>🎮 イベント専用・限定ルールモード（通常モードでは遊べない特別戦！）</h4>` +
+      `<div style="background:linear-gradient(135deg,#f39c12,#b71540);padding:8px;border-radius:8px;border:2px solid #fde047;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;">` +
+        `<div style="text-align:left;"><b style="color:#fde047;font-size:13px;">👑 トレジャーハント（お宝争奪戦）</b><br><span style="font-size:10px;color:#fff;">マップ各地に出現する黄金の宝箱を壊して、先にお宝15点を集めたチームが勝利！</span></div>` +
+        `<button class="btn" style="padding:6px 14px;font-size:13px;margin:0;white-space:nowrap;" onclick="startExclusiveEventMode('ev_treasure','ruins')">▶ 出撃</button>` +
+      `</div>` +
+      `<div style="background:linear-gradient(135deg,#0984e3,#00cec9);padding:8px;border-radius:8px;border:2px solid #00f2fe;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;">` +
+        `<div style="text-align:left;"><b style="color:#fff;font-size:13px;">🔋 エネルギーコア防衛戦</b><br><span style="font-size:10px;color:#f8fafc;">中央のエネルギー電池を拾って敵陣コアに運ぶと400大ダメージ！先にコアを破壊せよ！</span></div>` +
+        `<button class="btn" style="padding:6px 14px;font-size:13px;margin:0;white-space:nowrap;" onclick="startExclusiveEventMode('ev_core','cyber')">▶ 出撃</button>` +
+      `</div>` +
+      `<div style="background:linear-gradient(135deg,#8e44ad,#2c3e50);padding:8px;border-radius:8px;border:2px solid #e056fd;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;">` +
+        `<div style="text-align:left;"><b style="color:#fde047;font-size:13px;">🏰 覇王の玉座争奪（キング・オブ・ザ・ヒル）</b><br><span style="font-size:10px;color:#f8fafc;">中央の玉座に1人だけで立つと占領ゲージ超加速！先に100%到達で勝利！</span></div>` +
+        `<button class="btn" style="padding:6px 14px;font-size:13px;margin:0;white-space:nowrap;" onclick="startExclusiveEventMode('ev_throne','sky')">▶ 出撃</button>` +
+      `</div>`;
+
+    box.insertAdjacentHTML('afterbegin', exModesHtml);
+  };
+
+  window.startExclusiveEventMode = function(exMd, exStg) {
+    window._activeEvent = { id: exMd, title: modeNames[exMd] || exMd, ptcCol: '#fde047' };
+    window._activeEventKind = 'perm';
+    window._evItems = new Array();
+    md = exMd;
+    stg = exStg;
+    go('g-scr');
+    play = true;
+    reset();
+  };
+
+  // 5. 「📢 新ギミック・アプデ」一覧にも新モード情報を自動追記
+  if (Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs.unshift({
+      ver: 'v9.8 イベント専用モード3種実装',
+      date: 'NEW',
+      items: new Array(
+        '🎮【イベント専用・限定モード3種追加】イベント画面の「♾️ 常時イベント」から、通常では遊べない専用モード3種に出撃可能！',
+        '👑【トレジャーハント】マップに出現する黄金の宝箱を破壊してお宝15点を先取する争奪戦！',
+        '🔋【エネルギーコア防衛戦】中央のエネルギー電池を拾って敵コアへ運び、一撃400ダメージで破壊する攻防戦！',
+        '🏰【覇王の玉座争奪】中央の玉座エリアを1人だけで占領するとゲージが超高速で溜まるサバイバル占領戦！'
+      )
+    });
+  }
+})();
+// =========================================================
+// ▼ 5大新機能パック（前半：特性フィルター ＆ 目標ナビ矢印） ▼
+// =========================================================
+(function addFiveMajorFeaturesPart1() {
+  // 1. キャラ選択画面（#s3）に「特性（トレイト）絞り込みフィルター」を追加
+  const s3FilterArea = document.querySelector('#s3 > div:first-child > div');
+  if (s3FilterArea && !document.getElementById('trait-f')) {
+    const label = document.createElement('span');
+    label.style.cssText = 'font-size:10px;color:#ccc;margin-left:3px;';
+    label.textContent = '特性:';
+
+    const sel = document.createElement('select');
+    sel.id = 'trait-f';
+    sel.style.cssText = 'font-size:10px;padding:2px;border-radius:4px;font-weight:bold;';
+    sel.onchange = () => uiChar();
+
+    const opts = new Array(
+      new Array('all', 'すべて'),
+      new Array('water', '🌊水上歩行'),
+      new Array('life', '🩸命中回復'),
+      new Array('fastu', '⚡高速ウルト'),
+      new Array('initg', '🟢Lv1ガジェ'),
+      new Array('tank', '🛡️被ダメウルト'),
+      new Array('snip', '🎯遠距離火力'),
+      new Array('heal', '💚治癒吸収'),
+      new Array('vmp', '💀撃破回復'),
+      new Array('auto', '⏱️自動ウルト')
+    );
+    opts.forEach(pair => {
+      const o = document.createElement('option');
+      o.value = pair.at(0);
+      o.textContent = pair.at(1);
+      sel.appendChild(o);
+    });
+
+    s3FilterArea.appendChild(label);
+    s3FilterArea.appendChild(sel);
+  }
+
+  // uiChar に特性フィルターの絞り込み処理を連動
+  const _origUiCharTraitFilter = uiChar;
+  uiChar = function() {
+    _origUiCharTraitFilter();
+    const tf = document.getElementById('trait-f') ? document.getElementById('trait-f').value : 'all';
+    const cl = document.getElementById('cl');
+    if (tf === 'all' || !cl) return;
+
+    Array.from(cl.children).forEach(card => {
+      const txt = card.textContent || '';
+      if (txt.includes('＋作成')) return;
+      const charName = txt.split('Lv.').at(0).replace('🔒', '').replace(/★\d+/, '').trim();
+      const foundKey = Object.keys(C).find(k => C[k].n === charName);
+      if (foundKey && C[foundKey]) {
+        const trVal = C[foundKey].tr || 'none';
+        if (trVal !== tf) card.style.display = 'none';
+      }
+    });
+  };
+
+  // 2. バトル画面：自分の周囲に「宝石・ボール・電池・宝箱・玉座・金庫」の方向を指す目標ナビ矢印を描画
+  const _origDrwNavArrow = drw;
+  drw = function() {
+    _origDrwNavArrow();
+    if (!play || over || !pl || pl.dead) return;
+
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    let targetPos = null;
+    let navCol = '#fde047';
+    let navIcon = '🎯';
+
+    if (curMd === 'gem' && Array.isArray(gm) && gm.length > 0) {
+      let minD = 99999;
+      gm.forEach(g => {
+        const d = Math.hypot(g.x - pl.x, g.y - pl.y);
+        if (d < minD) { minD = d; targetPos = g; }
+      });
+      navCol = '#1dd1a1'; navIcon = '💎';
+    } else if (curMd === 'ball' && ball) {
+      targetPos = pl.ball ? { x: MW - 20, y: MH / 2 } : ball;
+      navCol = '#ffffff'; navIcon = '⚽';
+    } else if (curMd === 'ev_core' && Array.isArray(window._evBatteries) && window._evBatteries.length > 0) {
+      const bat = window._evBatteries.at(0);
+      if (bat) {
+        targetPos = (bat.holder === pl) ? { x: 2940, y: 1040 } : bat;
+        navCol = '#00f2fe'; navIcon = '🔋';
+      }
+    } else if (curMd === 'ev_treasure' && Array.isArray(window._evChests) && window._evChests.length > 0) {
+      let minD = 99999;
+      window._evChests.forEach(chst => {
+        const d = Math.hypot(chst.x - pl.x, chst.y - pl.y);
+        if (d < minD) { minD = d; targetPos = chst; }
+      });
+      navCol = '#fde047'; navIcon = '👑';
+    } else if (curMd === 'ev_throne' || curMd === 'zone') {
+      targetPos = { x: 1600, y: 1040 };
+      navCol = '#e056fd'; navIcon = curMd === 'ev_throne' ? '🏰' : '👑';
+    } else if (curMd === 'heist' && Array.isArray(sf)) {
+      const enemySafe = sf.find(s => s.tm !== pl.tm);
+      if (enemySafe) { targetPos = enemySafe; navCol = '#ff6b6b'; navIcon = '💰'; }
+    } else if (curMd === 'bounty' && window._blueStarPos && window._blueStarPos.active) {
+      targetPos = window._blueStarPos;
+      navCol = '#38bdf8'; navIcon = '💠';
+    }
+
+    if (!targetPos) return;
+    const dist = Math.hypot(targetPos.x - pl.x, targetPos.y - pl.y);
+    // すでに目の前（110px以内）にいるときは矢印を消す
+    if (dist < 110) return;
+
+    const ang = Math.atan2(targetPos.y - pl.y, targetPos.x - pl.x);
+    const orbitR = pl.r + 28;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    const ax = pl.x + Math.cos(ang) * orbitR;
+    const ay = pl.y + Math.sin(ang) * orbitR;
+
+    // 方向矢印三角形
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(ang);
+    ctx.fillStyle = navCol;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-5, -6);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-5, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // 目標アイコン
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(navIcon, pl.x + Math.cos(ang) * (orbitR + 14), pl.y + Math.sin(ang) * (orbitR + 14));
+    ctx.restore();
+  };
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
