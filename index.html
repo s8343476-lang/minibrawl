@@ -15459,6 +15459,288 @@ openEvent = function() {
   // 既存の単体限定キャラ表示部分を複数キャラ一覧に差し替え
   box.innerHTML = charsHtml + box.innerHTML.replace(/^<h4>[\s\S]*?(?=<h4>|<h4>🎁)/, '');
 };
+// =========================================================
+// ▼ ① ショップ画面の潰れ修正 ▼
+// ▼ ② 恒例（常時）イベント専用スキン6種追加 ▼
+// ▼ ③ 公式おすすめクラブで他の人と同じ部屋・チャットに入れる修正 ▼
+// =========================================================
+(function fixShopPermanentSkinsAndOfficialClub() {
+  // 1. ショップ画面（#s-shop）の潰れとスクロールを完全に修正
+  const st = document.createElement('style');
+  st.textContent = `
+    #s-shop {
+      justify-content: flex-start !important;
+      padding-top: 10px !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch !important;
+    }
+    #jewel-shop-sec {
+      flex-shrink: 0 !important;
+      margin-bottom: 8px !important;
+    }
+    #jewel-shop-sec > div:last-child {
+      display: grid !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      gap: 6px !important;
+    }
+    #jewel-shop-sec .crd {
+      height: auto !important;
+      min-height: 76px !important;
+      padding: 6px 4px !important;
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+    }
+    #shop-list {
+      display: grid !important;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+      gap: 6px !important;
+      width: 100% !important;
+      min-height: 170px !important;
+      max-height: 42vh !important;
+      overflow-y: scroll !important;
+      -webkit-overflow-scrolling: touch !important;
+      padding: 4px !important;
+      flex-shrink: 0 !important;
+    }
+    #shop-list .crd {
+      height: auto !important;
+      min-height: 68px !important;
+      padding: 6px 4px !important;
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+      white-space: normal !important;
+    }
+    #shop-list .crd > div {
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+    }
+  `;
+  document.head.appendChild(st);
+
+  // 2. 恒例（常時）イベント専用スキン6種類を追加（全キャラ対応・豪華エフェクト付き）
+  Object.assign(skins, {
+    perm_sk_coin:    { n: '[🌟UR]🪙黄金の富豪王(恒例イベント限定)',   col: '#ffe135', cost: 99999, rar: 'UR',  icon: '🪙', isEvent: true },
+    perm_sk_power:   { n: '[🌟UR]⚡雷光マスター(恒例イベント限定)',   col: '#e056fd', cost: 99999, rar: 'UR',  icon: '⚡', isEvent: true },
+    perm_sk_hyper:   { n: '[🌈LR]🔥超音速ブレイズ(恒例イベント限定)', col: '#00f2fe', cost: 99999, rar: 'LR',  icon: '🔥', isEvent: true },
+    perm_sk_titan:   { n: '[🌈LR]🛡️鋼鉄の守護巨神(恒例イベント限定)', col: '#94a3b8', cost: 99999, rar: 'LR',  icon: '🛡️', isEvent: true },
+    perm_sk_mecha:   { n: '[💠ULR]🤖超重装デストロイヤー(恒例限定)',  col: '#ff4757', subCol: '#fde047', shape: 'gear',  cost: 99999, rar: 'ULR', icon: '🤖', orbitIcon: '⚙️', isEvent: true },
+    perm_sk_rainbow: { n: '[💠ULR]🌈虹色の超越者(恒例イベント限定)',  col: '#ff9ff3', subCol: '#00f2fe', shape: 'star8', cost: 99999, rar: 'ULR', icon: '🌈', orbitIcon: '💎', isEvent: true }
+  });
+
+  const permEventSkinsList = [
+    { skId: 'perm_sk_coin',    cost: 90 },
+    { skId: 'perm_sk_power',   cost: 90 },
+    { skId: 'perm_sk_hyper',   cost: 140 },
+    { skId: 'perm_sk_titan',   cost: 140 },
+    { skId: 'perm_sk_mecha',   cost: 220 },
+    { skId: 'perm_sk_rainbow', cost: 220 }
+  ];
+
+  window.claimPermEventSkin = function(skId, cost) {
+    const skObj = skins[skId];
+    if (!skObj) return;
+    if (sv.sk.includes(skId)) {
+      skk = skId;
+      save();
+      openEvent();
+      alert(`✨ 「${skObj.n}」を装備しました！`);
+      return;
+    }
+    if ((sv.evPt || 0) < cost) {
+      alert(`イベントptが足りません！（必要: ${cost} pt / 現在: ${sv.evPt || 0} pt）`);
+      return;
+    }
+    sv.evPt -= cost;
+    sv.sk.push(skId);
+    skk = skId;
+    save();
+    openEvent();
+    alert(`🎉 イベントpt ${cost} pt で\n「${skObj.n}」を獲得＆装備しました！`);
+  };
+
+  // イベントpt交換所タブに「♾️ 恒例イベント限定スキン（全キャラ装備可能）」を追加表示
+  const _origOpenEventPermSk = openEvent;
+  openEvent = function() {
+    _origOpenEventPermSk();
+    if (window._evTab !== 'shop') return;
+    const box = document.getElementById('ev-shop');
+    if (!box) return;
+
+    let permSkHtml = `<h4>♾️ 恒例イベント専用スキン（毎日入手可能・全キャラ装備OK）</h4>`;
+    permEventSkinsList.forEach(it => {
+      const s = skins[it.skId];
+      if (!s) return;
+      const owned = sv.sk.includes(it.skId);
+      const canBuy = (sv.evPt || 0) >= it.cost;
+      permSkHtml +=
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #576574;background:rgba(56,189,248,0.08);">` +
+          `<div style="padding-right:6px;"><b style="color:#38bdf8;font-size:11px;">${s.n}</b></div>` +
+          `<button class="sm" style="background:${owned ? '#2ecc71' : (canBuy ? '#feca57' : '#34495e')};color:${(owned || canBuy) ? '#1e272e' : '#fff'};padding:5px 10px;white-space:nowrap;flex-shrink:0;" onclick="claimPermEventSkin('${it.skId}',${it.cost})">${owned ? '✔装備する' : `${it.cost} pt`}</button>` +
+        `</div>`;
+    });
+
+    box.innerHTML += permSkHtml;
+  };
+
+  // 3. 公式おすすめクラブ（もともとあるクラブ）のリアルタイム共有修正
+  const officialClubIds = {
+    'ブロスタ日本支部': 'OFFICIAL_JP_BRANCH_01',
+    '最強ランカー同盟': 'OFFICIAL_TOP_RANKERS_02',
+    'エンジョイ乱闘部': 'OFFICIAL_ENJOY_CLUB_03'
+  };
+
+  // クラブ名（または公式固定ID）を使って全プレイヤーが確実に同じMQTTトピックへ接続するように統一
+  connectClubChannel = function(clubName) {
+    if (!clubName || typeof mqtt === 'undefined') return;
+    const sharedKey = officialClubIds[clubName] || ('CUSTOM_' + encodeURIComponent(clubName));
+    const topic = 'minibrawl/club_v2/' + sharedKey;
+
+    if (clubMqttClient && clubMqttClient.connected && currentClubTopic === topic) return;
+    if (clubMqttClient) { try { clubMqttClient.end(true); } catch (e) {} }
+
+    currentClubTopic = topic;
+    const h1 = 'broker.emqx.io', p1 = ':8084/mqtt';
+    clubMqttClient = mqtt.connect('wss://' + h1 + p1, { connectTimeout: 5000 });
+
+    clubMqttClient.on('connect', () => {
+      clubMqttClient.subscribe(topic, () => {
+        // 参加通知＋現在オンラインのメンバーリスト要求を送信
+        clubMqttClient.publish(topic, JSON.stringify({
+          t: 'sync_member',
+          id: ensureMyFriendCode(),
+          nm: sv.nm || 'プレイヤー',
+          trp: sv.t || 0,
+          askList: true
+        }));
+      });
+    });
+
+    clubMqttClient.on('message', (tpc, msgBuf) => {
+      if (tpc !== topic || !sv.club) return;
+      try {
+        const data = JSON.parse(msgBuf.toString());
+        let updated = false;
+
+        if (data.t === 'chat' && data.line) {
+          if (!sv.club.logs.includes(data.line)) {
+            sv.club.logs.push(data.line);
+            if (sv.club.logs.length > 30) sv.club.logs.shift();
+            updated = true;
+          }
+        } else if (data.t === 'sync_member' && data.nm) {
+          if (!Array.isArray(sv.club.members)) sv.club.members = [];
+          if (!sv.club.members.includes(data.nm)) {
+            sv.club.members.push(data.nm);
+            sv.club.baseTrp = (sv.club.baseTrp || 1200) + (data.trp || 0);
+            updated = true;
+          }
+          // 他の人からメンバー確認リクエストが来たら、自分の存在と最新ログを返信して全員同期させる
+          if (data.askList && data.id !== ensureMyFriendCode()) {
+            clubMqttClient.publish(topic, JSON.stringify({
+              t: 'sync_member',
+              id: ensureMyFriendCode(),
+              nm: sv.nm || 'プレイヤー',
+              trp: sv.t || 0,
+              askList: false
+            }));
+          }
+        }
+
+        if (updated) {
+          save();
+          if (document.getElementById('s-club') && document.getElementById('s-club').classList.contains('on')) {
+            renderClubScreen();
+          }
+        }
+      } catch (e) {}
+    });
+  };
+
+  // 公式クラブ参加時の処理を共通チャンネル接続に完全対応
+  joinPresetClub = function(nm) {
+    const myName = sv.nm || 'プレイヤー';
+    sv.club = {
+      name: nm,
+      isOfficial: true,
+      baseTrp: 4500,
+      members: [myName],
+      logs: [`👋 ${myName} が公式クラブ「${nm}」に参加しました！`]
+    };
+    save();
+    connectClubChannel(nm);
+    renderClubScreen();
+  };
+
+  // 起動時にすでにクラブへ所属していれば自動でリアルタイム同期を再開
+  if (sv.club && sv.club.name) {
+    setTimeout(() => connectClubChannel(sv.club.name), 1000);
+  }
+})();
+// =========================================================
+// ▼ 新キャラクター30体一挙追加 ＆ キャラ画面に「所持数 / 全キャラ数」表示 ▼
+// =========================================================
+(function add30NewBrawlersAndCounter() {
+  Object.assign(C, {
+    b30_01: { n: '⚡ライコウ神', hp: 145, s: 4.4, d: 26, r: 54, p: 2, sp: 0.08, b: 1, am: 3, rs: 1.2, t: 'chn', tr: 'fastu', ut: 'storm', ds: '【新】連鎖雷獣ショット/轟雷サンダーストーム', g: ['雷撃ノヴァ', 'ダッシュ'], gk: ['nova', 'dash'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true },
+    b30_02: { n: '❄️フロストクイーン', hp: 130, s: 3.9, d: 24, r: 56, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.15, t: 'ice', tr: 'water', ut: 'slowfield', ds: '【新】水上歩行＆氷女王3連弾/絶対零度フィールド', g: ['冷気爆発', '半減盾'], gk: ['nova', 'shd'], u: ['鈍足敵+10', '停止延長'], uk: ['slw10', 'stn2'], _tankBuffed: true },
+    b30_03: { n: '🔥サラマンダー王', hp: 230, s: 3.6, d: 22, r: 42, p: 4, sp: 0.18, b: 1, am: 3, rs: 1.1, t: 'fire', tr: 'tank', ut: 'nova', ds: '【新】灼熱4連火炎ブレス/紅蓮16連ノヴァ', g: ['周囲炎の輪', 'HP70回復'], gk: ['fring', 'heal70'], u: ['炎上延長', 'HP+30'], uk: ['fire2', 'hp30'], _tankBuffed: true },
+    b30_04: { n: '🗡️シャドウアサシン', hp: 115, s: 4.8, d: 29, r: 34, p: 2, sp: 0.06, b: 1, am: 4, rs: 1.35, t: 'dashatk', tr: 'initg', ut: 'tp', ds: '【新】最速4.8＆Lv1ガジェ5回/影ワープ急襲斬り', g: ['4秒透明', 'ダッシュ'], gk: ['invis', 'dash'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true },
+    b30_05: { n: '🛡️イージス騎士団長', hp: 310, s: 3.2, d: 25, r: 36, p: 2, sp: 0.10, b: 1, am: 3, rs: 1.05, t: 'slash', tr: 'tank', ut: 'aegis', ds: '【新】超重装甲HP310＆聖剣波/無敵聖域＆全回復', g: ['半減盾', '周囲50回復'], gk: ['shd', 'aheal'], u: ['HP+30', '被ダメ15%減'], uk: ['hp30', 'def15'], _tankBuffed: true },
+    b30_06: { n: '🎯ホークアイ・極', hp: 105, s: 3.8, d: 44, r: 74, p: 1, sp: 0, b: 1, am: 3, rs: 1.05, t: 'ray_pierce', tr: 'snip', ut: 'beam', ds: '【新】超長射程壁貫通レーザー/神速レールガン砲', g: ['後方ジャンプ', '威力+25弾'], gk: ['bjump', 'pow25'], u: ['射程UP', '攻撃+5'], uk: ['rng', 'atk5'], _tankBuffed: true },
+    b30_07: { n: '💣デモリッシュ・ボマー', hp: 125, s: 3.6, d: 34, r: 54, p: 1, sp: 0, b: 2, am: 3, rs: 1.05, t: 'lob', tr: 'auto', ut: 'meteor', ds: '【新】壁越し2連クラスター爆弾/超巨大メテオ爆撃', g: ['足元地雷', '後方ジャンプ'], gk: ['mine', 'bjump'], u: ['爆風拡大', '攻撃+5'], uk: ['big', 'atk5'], _tankBuffed: true },
+    b30_08: { n: '💚セイントヒーラー', hp: 140, s: 3.8, d: 22, r: 54, p: 3, sp: 0.10, b: 1, am: 3, rs: 1.15, t: 'heal', tr: 'heal', ut: 'heal', ds: '【新】聖光3連回復弾＆自己治癒/味方全体大回復', g: ['周囲50回復', '状態異常解除'], gk: ['aheal', 'cure'], u: ['治癒2倍', '自動再生'], uk: ['heal2', 'regen'], _tankBuffed: true },
+    b30_09: { n: '🌀グラビティメイジ', hp: 135, s: 3.7, d: 25, r: 52, p: 2, sp: 0.08, b: 1, am: 3, rs: 1.1, t: 'stn', tr: 'auto', ut: 'pull', ds: '【新】重力停止2連オーブ/ブラックホール引き寄せ', g: ['時空停止波', '半減盾'], gk: ['stnwv', 'shd'], u: ['停止延長', 'HP+25'], uk: ['stn2', 'hp25'], _tankBuffed: true },
+    b30_10: { n: '🦇ブラッドクィーン', hp: 145, s: 4.3, d: 23, r: 38, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.2, t: 'slash', tr: 'life', ut: 'drain', ds: '【新】攻撃命中35%回復＆紅蓮斬り/生命吸収デスビーム', g: ['4秒透明', 'HP55回復'], gk: ['invis', 'heal55'], u: ['命中HP5回復', '速度UP'], uk: ['vmp5', 'spd'], _tankBuffed: true },
+    b30_11: { n: '🤖サイバーガンナーΩ', hp: 160, s: 3.5, d: 10, r: 50, p: 2, sp: 0.08, b: 5, am: 3, rs: 1.05, t: 'norm', tr: 'tank', ut: 'rapid', ds: '【新】10連サイバーパルス銃/無限リロード連射', g: ['全リロード', '半減盾'], gk: ['rldall', 'shd'], u: ['威力+2', 'HP+30'], uk: ['atk2', 'hp30'], _tankBuffed: true },
+    b30_12: { n: '🐉竜騎士ジークフリート', hp: 215, s: 4.1, d: 31, r: 36, p: 1, sp: 0, b: 2, am: 3, rs: 1.2, t: 'dashatk', tr: 'vmp', ut: 'slash', ds: '【新】竜槍2連突進斬り＆撃破回復/十字大斬撃', g: ['ダッシュ', 'HP70回復'], gk: ['dash', 'heal70'], u: ['撃破時全回復', '攻撃+5'], uk: ['killfull', 'atk5'], _tankBuffed: true },
+    b30_13: { n: '🌸花魁・コノハナ', hp: 120, s: 4.2, d: 21, r: 48, p: 4, sp: 0.14, b: 1, am: 3, rs: 1.2, t: 'psn', tr: 'heal', ut: 'nova', ds: '【新】4連毒花びら＆治癒特性/16連フラワーノヴァ', g: ['周囲50回復', '4秒透明'], gk: ['aheal', 'invis'], u: ['猛毒強化', '速度UP'], uk: ['psn2', 'spd'], _tankBuffed: true },
+    b30_14: { n: '🔱海神トリトン', hp: 245, s: 3.7, d: 26, r: 46, p: 3, sp: 0.14, b: 1, am: 3, rs: 1.1, t: 'ice', tr: 'water', ut: 'pull', ds: '【新】水上支配＆三叉戟3連水波/大渦引き寄せ', g: ['冷気爆発', 'HP70回復'], gk: ['nova', 'heal70'], u: ['HP+30', '鈍足敵+10'], uk: ['hp30', 'slw10'], _tankBuffed: true },
+    b30_15: { n: '☀️太陽神ラー・極', hp: 150, s: 3.9, d: 29, r: 62, p: 2, sp: 0.06, b: 1, am: 3, rs: 1.15, t: 'fire', tr: 'snip', ut: 'beam', ds: '【新】太陽熱2連スナイプ弾/極太プロミネンス砲', g: ['ウルト+50%', '周囲炎の輪'], gk: ['ult50', 'fring'], u: ['炎上延長', '射程UP'], uk: ['fire2', 'rng'], _tankBuffed: true },
+    b30_16: { n: '💀スケルトンロード', hp: 170, s: 3.8, d: 24, r: 48, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.1, t: 'psn', tr: 'vmp', ut: 'clone', ds: '【新】冥界3連ボーン弾/骸骨分身デコイ召喚', g: ['分身デコイ生成', 'HP55回復'], gk: ['g_clone', 'heal55'], u: ['自動再生', '攻撃+5'], uk: ['regen', 'atk5'], _tankBuffed: true },
+    b30_17: { n: '🦊九尾の妖狐・タマモ', hp: 125, s: 4.5, d: 22, r: 52, p: 3, sp: 0.10, b: 1, am: 4, rs: 1.25, t: 'fire', tr: 'fastu', ut: 'clone', ds: '【新】高速ウルト狐火3連/妖狐分身召喚', g: ['4秒透明', '後方ジャンプ'], gk: ['invis', 'bjump'], u: ['速度UP', '炎上延長'], uk: ['spd', 'fire2'], _tankBuffed: true },
+    b30_18: { n: '⚙️スチームパンク・ギア', hp: 205, s: 3.5, d: 27, r: 46, p: 2, sp: 0.10, b: 1, am: 3, rs: 1.15, t: 'split', tr: 'tank', ut: 'turret', ds: '【新】歯車分裂ボム/自動迎撃タレット設置', g: ['全リロード', '半減盾'], gk: ['rldall', 'shd'], u: ['爆風拡大', 'HP+30'], uk: ['big', 'hp30'], _tankBuffed: true },
+    b30_19: { n: '🌌アストロノーツ・ルナ', hp: 115, s: 4.1, d: 28, r: 60, p: 1, sp: 0, b: 2, am: 3, rs: 1.15, t: 'ray', tr: 'water', ut: 'tp', ds: '【新】無重力水上浮遊＆2連星光線/ワープ急襲', g: ['後方ジャンプ', 'ダッシュ'], gk: ['bjump', 'dash'], u: ['射程UP', '速度UP'], uk: ['rng', 'spd'], _tankBuffed: true },
+    b30_20: { n: '👑エンペラー・カエサル', hp: 260, s: 3.6, d: 30, r: 38, p: 3, sp: 0.16, b: 1, am: 3, rs: 1.1, t: 'slash', tr: 'tank', ut: 'aegis', ds: '【新】皇帝の黄金剣波/ローマ無敵聖域', g: ['周囲50回復', '半減盾'], gk: ['aheal', 'shd'], u: ['HP+30', '攻撃+5'], uk: ['hp30', 'atk5'], _tankBuffed: true },
+    b30_21: { n: '🌪️テンペスト・ウインド', hp: 110, s: 4.7, d: 19, r: 50, p: 4, sp: 0.14, b: 1, am: 4, rs: 1.3, t: 'slash', tr: 'water', ut: 'fan', ds: '【新】水上飛行＆暴風4連刃/7方向ハリケーン', g: ['ダッシュ', '後方ジャンプ'], gk: ['dash', 'bjump'], u: ['速度UP', 'リロード加速'], uk: ['spd', 'rld'], _tankBuffed: true },
+    b30_22: { n: '💎ダイヤモンドゴーレム', hp: 330, s: 2.9, d: 28, r: 34, p: 3, sp: 0.18, b: 1, am: 3, rs: 1.0, t: 'las', tr: 'tank', ut: 'aegis', ds: '【新】最高峰HP330＆結晶貫通レーザー/無敵バリア', g: ['HP70回復', '半減盾'], gk: ['heal70', 'shd'], u: ['被ダメ15%減', 'HP+30'], uk: ['def15', 'hp30'], _tankBuffed: true },
+    b30_23: { n: '🃏ファントムジョーカー', hp: 120, s: 4.4, d: 21, r: 48, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.25, t: 'split', tr: 'initg', ut: 'tp', ds: '【新】Lv1ガジェ5回＆分裂トランプ/奇襲ワープ', g: ['4秒透明', '分身デコイ生成'], gk: ['invis', 'g_clone'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true },
+    b30_24: { n: '🦅スカイホーク・エース', hp: 115, s: 4.6, d: 25, r: 58, p: 2, sp: 0.06, b: 1, am: 3, rs: 1.2, t: 'norm', tr: 'water', ut: 'dash', ds: '【新】水上飛行＆高速2連フェザー弾/音速突進', g: ['後方ジャンプ', 'ダッシュ'], gk: ['bjump', 'dash'], u: ['弾速UP', '速度UP'], uk: ['bspd', 'spd'], _tankBuffed: true },
+    b30_25: { n: '🧪マッドサイエンティスト', hp: 120, s: 3.7, d: 24, r: 54, p: 2, sp: 0.12, b: 1, am: 3, rs: 1.1, t: 'lob', tr: 'psn', ut: 'meteor', ds: '【新】劇薬2連フラスコ投擲/バイオメテオ爆撃', g: ['毒ガス拡散', '周囲50回復'], gk: ['poison', 'aheal'], u: ['猛毒強化', '爆風拡大'], uk: ['psn2', 'big'], _tankBuffed: true },
+    b30_26: { n: '⚔️ブレイブセイバー', hp: 155, s: 4.3, d: 28, r: 36, p: 1, sp: 0, b: 2, am: 3, rs: 1.2, t: 'dashatk', tr: 'life', ut: 'dash', ds: '【新】勇者の2連突進斬り＆命中35%回復/神速斬', g: ['ダッシュ', '全リロード'], gk: ['dash', 'rldall'], u: ['攻撃+5', '速度UP'], uk: ['atk5', 'spd'], _tankBuffed: true },
+    b30_27: { n: '🔮オラクル・ウィザード', hp: 110, s: 3.8, d: 27, r: 60, p: 1, sp: 0, b: 2, am: 3, rs: 1.15, t: 'chn', tr: 'fastu', ut: 'storm', ds: '【新】予言の2連連鎖魔術＆高速ウルト/雷撃嵐', g: ['ウルト+50%', '後方ジャンプ'], gk: ['ult50', 'bjump'], u: ['射程UP', '攻撃+5'], uk: ['rng', 'atk5'], _tankBuffed: true },
+    b30_28: { n: '🐺フェンリル・アルファ', hp: 165, s: 4.7, d: 25, r: 34, p: 3, sp: 0.10, b: 1, am: 3, rs: 1.3, t: 'slash', tr: 'vmp', ut: 'dash', ds: '【新】魔狼3連牙斬り＆撃破回復/神速突進', g: ['4秒透明', 'ダッシュ'], gk: ['invis', 'dash'], u: ['速度UP', '撃破時全回復'], uk: ['spd', 'killfull'], _tankBuffed: true },
+    b30_29: { n: '👼セラフィム・アーク', hp: 145, s: 4.1, d: 23, r: 56, p: 3, sp: 0.10, b: 1, am: 3, rs: 1.15, t: 'heal', tr: 'water', ut: 'aegis', ds: '【新】水上飛行＆大天使3連光弾/無敵聖域', g: ['周囲50回復', '状態異常解除'], gk: ['aheal', 'cure'], u: ['治癒2倍', '自動再生'], uk: ['heal2', 'regen'], _tankBuffed: true },
+    b30_30: { n: '🌋ヴォルカニック・キング', hp: 275, s: 3.4, d: 29, r: 40, p: 3, sp: 0.16, b: 1, am: 3, rs: 1.05, t: 'fire', tr: 'tank', ut: 'nuke', ds: '【新】火山王3連マグマ弾/全画面メテオ大爆発', g: ['周囲炎の輪', 'HP70回復'], gk: ['fring', 'heal70'], u: ['炎上延長', 'HP+30'], uk: ['fire2', 'hp30'], _tankBuffed: true }
+  });
+
+  // 追加した30体分の専用スキン（R / SR / UR / LR / ULR）も自動生成
+  if (typeof generateAllCharSkins === 'function') {
+    generateAllCharSkins();
+  }
+
+  // キャラ画面（#s3）の上部タイトルに「持ってる数 / 全キャラ数」を表示する処理
+  function updateCharScreenOwnedCounter() {
+    const s3 = document.getElementById('s3');
+    if (!s3) return;
+    const h3 = s3.querySelector('h3');
+    if (!h3) return;
+
+    const allKeys = Object.keys(C);
+    const ownedKeys = (sv && Array.isArray(sv.unlocked)) ? sv.unlocked.filter(k => !!C[k]) : ['bal', 'shg', 'snp'];
+    h3.textContent = `キャラ強化 (${ownedKeys.length} / ${allKeys.length}体)`;
+  }
+
+  const _origUiCharCounter = uiChar;
+  uiChar = function() {
+    _origUiCharCounter();
+    updateCharScreenOwnedCounter();
+  };
+
+  updateCharScreenOwnedCounter();
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
