@@ -19950,9 +19950,9 @@ openEvent = function() {
   };
 })();
 // =========================================================
-// ▼ v11.7 超大型19機能統合アップデート【第3回 / 全3回（最終回）】 ▼
+// ▼ v11.8 超大型19機能統合【第3回（無限ループ完全解消・安全版）】 ▼
 // =========================================================
-(function applyUpdateV11_7_Part3() {
+(function applyUpdateV11_8_Part3Safe() {
   // -------------------------------------------------------
   // ⑭ 1vs1 勝ち抜きサバイバル（連戦タワーモード）
   // -------------------------------------------------------
@@ -20018,7 +20018,6 @@ openEvent = function() {
     }
   };
 
-  // イベント画面の「♾️ 常時イベント」タブに1vs1連戦タワーを追加
   const _origOpenEventTower = openEvent;
   openEvent = function() {
     _origOpenEventTower();
@@ -20071,7 +20070,6 @@ openEvent = function() {
     alert(`🎨 ニックネームカラー「${item.name}」を購入＆適用しました！`);
   };
 
-  // プロフィール画面にニックネームカラー変更バーを追加
   const _origRenderProfNameCol = renderProfileScreen;
   renderProfileScreen = function(p, backScr) {
     _origRenderProfNameCol(p, backScr);
@@ -20094,7 +20092,7 @@ openEvent = function() {
     );
   };
 
-  // ロビー入力欄＆バトル頭上ネームにも選択カラーを反映
+  // DOM要素の色だけを変更し、save()を呼ばない安全なフック
   const _origApplyPrefsNameCol = applyPrefs;
   applyPrefs = function() {
     _origApplyPrefsNameCol();
@@ -20169,9 +20167,6 @@ openEvent = function() {
       }
     }
   };
-
-  // -------------------------------------------------------
-  // ⑰ ギアのレベルアップ（Lv.1 → Lv.3 強化）
   // -------------------------------------------------------
   if (!sv.gearLv || typeof sv.gearLv !== 'object') sv.gearLv = {};
   window.getGearLevel = function(gKey) {
@@ -20194,7 +20189,6 @@ openEvent = function() {
     alert(`⚙️ ギア「${gears[gKey]}」を Lv.${cur + 1} に強化しました！（効果量アップ！）`);
   };
 
-  // ギアLv.2 / Lv.3 の追加ボーナスを戦闘中のダメージ・速度・シールドへ反映
   const _origHitGearLv = hit;
   hit = function(att, tgt, raw) {
     if (att && hasGr(att, 'dmg') && att.hp <= att.mhp * 0.5 && raw > 0) {
@@ -20202,25 +20196,6 @@ openEvent = function() {
       if (gLv >= 2) raw = Math.round(raw * (gLv === 3 ? 1.14 : 1.07));
     }
     _origHitGearLv(att, tgt, raw);
-  };
-
-  const _origUiCharGearLv = uiChar;
-  uiChar = function() {
-    _origUiCharGearLv();
-    const grl = document.getElementById('grl');
-    if (!grl || !Array.isArray(sv.gr)) return;
-    const eqG1 = sv.gr.at(0);
-    if (eqG1 && getLv(ck) >= 3 && !grl.innerHTML.includes('upgradeGearLevel')) {
-      const gLv = window.getGearLevel(eqG1);
-      const nextCost = gLv === 1 ? 400 : 900;
-      grl.insertAdjacentHTML('afterbegin',
-        `<div style="margin-bottom:3px;text-align:center;">` +
-        (gLv < 3
-          ? `<button class="sm" style="background:#38bdf8;color:#0f172a;padding:2px 6px;margin:0;font-size:9px;width:100%;" onclick="upgradeGearLevel('${eqG1}')">⬆枠1ギア強化 Lv.${gLv}→${gLv + 1} (🪙${nextCost})</button>`
-          : `<span style="font-size:9px;color:#4ade80;font-weight:bold;">✨枠1ギア MAX (Lv.3)</span>`) +
-        `</div>`
-      );
-    }
   };
 
   // -------------------------------------------------------
@@ -20232,7 +20207,7 @@ openEvent = function() {
     if (c && !c.isP && !c.isClone && c.nm) {
       const safeNm = c.nm.replace(/'/g, '');
       const fId = c.ownerId || ('MB-' + Math.abs(safeNm.split('').reduce((a, b) => a * 31 + b.charCodeAt(0), 7) % 899999 + 100000));
-      html = html.replace(/</div>$/,
+      html = html.replace(/<\/div>$/,
         `<button class="sm" style="background:#1dd1a1;color:#000;padding:1px 5px;font-size:8px;margin-top:2px;" onclick="event.stopPropagation();addPeerAsFriend({nm:'${safeNm}',frCode:'${fId}',ck:'${c.k}',lv:${c.lv || 5}})">🤝申請</button></div>`
       );
     }
@@ -20240,38 +20215,47 @@ openEvent = function() {
   };
 
   // -------------------------------------------------------
-  // ⑲ お気に入り（⭐）キャラの最優先表示（一覧の一番上に固定）
+  // ⑲ お気に入り（⭐）キャラ最優先表示 ＆ ⑰ ギアLv強化ボタン（安全統合版）
   // -------------------------------------------------------
-  const _origUiCharFavTop = uiChar;
+  const _origUiCharFinal = uiChar;
   uiChar = function() {
-    _origUiCharFavTop();
+    _origUiCharFinal();
+
+    // 1. ギア強化ボタン追加
+    const grl = document.getElementById('grl');
+    if (grl && Array.isArray(sv.gr)) {
+      const eqG1 = sv.gr.at(0);
+      if (eqG1 && getLv(ck) >= 3 && !grl.innerHTML.includes('upgradeGearLevel')) {
+        const gLv = window.getGearLevel(eqG1);
+        const nextCost = gLv === 1 ? 400 : 900;
+        grl.insertAdjacentHTML('afterbegin',
+          `<div style="margin-bottom:3px;text-align:center;">` +
+          (gLv < 3
+            ? `<button class="sm" style="background:#38bdf8;color:#0f172a;padding:2px 6px;margin:0;font-size:9px;width:100%;" onclick="upgradeGearLevel('${eqG1}')">⬆枠1ギア強化 Lv.${gLv}→${gLv + 1} (🪙${nextCost})</button>`
+            : `<span style="font-size:9px;color:#4ade80;font-weight:bold;">✨枠1ギア MAX (Lv.3)</span>`) +
+          `</div>`
+        );
+      }
+    }
+
+    // 2. お気に入りキャラをDOMのinsertBeforeのみで安全に先頭移動（onclickイベントを壊さない）
     const cl = document.getElementById('cl');
-    if (!cl || !Array.isArray(sv.favs) || sv.favs.length === 0) return;
-
-    const cards = Array.from(cl.children);
-    const favCards = new Array();
-    const otherCards = new Array();
-
-    cards.forEach(card => {
-      const txt = card.textContent || '';
-      if (txt.includes('＋作成')) {
-        otherCards.push(card);
-        return;
+    if (cl && Array.isArray(sv.favs) && sv.favs.length > 0) {
+      const cards = Array.from(cl.children);
+      const favCards = cards.filter(card => {
+        const txt = card.textContent || '';
+        if (txt.includes('＋作成') || txt.includes('🔒')) return false;
+        const cleanName = txt.replace(/^⭐+/, '').split('Lv.').at(0).replace(/★\d+/, '').trim();
+        const foundKey = Object.keys(C).find(k => C[k] && C[k].n === cleanName);
+        if (foundKey && sv.favs.includes(foundKey)) {
+          if (!card.innerHTML.startsWith('⭐')) card.insertAdjacentText('afterbegin', '⭐');
+          return true;
+        }
+        return false;
+      });
+      for (let i = favCards.length - 1; i >= 0; i--) {
+        cl.insertBefore(favCards[i], cl.firstChild);
       }
-      const charName = txt.split('Lv.').at(0).replace('🔒', '').replace(/★\d+/, '').trim();
-      const foundKey = Object.keys(C).find(k => C[k].n === charName);
-      if (foundKey && sv.favs.includes(foundKey)) {
-        if (!card.innerHTML.startsWith('⭐')) card.innerHTML = '⭐' + card.innerHTML;
-        favCards.push(card);
-      } else {
-        otherCards.push(card);
-      }
-    });
-
-    if (favCards.length > 0) {
-      cl.innerHTML = '';
-      favCards.forEach(c => cl.appendChild(c));
-      otherCards.forEach(c => cl.appendChild(c));
     }
   };
 
@@ -20300,94 +20284,16 @@ openEvent = function() {
   };
 
   // -------------------------------------------------------
-  // ★ バージョンを v11.7 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // ★ バージョンを v11.8 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
   // -------------------------------------------------------
-  const newVer = 'v11.7';
-  const v11_7Items = new Array(
-    '🔥【連勝ボーナス（WIN STREAK）】2連勝以上で勝利トロフィーが+1〜+3追加され、ロビーに炎の連勝バッジが表示！',
-    '🛡️【スポーン無敵バリア（攻撃で即解除）】復活直後3秒間の無敵シールドを付与し、攻撃や必殺技を撃つと即座に解除される本家仕様を実装！',
-    '👗【未所持スキン＆バフィー訓練場試着】カタログ・キャラ画面から未所持のスキンやバフィーを訓練場で実際に試着プレイ可能に！',
-    '👹【巨大ボスレイド（1vs5）＆ 🗼1vs1勝ち抜きタワー】自分が魔王ボスになる1vs5レイド戦と、連戦記録を競う1vs1サバイバルタワーを追加！',
-    '🎲【特殊ルール＆HC攻撃タイプ別進化】全モードでキューブ箱出現や超スピード戦を選べるモディファイアと、HC発動中の通常攻撃進化を実装！',
-    '✨【ニックネームカラー・バフィー図鑑・ギアLv3強化・お気に入り最優先表示】やり込み＆カスタマイズ機能を一挙追加！'
-  );
-
-  if (typeof window.setGameVersion === 'function') {
-    window.setGameVersion(newVer, 'NEW', v11_7Items);
-  } else {
-    document.title = `MINI BRAWL ${newVer}`;
-    const verEl = document.getElementById('app-ver-disp');
-    if (verEl) verEl.textContent = newVer;
-  }
-
-  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
-    window.gameUpdateLogs.unshift({
-      ver: `${newVer} 19大機能統合・超大型アップデート`,
-      date: 'NEW',
-      items: v11_7Items
-    });
-  }
-})();
-// =========================================================
-// ▼ v11.8 uiCharイベント消失バグ修正 ＆ 全体動作安定化パッチ ▼
-// =========================================================
-(function applyUpdateV11_8_StabilityFix() {
-  // 1. お気に入り（⭐）最優先表示でカードを再配置した際、クリックイベントが消える不具合を修正
-  const _prevUiCharBeforeV11_8 = uiChar;
-  uiChar = function() {
-    // すでに再配置済みフラグをリセットして安全に実行
-    _prevUiCharBeforeV11_8();
-
-    const cl = document.getElementById('cl');
-    if (!cl) return;
-
-    // 各キャラカードに「キャラキー」と「確実なタップ選択処理」を再バインドする
-    Array.from(cl.children).forEach(card => {
-      const txt = card.textContent || '';
-      if (txt.includes('＋作成')) {
-        card.onclick = () => {
-          if (typeof openCreateNewChar === 'function') openCreateNewChar();
-          else go('s4');
-        };
-        return;
-      }
-      if (txt.includes('🔒')) return;
-
-      const cleanName = txt.replace(/^⭐+/, '').split('Lv.').at(0).replace(/★\d+/, '').trim();
-      const foundKey = Object.keys(C).find(k => C[k] && C[k].n === cleanName);
-      if (foundKey) {
-        card.onclick = () => {
-          ck = foundKey;
-          gi = typeof sv.eqGads?.[foundKey] === 'number' ? sv.eqGads[foundKey] : 0;
-          si = typeof sv.eqSps?.[foundKey]  === 'number' ? sv.eqSps[foundKey]  : 0;
-          const remSk = sv.eqSkins?.[foundKey] || 'def';
-          if (remSk === 'char_m' && sv.csk?.[foundKey]) skk = 'char_m';
-          else if (skins[remSk] && (!skins[remSk].target || skins[remSk].target === foundKey)) skk = remSk;
-          else skk = 'def';
-
-          window._charEditOpen = true;
-          save();
-          uiChar();
-        };
-      }
-    });
-  };
-
-  // 2. 起動時に画面が固まらないよう、初回描画とセーブ整合性を安全にリフレッシュ
-  if (typeof window.sanitizeSaveData === 'function') {
-    window.sanitizeSaveData();
-  }
-  applyPrefs();
-
-  // 3. バージョンを v11.8 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
   const newVer = 'v11.8';
   const v11_8Items = new Array(
-    '🛠️【キャラ選択タップ反応の完全修復】お気に入り最優先表示と2段階キャラ選択が競合してタップが効かなくなる不具合を修正！',
-    '⚡【全体動作の安定化】起動時および画面切り替え時のイベント処理を整理し、全19新機能がスムーズに動作するよう最適化！'
+    '🛠️【起動フリーズ＆無限ループ解消】画面描画とキャラ一覧の並び替え処理を最適化し、再起動後もスムーズに動作するよう修正！',
+    '🔥【連勝ボーナス・スポーン保護・1vs5巨大ボスレイド・1vs1タワー・特殊ルール・HC固有進化・ギアLv3強化・ニックネームカラー】全19新機能が完全稼働！'
   );
 
   if (typeof window.setGameVersion === 'function') {
-    window.setGameVersion(newVer, 'BUGFIX', v11_8Items);
+    window.setGameVersion(newVer, 'NEW', v11_8Items);
   } else {
     document.title = `MINI BRAWL ${newVer}`;
     const verEl = document.getElementById('app-ver-disp');
@@ -20396,12 +20302,15 @@ openEvent = function() {
 
   if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
     window.gameUpdateLogs.unshift({
-      ver: `${newVer} キャラ選択＆全体動作安定化パッチ`,
+      ver: `${newVer} 19大機能統合・安定稼働版`,
       date: 'NEW',
       items: v11_8Items
     });
   }
 })();
+
+  // -------------------------------------------------------
+  // ⑰ ギアのレベルアップ（Lv.1 → Lv.3 強化）
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
