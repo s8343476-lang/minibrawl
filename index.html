@@ -20167,6 +20167,9 @@ openEvent = function() {
       }
     }
   };
+
+  // -------------------------------------------------------
+  // ⑰ ギアのレベルアップ（Lv.1 → Lv.3 強化）
   // -------------------------------------------------------
   if (!sv.gearLv || typeof sv.gearLv !== 'object') sv.gearLv = {};
   window.getGearLevel = function(gKey) {
@@ -20308,9 +20311,76 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v11.9 連勝無限ループ（無限連勝増殖バグ）完全修正パッチ ▼
+// =========================================================
+(function applyUpdateV11_9_FixInfiniteStreak() {
+  // 1. 1回の試合終了につき end() の報酬・連勝加算を「絶対に1回だけ」にロックする
+  window._endExecutionLock = false;
+  const _prevEndStreakLoop = end;
 
-  // -------------------------------------------------------
-  // ⑰ ギアのレベルアップ（Lv.1 → Lv.3 強化）
+  end = function(txt, rank) {
+    // すでに今回の試合の end() 処理中・完了済みなら即座に弾く（無限増殖を完全に防止）
+    if (window._endExecutionLock || over) return;
+    window._endExecutionLock = true;
+
+    try {
+      _prevEndStreakLoop(txt, rank);
+    } finally {
+      // 次の試合が始まるまでロックを維持（over が true の間は再実行させない）
+    }
+  };
+
+  // 2. 新しい試合が始まったとき（reset時）だけ end() のロックを解除する
+  const _prevResetUnlockEnd = reset;
+  reset = function() {
+    window._endExecutionLock = false;
+    _prevResetUnlockEnd();
+  };
+
+  // 3. ロビーの「🔥〇連勝」バッジが重複して何個も並ぶのを防止（古いバッジを消してから1つだけ表示）
+  const _prevApplyPrefsCleanStreak = applyPrefs;
+  applyPrefs = function() {
+    document.querySelectorAll('#lob-streak-badge').forEach(el => el.remove());
+    _prevApplyPrefsCleanStreak();
+
+    // もし複数作られていたら1つ目以外をすべて削除
+    const badges = document.querySelectorAll('#lob-streak-badge');
+    for (let i = 1; i < badges.length; i++) {
+      badges[i].remove();
+    }
+  };
+
+  // 4. もしバグで異常な連勝数（999連勝など）になっていたら現実的な値（最大10連勝）に自動補正
+  if (sv && sv.st && sv.st.streak > 20) {
+    sv.st.streak = 2;
+    sv.st.maxStreak = Math.min(sv.st.maxStreak || 2, 10);
+    save();
+  }
+  applyPrefs();
+
+  // 5. バージョンを v11.9 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v11.9';
+  const v11_9Items = new Array(
+    '🛠️【連勝無限増殖バグ完全修正】1回の勝利で連勝数や連勝ボーナス・ロビーの炎バッジが無限に増え続ける不具合を修正し、1勝につき正確に+1連勝ずつカウントされるよう改善！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', v11_9Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 連勝無限増殖バグ修正版`,
+      date: 'NEW',
+      items: v11_9Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
