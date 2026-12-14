@@ -18888,6 +18888,84 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v11.4 エメハン10個達成時のカウントダウン二重表示修正パッチ ▼
+// =========================================================
+(function applyUpdateV11_4() {
+  // 古い10秒カウントダウン描画（奥）を抑制し、15秒公式カウントダウン（手前）1つだけを描画する
+  const _prevDrwGemCdFix = drw;
+  drw = function() {
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const savedCd = cd;
+
+    // エメハン中は内部の古い描画関数に cd=0 と見せて「奥側の二重表示」を防ぐ
+    if (play && curMd === 'gem' && savedCd > 0) {
+      cd = 0;
+    }
+
+    _prevDrwGemCdFix();
+
+    // 正しいカウントダウン値（savedCd）を復元し、手前の15秒カウントダウンだけを1つ描画する
+    cd = savedCd;
+    if (play && curMd === 'gem' && cd > 0) {
+      const cd15 = Math.max(1, Math.ceil((495 - cd) / 33));
+      let bg = 0, rg = 0;
+      if (Array.isArray(ch)) {
+        ch.forEach(c => {
+          if (!c) return;
+          if (c.tm === 'blue') bg += (c.gm || 0);
+          else rg += (c.gm || 0);
+        });
+      }
+      const col = bg > rg ? '#38bdf8' : '#ff6b6b';
+      const subTxt = bg > rg ? 'BLUE COUNTDOWN' : 'RED COUNTDOWN';
+      const pulse = 1 + Math.sin(tmr * 0.35) * 0.12;
+
+      ctx.save();
+      ctx.translate(400, 145);
+      ctx.scale(pulse, pulse);
+
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(subTxt, 1, -34);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(subTxt, 0, -35);
+
+      ctx.font = '900 54px sans-serif';
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText(String(cd15), 0, 0);
+      ctx.fillStyle = col;
+      ctx.fillText(String(cd15), 0, 0);
+
+      ctx.restore();
+    }
+  };
+
+  // バージョンを v11.4 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v11.4';
+  const v11_4Items = new Array(
+    '🛠️【エメハン10個達成時のカウントダウン二重表示修正】エメラルドハントで10個以上集めた際、手前と奥に2つのタイマー数字が重なって表示されていた不具合を修正し、15秒公式カウントダウン1つだけが綺麗に描画されるよう改善！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', v11_4Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} エメハンカウントダウン二重表示修正版`,
+      date: 'NEW',
+      items: v11_4Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
