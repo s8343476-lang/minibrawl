@@ -18179,6 +18179,65 @@ openEvent = function() {
     ));
   }
 })();
+// =========================================================
+// ▼ v10.8 ウルト発動修正 ＆ ハイチャ99%止まり解消パッチ ▼
+// =========================================================
+(function fixUltAndHyperCharge99() {
+  // 1. ハイパーチャージ・ウルトが99%で止まる小数点誤差を解消
+  const _origHit99Fix = hit;
+  hit = function(att, tgt, raw) {
+    _origHit99Fix(att, tgt, raw);
+    if (att && !att.dead) {
+      if (att.ul >= 98.5) att.ul = 100;
+      if (att.lv >= 11 && att.hc >= 98.5) att.hc = 100;
+    }
+  };
+
+  const _origUpd99Fix = upd;
+  upd = function() {
+    _origUpd99Fix();
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c || c.dead) return;
+        if (c.ul >= 98.5) c.ul = 100;
+        if (c.lv >= 11 && c.hc >= 98.5) c.hc = 100;
+      });
+    }
+  };
+
+  // 2. 必殺技（ウルト）ボタンがタップ・クリックどちらでも確実に発動するよう補強
+  const buBtn = document.getElementById('bu');
+  if (buBtn && !buBtn.dataset.ultClickFixed) {
+    buBtn.dataset.ultClickFixed = '1';
+    buBtn.addEventListener('click', e => {
+      e.preventDefault();
+      if (!play || over || !pl || pl.dead) return;
+      const a = aim(pl);
+      ms.ang = Math.atan2(a.y - pl.y, a.x - pl.x);
+      ms.x = a.x;
+      ms.y = a.y;
+      ult(pl, ms.x, ms.y);
+    });
+  }
+
+  // 3. ハイパーチャージ（HC）ボタンもクリック・タップ両対応に補強
+  const bhBtn = document.getElementById('bh');
+  if (bhBtn && !bhBtn.dataset.hcClickFixed) {
+    bhBtn.dataset.hcClickFixed = '1';
+    bhBtn.addEventListener('click', e => {
+      e.preventDefault();
+      if (!play || over || !pl || pl.dead) return;
+      hc(pl);
+    });
+  }
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion('v10.8', 'BUGFIX', new Array(
+      '🛠️【ハイパーチャージ99%止まり修正】チャージ計算の端数切り捨てにより99%で止まる不具合を修正し、確実に100%へ到達するよう改善！',
+      '⚡【ウルト・HCボタン反応修正】必殺技ボタン・HCボタンがタップやクリックで確実に発動するようイベント処理を補強！'
+    ));
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
