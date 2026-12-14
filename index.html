@@ -18489,6 +18489,406 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v11.3 6大新機能統合パック（CPU隠し禁止・新ギミック・プレビュー・マスタリー一括・累計ダメ・オートエイム表示） ▼
+// =========================================================
+(function applyUpdateV11_3_MegaPack() {
+  const hiddenKeys = new Array('suramaru_god', 'banana_god', 'suramaru_bat');
+
+  // -------------------------------------------------------
+  // ① CPUの隠しキャラ使用禁止（通常・ガチバ・通信・イベント全対応）
+  // -------------------------------------------------------
+  const _origMkNoSecretCpu = mk;
+  mk = function(x, y, col, tm, isP, k, gI, sI, gr, pName, lvVal, ttlVal, isClone, prstVal) {
+    if (!isP && hiddenKeys.includes(k)) {
+      const safePool = Object.keys(C).filter(key => !hiddenKeys.includes(key) && !key.startsWith('cus_'));
+      k = safePool.at(Math.floor(Math.random() * safePool.length)) || 'bal';
+    }
+    return _origMkNoSecretCpu(x, y, col, tm, isP, k, gI, sI, gr, pName, lvVal, ttlVal, isClone, prstVal);
+  };
+
+  // ガチバトルの敵BAN選出でも隠しキャラを除外
+  const _origRenderRankedNoSecret = renderRankedDraft;
+  renderRankedDraft = function() {
+    _origRenderRankedNoSecret();
+    if (Array.isArray(window._rkBanned)) {
+      window._rkBanned = window._rkBanned.map(bKey => {
+        if (!hiddenKeys.includes(bKey)) return bKey;
+        const safePool = Object.keys(C).filter(k => !hiddenKeys.includes(k));
+        return safePool.at(Math.floor(Math.random() * safePool.length)) || 'bal';
+      });
+    }
+  };
+
+  // -------------------------------------------------------
+  // ② ステージ新ギミック3種（💚回復泉・👻ステルス床・⚡バンパー）
+  // -------------------------------------------------------
+  window._stageGimmicks = new Array();
+
+  function setupStageGimmicks() {
+    window._stageGimmicks = new Array();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'train') return;
+
+    // ステージごとにユニークなギミック配置を生成
+    const presets = {
+      arena:   new Array({ type: 'heal', x: 1600, y: 620, r: 65 }, { type: 'heal', x: 1600, y: 1460, r: 65 }, { type: 'stealth', x: 1050, y: 1040, r: 55 }, { type: 'stealth', x: 2150, y: 1040, r: 55 }),
+      cross:   new Array({ type: 'bumper', x: 1600, y: 1040, r: 42 }, { type: 'heal', x: 900, y: 600, r: 60 }, { type: 'heal', x: 2300, y: 1480, r: 60 }),
+      bush:    new Array({ type: 'stealth', x: 1600, y: 1040, r: 70 }, { type: 'heal', x: 800, y: 1040, r: 60 }, { type: 'heal', x: 2400, y: 1040, r: 60 }),
+      cyber:   new Array({ type: 'bumper', x: 1250, y: 780, r: 40 }, { type: 'bumper', x: 1950, y: 1300, r: 40 }, { type: 'stealth', x: 1600, y: 1040, r: 60 }),
+      magma:   new Array({ type: 'bumper', x: 1600, y: 720, r: 42 }, { type: 'bumper', x: 1600, y: 1360, r: 42 }, { type: 'heal', x: 1600, y: 1040, r: 60 }),
+      glacier: new Array({ type: 'bumper', x: 1150, y: 1040, r: 40 }, { type: 'bumper', x: 2050, y: 1040, r: 40 }, { type: 'heal', x: 1600, y: 580, r: 60 })
+    };
+
+    const chosen = presets[stg] || new Array(
+      { type: 'heal',    x: 1600, y: 640,  r: 62 },
+      { type: 'stealth', x: 1600, y: 1440, r: 60 },
+      { type: 'bumper',  x: 1200, y: 1040, r: 40 },
+      { type: 'bumper',  x: 2000, y: 1040, r: 40 }
+    );
+    window._stageGimmicks = chosen;
+  }
+
+  const _origResetGimmicks = reset;
+  reset = function() {
+    _origResetGimmicks();
+    setupStageGimmicks();
+  };
+
+  // -------------------------------------------------------
+  // ③ ステージ選択画面の「ミニマッププレビュー＆有利ロール表示」
+  // -------------------------------------------------------
+  const stageMetaInfo = {
+    arena:    { role: '⚔️ アタッカー・🎯 マークスマン有利', desc: '遮蔽物と草むらのバランスが良い王道マップ', w: new Array([24,25,7,18],[69,57,7,18],[44,16,12,7],[44,77,12,7]), b: new Array([14,63,14,21],[72,15,14,21],[43,39,14,21]), wt: new Array([45,27,10,11],[45,61,10,11]) },
+    cross:    { role: '💣 スロワー・🛡️ タンク有利',         desc: '十字の壁が入り組み、壁越し攻撃と近距離戦が熱い', w: new Array([47,15,6,23],[47,61,6,23],[25,45,15,10],[60,45,15,10]), b: new Array([12,17,12,19],[75,63,12,19]), wt: new Array([30,23,9,13],[61,63,9,13]) },
+    bush:     { role: '🗡️ アサシン・🛡️ タンク有利',         desc: '広大な草むらが多く、奇襲と索敵が勝敗を分ける', w: new Array([32,29,6,13],[62,58,6,13]), b: new Array([16,15,20,29],[64,56,20,29],[39,34,22,32]), wt: new Array([45,11,9,15],[45,73,9,15]) },
+    fort:     { role: '💣 スロワー・🌀 コントローラー有利', desc: '左右の長壁で守られた要塞型マップ', w: new Array([19,23,4,54],[77,23,4,54],[39,25,22,7],[39,68,22,7]), b: new Array([26,38,11,23],[62,38,11,23]), wt: new Array([45,34,10,9],[45,58,10,9]) },
+    twin:     { role: '🎯 マークスマン・🌊 水上歩行有利',   desc: '中央の大水場と左右の島に分かれた遠距離戦マップ', w: new Array([30,35,10,30],[60,35,10,30]), b: new Array([17,35,11,30],[71,35,11,30]), wt: new Array([44,33,11,34]) },
+    jungle:   { role: '🗡️ アサシン・💚 サポート有利',       desc: '密集した草むらでチーム連携と奇襲が光る密林', w: new Array([27,21,6,17],[67,61,6,17],[67,21,6,17],[27,61,6,17]), b: new Array([15,13,27,27],[57,60,27,27],[36,40,27,19]), wt: new Array([17,44,10,11],[72,44,10,11]) },
+    maze:     { role: '💣 スロワー・🗡️ アサシン有利',       desc: '迷路のような縦壁が続くテクニカルマップ', w: new Array([22,15,4,42],[37,42,4,42],[58,15,4,42],[73,42,4,42]), b: new Array([29,23,7,19],[64,58,7,19]), wt: new Array([46,27,7,13],[46,60,7,13]) },
+    bridge:   { role: '🎯 マークスマン・🌀 コントローラー有利', desc: '中央の狭い橋を巡って激しい撃ち合いになるマップ', w: new Array([40,0,20,23],[40,77,20,23]), b: new Array([25,35,11,30],[64,35,11,30]), wt: new Array([41,23,17,17],[41,60,17,17]) },
+    magma:    { role: '⚔️ アタッカー・⚡ バンパー活用',     desc: '4つの溶岩岩とバンパーが配置された乱戦ステージ', w: new Array([31,25,9,13],[60,25,9,13],[31,61,9,13],[60,61,9,13]), b: new Array([44,19,12,19],[44,61,12,19]), wt: new Array([19,42,9,15],[72,42,9,15]) },
+    colo:     { role: '🛡️ タンク・⚔️ アタッカー有利',       desc: '中央の巨大草むらを巡る正面衝突コロシアム', w: new Array([25,29,5,42],[70,29,5,42]), b: new Array([34,35,32,30]), wt: new Array([45,13,9,11],[45,75,9,11]) },
+    ruins:    { role: '🎯 マークスマン・💣 スロワー有利',   desc: '古代遺跡の柱が点在する中〜遠距離向けマップ', w: new Array([20,23,11,7],[20,70,11,7],[69,23,11,7],[69,70,11,7]), b: new Array([20,35,14,30],[66,35,14,30]), wt: new Array([37,42,7,15],[55,42,7,15]) },
+    cyber:    { role: '🗡️ アサシン・⚡ 高速キャラ有利',     desc: '遮蔽物とバンパーが連動する電脳都市アリーナ', w: new Array([27,19,14,7],[59,19,14,7],[27,74,14,7],[59,74,14,7]), b: new Array([42,35,15,30]), wt: new Array([19,27,6,11],[75,61,6,11]) },
+    glacier:  { role: '❄️ 減速スキル・🎯 マークスマン有利', desc: '中央の氷塊と左右の氷池が特徴の銀世界', w: new Array([25,19,7,17],[67,63,7,17],[44,40,12,19]), b: new Array([15,46,15,27],[70,27,15,27]), wt: new Array([29,42,11,15],[60,42,11,15]) },
+    sky:      { role: '🎯 マークスマン・🌊 飛行キャラ有利', desc: '見通しが非常に良く長射程キャラが輝く天空神殿', w: new Array([24,25,7,18],[69,57,7,18]), b: new Array([14,63,14,21],[72,15,14,21]), wt: new Array([45,27,10,11],[45,61,10,11]) },
+    desert:   { role: '🌊 水上歩行・⚔️ アタッカー有利',     desc: '中央のオアシスを囲む4本の柱が特徴の砂漠戦場', w: new Array([30,23,6,21],[64,56,6,21],[30,56,6,21],[64,23,6,21]), b: new Array([16,35,11,30],[72,35,11,30]), wt: new Array([44,41,11,17]) },
+    space:    { role: '⚡ スピード床・🎯 マークスマン有利', desc: '加速パネルで一気に距離を詰められる宇宙基地', w: new Array([25,24,7,8],[67,24,7,8],[25,68,7,8],[67,68,7,8]), b: new Array([42,40,16,20]), wt: new Array() },
+    pyramid:  { role: '🛡️ タンク・💣 スロワー有利',         desc: '4つの巨大石碑が並ぶピラミッド内部戦場', w: new Array([34,31,6,10],[59,31,6,10],[34,59,6,10],[59,59,6,10]), b: new Array([16,40,11,20],[73,40,11,20]), wt: new Array([46,15,8,9],[46,76,8,9]) },
+    volcano:  { role: '🔥 範囲攻撃・🛡️ タンク有利',         desc: '中央の大草むらとマグマ池が交差する火山神殿', w: new Array([30,26,6,15],[65,58,6,15]), b: new Array([41,41,18,18]), wt: new Array([22,65,9,11],[69,24,9,11]) },
+    neonpark: { role: '🗡️ アサシン・🌀 コントローラー有利', desc: '上下の長い草むらレーンから奇襲を仕掛けやすい遊園地', w: new Array([23,22,12,5],[64,22,12,5],[23,73,12,5],[64,73,12,5]), b: new Array([37,22,25,10],[37,68,25,10],[44,42,11,15]), wt: new Array([16,44,7,11],[77,44,7,11]) }
+  };
+
+  function updateStagePreviewBox() {
+    const s2 = document.getElementById('s2');
+    if (!s2) return;
+    let box = document.getElementById('s2-stg-preview');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 's2-stg-preview';
+      box.style.cssText = 'width:100%;max-width:540px;background:#0f172a;border:2px solid #1dd1a1;border-radius:8px;padding:6px 10px;margin:5px 0;display:flex;align-items:center;gap:10px;text-align:left;';
+      const g4 = s2.querySelector('.g4');
+      if (g4) s2.insertBefore(box, g4);
+    }
+
+    const meta = stageMetaInfo[stg] || {
+      role: '⚔️ オールラウンダー有利',
+      desc: stg === 'custom_map' ? 'マップメーカーで作成したオリジナル地形！' : 'バランス良く戦えるバトルフィールド',
+      w: new Array([25,25,8,15],[67,60,8,15]), b: new Array([40,38,20,24]), wt: new Array()
+    };
+
+    const rectsHtml =
+      meta.wt.map(r => `<div style="position:absolute;left:${r[0]}%;top:${r[1]}%;width:${r[2]}%;height:${r[3]}%;background:#0984e3;border-radius:2px;"></div>`).join('') +
+      meta.b.map(r => `<div style="position:absolute;left:${r[0]}%;top:${r[1]}%;width:${r[2]}%;height:${r[3]}%;background:#10ac84;border-radius:2px;"></div>`).join('') +
+      meta.w.map(r => `<div style="position:absolute;left:${r[0]}%;top:${r[1]}%;width:${r[2]}%;height:${r[3]}%;background:#94a3b8;border:1px solid #000;border-radius:1px;"></div>`).join('');
+
+    box.innerHTML =
+      `<div style="position:relative;width:96px;height:62px;background:#feca57;border:2px solid #fff;border-radius:5px;flex-shrink:0;overflow:hidden;">${rectsHtml}</div>` +
+      `<div style="flex:1;min-width:0;">` +
+        `<div style="font-size:12px;font-weight:bold;color:#1dd1a1;">🗺️ 選択中: ${stgNames[stg] || stg}</div>` +
+        `<div style="font-size:11px;font-weight:bold;color:#fde047;margin:2px 0;">おすすめ: ${meta.role}</div>` +
+        `<div style="font-size:10px;color:#cbd5e1;">${meta.desc}</div>` +
+      `</div>`;
+  }
+
+  const _origSetStgPreview = setStg;
+  setStg = function(s, el) {
+    _origSetStgPreview(s, el);
+    updateStagePreviewBox();
+  };
+
+  const _origGoPreview = go;
+  go = function(id) {
+    _origGoPreview(id);
+    if (id === 's2') updateStagePreviewBox();
+  };
+
+  // -------------------------------------------------------
+  // ④ キャラマスタリー進行度バー ＆ 一括受取機能
+  // -------------------------------------------------------
+  window.claimAllCharMastery = function() {
+    if (typeof charMasterySteps === 'undefined') return;
+    if (!sv.cmDone) sv.cmDone = {};
+    let totalClaimed = 0;
+
+    Object.keys(sv.c || {}).forEach(ckey => {
+      if (!C[ckey]) return;
+      const trp = sv.c[ckey] || 0;
+      charMasterySteps.forEach(st => {
+        const keyId = `${ckey}_${st.trp}`;
+        if (trp >= st.trp && !sv.cmDone[keyId]) {
+          sv.cmDone[keyId] = true;
+          if (st.cn) sv.cn = (sv.cn || 0) + st.cn;
+          if (st.pp) sv.pp = (sv.pp || 0) + st.pp;
+          const iconEm = typeof getCharMasteryIcon === 'function' ? getCharMasteryIcon(ckey) : '🎖️';
+          if (st.type === 'ttl1') {
+            const tName = `${C[ckey].n}の極み`;
+            if (!sv.ttl.includes(tName)) sv.ttl.push(tName);
+          } else if (st.type === 'icon') {
+            if (!sv.unlockedIcons) sv.unlockedIcons = new Array();
+            const badgeStr = `${iconEm}${C[ckey].n.slice(0, 2)}`;
+            if (!sv.unlockedIcons.includes(badgeStr)) sv.unlockedIcons.push(badgeStr);
+          } else if (st.type === 'pin') {
+            if (!sv.pins) sv.pins = new Array('👍', '😡', '😭', '👑');
+            if (!sv.pins.includes(iconEm)) sv.pins.push(iconEm);
+          } else if (st.type === 'csk') {
+            if (!sv.csk) sv.csk = {};
+            sv.csk[ckey] = true;
+          } else if (st.type === 'UR' || st.type === 'LR' || st.type === 'ULR') {
+            const skId = `sp_${ckey}_${st.type}`;
+            if (skins[skId] && !sv.sk.includes(skId)) sv.sk.push(skId);
+            if (st.type === 'ULR') {
+              const tName2 = `${C[ckey].n}・真の支配者`;
+              if (!sv.ttl.includes(tName2)) sv.ttl.push(tName2);
+            }
+          }
+          totalClaimed++;
+        }
+      });
+    });
+
+    if (totalClaimed === 0) {
+      alert('現在受け取れる未受取のマスタリー報酬はありません！');
+      return;
+    }
+    save();
+    if (document.getElementById('s-road').classList.contains('on')) openRoad();
+    if (document.getElementById('s3').classList.contains('on')) uiChar();
+    alert(`🎖️ 全キャラクターの未受取マスタリー報酬 ${totalClaimed}件 を一括受け取りしました！`);
+  };
+
+  // キャラ詳細画面（#det）にマスタリー進行度バーを表示
+  const _origUiCharMasteryBar = uiChar;
+  uiChar = function() {
+    _origUiCharMasteryBar();
+    const det = document.getElementById('det');
+    if (!det || typeof charMasterySteps === 'undefined') return;
+    if (!sv.cmDone) sv.cmDone = {};
+
+    const cTrp = (sv.c && sv.c[ck]) || 0;
+    const nextStep = charMasterySteps.find(st => cTrp < st.trp) || charMasterySteps.at(-1);
+    const prevStep = charMasterySteps.filter(st => cTrp >= st.trp).at(-1);
+    const prevTrp = prevStep ? prevStep.trp : 0;
+    const pct = nextStep ? Math.min(100, Math.round(((cTrp - prevTrp) / Math.max(1, nextStep.trp - prevTrp)) * 100)) : 100;
+    const unClaimedCnt = charMasterySteps.filter(st => cTrp >= st.trp && !sv.cmDone[`${ck}_${st.trp}`]).length;
+
+    const barHtml =
+      `<div style="margin-top:4px;padding-top:4px;border-top:1px solid #334155;">` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#fde047;">` +
+          `<span>🎖️ マスタリー進捗: ${cTrp} / ${nextStep.trp}🏆 (${nextStep.rank})</span>` +
+          (unClaimedCnt > 0 ? `<button class="sm" style="background:#4ade80;color:#000;padding:2px 8px;margin:0;font-size:10px;" onclick="claimAllCharMastery()">🎁未受取マスタリー受取(${unClaimedCnt})</button>` : '') +
+        `</div>` +
+        `<div style="background:#0f172a;height:6px;border-radius:4px;margin-top:2px;overflow:hidden;border:1px solid #475569;">` +
+          `<div style="background:linear-gradient(90deg,#f59e0b,#fde047);width:${pct}%;height:100%;"></div>` +
+        `</div>` +
+      `</div>`;
+    det.insertAdjacentHTML('beforeend', barHtml);
+  };
+
+  // トロフィー報酬画面（openRoad）にも「🎁 全キャラマスタリー一括受取」ボタンを追加
+  const _origOpenRoadBulk = openRoad;
+  openRoad = function() {
+    _origOpenRoadBulk();
+    const rl = document.getElementById('road-list');
+    if (rl && !rl.innerHTML.includes('claimAllCharMastery')) {
+      rl.insertAdjacentHTML('afterbegin',
+        `<div style="text-align:right;margin-bottom:4px;">` +
+          `<button class="sm" style="background:#4ade80;color:#000;padding:4px 12px;font-weight:bold;" onclick="claimAllCharMastery()">🎁 全キャラの未受取マスタリーを一括受取</button>` +
+        `</div>`
+      );
+    }
+  };
+
+  // -------------------------------------------------------
+  // ⑤ 連続ヒット時の「💥TOTALダメージ」累計表示
+  // -------------------------------------------------------
+  const _origHitTotalDmg = hit;
+  hit = function(att, tgt, raw) {
+    _origHitTotalDmg(att, tgt, raw);
+    if (att && att.isP && tgt && raw > 0) {
+      const now = Date.now();
+      if (!tgt._totHitTime || now - tgt._totHitTime > 1200) {
+        tgt._totHitDmg = 0;
+        tgt._totHitCnt = 0;
+      }
+      tgt._totHitTime = now;
+      tgt._totHitCnt = (tgt._totHitCnt || 0) + 1;
+      tgt._totHitDmg = (tgt._totHitDmg || 0) + Math.round(raw);
+
+      if (tgt._totHitCnt >= 2) {
+        const existing = pp.find(p => p && p._isTotalFor === tgt && p.l > 5);
+        if (existing) {
+          existing.t = `💥TOTAL ${tgt._totHitDmg.toLocaleString()} (${tgt._totHitCnt}HIT!)`;
+          existing.x = tgt.x;
+          existing.y = tgt.y - 44;
+          existing.l = 36;
+        } else {
+          pp.push({
+            _isTotalFor: tgt,
+            x: tgt.x,
+            y: tgt.y - 44,
+            t: `💥TOTAL ${tgt._totHitDmg.toLocaleString()} (${tgt._totHitCnt}HIT!)`,
+            l: 36,
+            c: '#ff9f43'
+          });
+        }
+      }
+    }
+  };
+
+  // -------------------------------------------------------
+  // ⑥ ステージギミック作動 ＆ オートエイム対象ハイライト（🎯）描画
+  // -------------------------------------------------------
+  const _origUpdGimmicks = upd;
+  upd = function() {
+    _origUpdGimmicks();
+    if (!play || over || !Array.isArray(ch) || !Array.isArray(window._stageGimmicks)) return;
+
+    window._stageGimmicks.forEach(g => {
+      if (g.cd > 0) g.cd--;
+      ch.forEach(c => {
+        if (!c || c.dead) return;
+        const d = Math.hypot(c.x - g.x, c.y - g.y);
+        if (d < c.r + g.r) {
+          if (g.type === 'heal' && tmr % 30 === 0 && c.hp < c.mhp) {
+            const hAmt = Math.max(10, Math.round(c.mhp * 0.08));
+            c.hp = Math.min(c.mhp, c.hp + hAmt);
+            pp.push({ x: c.x, y: c.y - 26, t: `💚+${hAmt}`, l: 24, c: '#2ecc71' });
+          } else if (g.type === 'stealth') {
+            c.inv = Math.max(c.inv || 0, 90);
+          } else if (g.type === 'bumper' && !(g.cd > 0)) {
+            g.cd = 18;
+            const ba = Math.atan2(c.y - g.y, c.x - g.x);
+            for (let s = 0; s < 16; s++) mv(c, Math.cos(ba), Math.sin(ba));
+            spawnPtc(g.x, g.y, '#fde047', 12, 6);
+            pp.push({ x: c.x, y: c.y - 26, t: '⚡BUMP!', l: 24, c: '#fde047' });
+          }
+        }
+      });
+    });
+  };
+
+  const _origDrwGimmicksAndTarget = drw;
+  drw = function() {
+    _origDrwGimmicksAndTarget();
+    if (!play || over) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // 1. ステージギミック（回復泉・ステルス床・バンパー）描画
+    if (Array.isArray(window._stageGimmicks)) {
+      window._stageGimmicks.forEach(g => {
+        ctx.save();
+        if (g.type === 'heal') {
+          ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(46, 204, 113, 0.22)'; ctx.fill();
+          ctx.lineWidth = 3; ctx.strokeStyle = '#2ecc71'; ctx.stroke();
+          ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('💚', g.x, g.y);
+        } else if (g.type === 'stealth') {
+          ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(162, 155, 254, 0.24)'; ctx.fill();
+          ctx.lineWidth = 3; ctx.setLineDash(new Array(8, 6)); ctx.strokeStyle = '#a29bfe'; ctx.stroke();
+          ctx.setLineDash(new Array());
+          ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('👻', g.x, g.y);
+        } else if (g.type === 'bumper') {
+          const pulse = (g.cd > 0) ? 6 : 0;
+          ctx.beginPath(); ctx.arc(g.x, g.y, g.r + pulse, 0, Math.PI * 2);
+          ctx.fillStyle = '#f59e0b'; ctx.fill();
+          ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
+          ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('⚡', g.x, g.y);
+        }
+        ctx.restore();
+      });
+    }
+
+    // 2. オートエイム対象（一番近い敵）の足元に赤いロックオンマーカーを描画
+    if (pl && !pl.dead && !pl.ball && !pl.bomb) {
+      let nr = null, minD = 9999;
+      ch.forEach(e => {
+        if (e && e.tm !== pl.tm && !e.dead && !inB(e) && e.inv <= 0) {
+          const d = Math.hypot(e.x - pl.x, e.y - pl.y);
+          if (d < minD) { minD = d; nr = e; }
+        }
+      });
+      if (nr && minD < 680) {
+        const rot = (tmr * 0.08) % (Math.PI * 2);
+        ctx.save();
+        ctx.translate(nr.x, nr.y);
+        ctx.rotate(rot);
+        ctx.strokeStyle = '#ff4757';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, nr.r + 11, 0, Math.PI * 2);
+        ctx.stroke();
+
+        for (let i = 0; i < 4; i++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.beginPath();
+          ctx.moveTo(nr.r + 6, 0);
+          ctx.lineTo(nr.r + 16, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // ⑦ バージョンを v11.3 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v11.3';
+  const v11_3Items = new Array(
+    '🚫【CPUの隠しキャラ使用禁止】対戦モード・ガチバトル・イベントでAI（BOT）が隠しキャラ（suramaru._. / バナナ / suramaruコウモリ）を使用しないよう制限！',
+    '⚡【新ステージギミック3種追加】戦場に「💚回復サークル（毎秒HP回復）」「👻ステルス床（3秒透明化）」「⚡ピンボールバンパー（触れると弾き飛ばし）」を追加！',
+    '🗺️【ステージミニマッププレビュー＆有利ロール表示】モード・ステージ選択画面に地形のミニマップと「おすすめ役割」をリアルタイム表示！',
+    '🎖️【マスタリー進行度バー＆一括受取】キャラ詳細画面にマスタリー進捗バーを表示し、全キャラの未受取マスタリー報酬を一括受取できるボタンを追加！',
+    '💥【連射TOTALダメージ累計表示】連続ヒット時に敵の頭上へ合計ダメージ（TOTAL 〇〇）をリアルタイム表示！',
+    '🎯【オートエイムロックオンマーカー】タップ撃ちで自動照準される一番近い敵の足元に赤いターゲット照準を表示！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v11_3Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 6大新機能＆新ギミック大型アップデート`,
+      date: 'NEW',
+      items: v11_3Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
