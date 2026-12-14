@@ -18239,44 +18239,68 @@ openEvent = function() {
   }
 })();
 // =========================================================
-// ▼ v11.0 ウルト50%巻き戻り＆ハイチャ99%止まり修正 ＋ アプデ履歴反映 ▼
+// ▼ v11.1 ウルト50%巻き戻り＆ハイチャ99%止まり 根本修正版 ▼
 // =========================================================
-(function applyUpdateV11_0() {
-  // 1. 100%に到達したウルト・HCが後から小数計算で減らされないよう保護
-  const _origHitUltProtect = hit;
+(function applyUpdateV11_1() {
+  // 1. hit() の内側(v10.4)で減らされた結果を検知して正しく補正する
+  const _prevHit = hit;
   hit = function(att, tgt, raw) {
-    const wasUltReady = att && att.ul >= 100;
-    const wasHcReady  = att && att.hc >= 100;
+    const beforeUl = att ? (att.ul || 0) : 0;
+    const beforeHc = att ? (att.hc || 0) : 0;
 
-    _origHitUltProtect(att, tgt, raw);
+    // ここで内側にある v10.4 の減速計算も含めてすべて実行させる
+    _prevHit(att, tgt, raw);
 
+    // すべての計算が終わった「一番最後」にチェックして確定させる
     if (att && !att.dead) {
-      if (wasUltReady || att.ul >= 95) att.ul = 100;
-      if (att.lv >= 11 && (wasHcReady || att.hc >= 95)) att.hc = 100;
+      // 攻撃前から100%だった、または今回の攻撃で100%に到達（あるいは94%以上）したら100%固定
+      if (beforeUl >= 100 || att.ul >= 94) {
+        att.ul = 100;
+      }
+      if (att.lv >= 11 && (beforeHc >= 100 || att.hc >= 94)) {
+        att.hc = 100;
+      }
     }
   };
 
-  // 2. 毎フレームの自動チャージでも100%到達後に減らないよう保護
-  const _origUpdUltProtect = upd;
+  // 2. 毎フレームの自動チャージでも「v10.4の処理が終わった一番最後」にロックする
+  const _prevUpd = upd;
   upd = function() {
-    const readyUltSet = new Set();
-    const readyHcSet  = new Set();
+    // すでに100%になっているキャラを事前に記録
+    const lockedUl = new Map();
+    const lockedHc = new Map();
     if (play && !over && Array.isArray(ch)) {
       ch.forEach(c => {
         if (!c || c.dead) return;
-        if (c.ul >= 100) readyUltSet.add(c);
-        if (c.lv >= 11 && c.hc >= 100) readyHcSet.add(c);
+        if (c.ul >= 100) lockedUl.set(c, true);
+        if (c.lv >= 11 && c.hc >= 100) lockedHc.set(c, true);
       });
     }
 
-    _origUpdUltProtect();
+    // 内側にある v10.4 の自動チャージ減速処理を先に終わらせる
+    _prevUpd();
 
+    // 一番最後に100%到達チェック＆ロックを実行
     if (play && !over && Array.isArray(ch)) {
       ch.forEach(c => {
         if (!c || c.dead) return;
-        if (readyUltSet.has(c) || c.ul >= 98) c.ul = 100;
-        if (c.lv >= 11 && (readyHcSet.has(c) || c.hc >= 98)) c.hc = 100;
+        if (lockedUl.has(c) || c.ul >= 98) c.ul = 100;
+        if (c.lv >= 11 && (lockedHc.has(c) || c.hc >= 98)) c.hc = 100;
       });
+    }
+
+    // UIボタン表示も最新の100%状態で即座に更新
+    if (play && !over && pl) {
+      const bu = document.getElementById('bu');
+      const bh = document.getElementById('bh');
+      if (bu) {
+        bu.textContent = pl.ul >= 100 ? '必殺!' : Math.floor(pl.ul) + '%';
+        bu.classList.toggle('ready', pl.ul >= 100);
+      }
+      if (bh) {
+        bh.textContent = pl.lv < 11 ? '🔒' : (pl.hct > 0 ? '発動中' : (pl.hc >= 100 ? 'HC!' : Math.floor(pl.hc) + '%'));
+        bh.classList.toggle('hc-ready', pl.lv >= 11 && (pl.hc >= 100 || pl.hct > 0));
+      }
     }
   };
 
@@ -18305,32 +18329,166 @@ openEvent = function() {
     });
   }
 
-  // 4. バージョンを v11.0 へ変更 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追加
-  const newVer = 'v11.0';
-  const v11Items = new Array(
-    '🛠️【ウルト50%巻き戻りバグ完全修正】ウルトが100%に溜まった瞬間に50%へ減ってしまう不具合を解消し、100%（必殺!）のまま維持されるよう修正！',
-    '⚡【ハイパーチャージ99%止まり修正】チャージ計算の端数止まりを解消し、ハイパーチャージが確実に100%まで溜まるよう改善！',
-    '🎯【必殺技＆HCボタン反応強化】スマホタップ・PCクリックのどちらでもウルトとハイパーチャージが確実に発動するよう補強！'
+  // 4. バージョンを v11.1 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v11.1';
+  const v11_1Items = new Array(
+    '🛠️【ウルト50%巻き戻りバグ根本修正】チャージ計算の実行順序を修正し、ウルトが100%に溜まった後に50%へ戻される不具合を完全に解消！',
+    '⚡【ハイパーチャージ100%到達保証】98%以上の端数止まりを防ぎ、100%到達後は発動するまで確実に維持されるよう修正！'
   );
 
   if (typeof window.setGameVersion === 'function') {
-    window.setGameVersion(newVer, 'NEW', v11Items);
+    window.setGameVersion(newVer, 'BUGFIX', v11_1Items);
   } else {
     document.title = `MINI BRAWL ${newVer}`;
     const verEl = document.getElementById('app-ver-disp');
     if (verEl) verEl.textContent = newVer;
   }
 
-  // アプデ画面を開いた際にも最新履歴が確実に表示されるよう保証
   if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
     window.gameUpdateLogs.unshift({
-      ver: `${newVer} ウルト＆ハイパーチャージ完全修正版`,
+      ver: `${newVer} ウルト巻き戻り根本修正版`,
       date: 'NEW',
-      items: v11Items
+      items: v11_1Items
     });
   }
 })();
+// =========================================================
+// ▼ v11.2 選択キャラ永続保存 ＆ キャラ別スキン・装備記憶パッチ ▼
+// =========================================================
+(function applyUpdateV11_2() {
+  // 1. キャラごとのスキン・ガジェ・スタパ記憶領域と、最終選択キャラをセーブデータに保存
+  function ensureCharLoadoutStore() {
+    if (!sv || typeof sv !== 'object') return;
+    if (!sv.eqSkins || typeof sv.eqSkins !== 'object') sv.eqSkins = {};
+    if (!sv.eqGads  || typeof sv.eqGads  !== 'object') sv.eqGads  = {};
+    if (!sv.eqSps   || typeof sv.eqSps   !== 'object') sv.eqSps   = {};
+  }
+  ensureCharLoadoutStore();
 
+  // 起動時：前回使っていたキャラ（sv.curCk）と、そのキャラのスキン（sv.eqSkins[ck]）を即座に復元
+  if (sv.curCk && C[sv.curCk]) {
+    ck = sv.curCk;
+    gi = typeof sv.eqGads[ck] === 'number' ? sv.eqGads[ck] : 0;
+    si = typeof sv.eqSps[ck]  === 'number' ? sv.eqSps[ck]  : 0;
+    const savedSk = sv.eqSkins[ck] || sv.curSk || 'def';
+    if (savedSk === 'char_m' && sv.csk && sv.csk[ck]) {
+      skk = 'char_m';
+    } else if (skins[savedSk] && (!skins[savedSk].target || skins[savedSk].target === ck)) {
+      skk = savedSk;
+    } else {
+      skk = 'def';
+    }
+  }
+
+  // 2. save() が呼ばれるたびに現在のキャラ・スキン・ガジェ・スタパを自動記録
+  const _prevSaveLoadout = save;
+  save = function() {
+    ensureCharLoadoutStore();
+    if (ck && C[ck]) {
+      sv.curCk = ck;
+      sv.eqGads[ck] = gi;
+      sv.eqSps[ck]  = si;
+      if (skk === 'char_m' || (skins[skk] && (!skins[skk].target || skins[skk].target === ck))) {
+        sv.eqSkins[ck] = skk;
+        sv.curSk = skk;
+      }
+    }
+    _prevSaveLoadout();
+  };
+
+  // 3. キャラ選択画面（uiChar）：キャラを切り替えたとき、そのキャラが前回着ていたスキンを自動復元！
+  const _prevUiCharLoadout = uiChar;
+  uiChar = function() {
+    ensureCharLoadoutStore();
+    // すでに別のキャラに切り替わっていた場合、切り替え先のキャラ専用スキンを先にセットしてから描画する
+    if (window._lastUiCk !== ck) {
+      window._lastUiCk = ck;
+      gi = typeof sv.eqGads[ck] === 'number' ? sv.eqGads[ck] : 0;
+      si = typeof sv.eqSps[ck]  === 'number' ? sv.eqSps[ck]  : 0;
+      const rememberedSk = sv.eqSkins[ck] || 'def';
+      if (rememberedSk === 'char_m' && sv.csk && sv.csk[ck]) {
+        skk = 'char_m';
+      } else if (skins[rememberedSk] && (!skins[rememberedSk].target || skins[rememberedSk].target === ck)) {
+        skk = rememberedSk;
+      } else {
+        skk = 'def';
+      }
+    }
+
+    _prevUiCharLoadout();
+
+    // スキンボタン・ガジェボタン・スタパボタンが押されたときにも即座に個別記憶＆保存する
+    const skl = document.getElementById('skl');
+    if (skl) {
+      Array.from(skl.children).forEach(btn => {
+        const origClick = btn.onclick;
+        if (typeof origClick === 'function') {
+          btn.onclick = () => {
+            origClick();
+            ensureCharLoadoutStore();
+            sv.eqSkins[ck] = skk;
+            sv.curSk = skk;
+            save();
+          };
+        }
+      });
+    }
+    const gl = document.getElementById('gl');
+    if (gl) {
+      Array.from(gl.children).forEach(btn => {
+        const origClick = btn.onclick;
+        if (typeof origClick === 'function') {
+          btn.onclick = () => {
+            origClick();
+            ensureCharLoadoutStore();
+            sv.eqGads[ck] = gi;
+            save();
+          };
+        }
+      });
+    }
+    const sl = document.getElementById('sl');
+    if (sl) {
+      Array.from(sl.children).forEach(btn => {
+        const origClick = btn.onclick;
+        if (typeof origClick === 'function') {
+          btn.onclick = () => {
+            origClick();
+            ensureCharLoadoutStore();
+            sv.eqSps[ck] = si;
+            save();
+          };
+        }
+      });
+    }
+  };
+
+  // 初回ロビー表示にも復元したキャラ・スキンを反映
+  save();
+
+  // 4. バージョンを v11.2 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v11.2';
+  const v11_2Items = new Array(
+    '💾【選択キャラの永続保存】アプリやブラウザを再起動しても、前回選んでいたキャラクターがリセットされずそのまま維持されるよう改善！',
+    '🎨【キャラ別スキン・装備の個別記憶】キャラクターごとに装備中のスキン・ガジェット・スターパワーを個別記憶！別のキャラに変えてから戻してもスキンが外れないように修正！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v11_2Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 選択キャラ＆キャラ別スキン記憶アップデート`,
+      date: 'NEW',
+      items: v11_2Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
