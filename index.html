@@ -16690,6 +16690,253 @@ openEvent = function() {
     ctx.restore();
   };
 })();
+// =========================================================
+// ▼ 5大新機能パック（後半：ランダム出撃・ランキング・殿堂入り・バージョン自動更新） ▼
+// =========================================================
+(function addFiveMajorFeaturesPart2() {
+  // ★バージョン管理ヘルパー：新しいアプデを追加するたびに呼び出すとタイトルと設定表示が最新バージョンへ自動更新される
+  window.setGameVersion = function(newVer, dateLabel, logItems) {
+    window._currentGameVer = newVer;
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+    try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+    if (Array.isArray(window.gameUpdateLogs) && Array.isArray(logItems)) {
+      if (!window.gameUpdateLogs.some(x => x.ver.startsWith(newVer))) {
+        window.gameUpdateLogs.unshift({
+          ver: `${newVer} 最新アップデート`,
+          date: dateLabel || 'NEW',
+          items: logItems
+        });
+      }
+    }
+  };
+
+  // ③ ランダム出撃（おまかせバトル：所持キャラからランダム選出＆勝利報酬1.5倍ボーナス）
+  window._isRandomPlayBonus = false;
+  window.startRandomBrawlerPlay = function() {
+    const pool = (sv && Array.isArray(sv.unlocked) && sv.unlocked.length > 0)
+      ? sv.unlocked.filter(k => !!C[k])
+      : new Array('bal', 'shg', 'snp');
+    const pick = pool.at(Math.floor(Math.random() * pool.length)) || 'bal';
+
+    ck = pick;
+    gi = 0;
+    si = 0;
+    if (skins[skk] && skins[skk].target && skins[skk].target !== pick) skk = 'def';
+
+    window._isRandomPlayBonus = true;
+    save();
+    quickPlay();
+    addLog(`🎲 おまかせ出撃！「${C[pick].n}」で出陣（勝利報酬1.5倍ボーナス有効！）`);
+  };
+
+  // ロビー下部のバトルボタン横に「🎲 おまかせ」ボタンを自動配置
+  const _origBuildLobbyRand = buildBrawlStarsLobby;
+  buildBrawlStarsLobby = function() {
+    _origBuildLobbyRand();
+    const s1 = document.getElementById('s1');
+    if (!s1 || document.getElementById('btn-rand-play')) return;
+    const playBtn = Array.from(s1.querySelectorAll('button')).find(b => b.textContent.includes('バトル！'));
+    if (playBtn && playBtn.parentElement) {
+      const rBtn = document.createElement('button');
+      rBtn.id = 'btn-rand-play';
+      rBtn.className = 'sm';
+      rBtn.style.cssText = 'background:linear-gradient(180deg,#34d399,#059669);color:#000;padding:10px 7px;margin:0;font-size:10px;white-space:nowrap;font-weight:bold;';
+      rBtn.innerHTML = '🎲おまかせ<br><span style="font-size:8px;color:#fef08a;">報酬1.5倍</span>';
+      rBtn.onclick = () => startRandomBrawlerPlay();
+      playBtn.parentElement.insertBefore(rBtn, playBtn);
+    }
+  };
+  if (document.getElementById('s1')) {
+    document.getElementById('s1').dataset.bsBuilt = '';
+    buildBrawlStarsLobby();
+    applyPrefs();
+  }
+
+  // ④ ランキング（リーダーボード）画面の作成＆ハンバーガーメニュー登録
+  const rankScr = document.createElement('div');
+  rankScr.id = 's-leaderboard';
+  rankScr.className = 'scr';
+  rankScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#fde047;font-size:16px;">🏆 ワールド＆フレンド ランキング</h3>` +
+    `<div style="display:flex;gap:5px;justify-content:center;margin-bottom:6px;">` +
+      `<button class="sm" id="lb-tab-trp" style="background:#fde047;color:#000;margin:0;" onclick="window._lbMode='trp';openLeaderboard();">🏆 総トロフィー順位</button>` +
+      `<button class="sm" id="lb-tab-rk" style="background:#334155;margin:0;" onclick="window._lbMode='rk';openLeaderboard();">⚔️ ガチバランク順位</button>` +
+      `<button class="sm" id="lb-tab-char" style="background:#334155;margin:0;" onclick="window._lbMode='char';openLeaderboard();">👊 キャラ別トロTOP</button>` +
+    `</div>` +
+    `<div id="lb-list" class="help-box" style="max-height:54vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(rankScr);
+
+  window._lbMode = 'trp';
+  window.openLeaderboard = function() {
+    const tTrp = document.getElementById('lb-tab-trp');
+    const tRk  = document.getElementById('lb-tab-rk');
+    const tCh  = document.getElementById('lb-tab-char');
+    if (tTrp) { tTrp.style.background = window._lbMode === 'trp' ? '#fde047' : '#334155'; tTrp.style.color = window._lbMode === 'trp' ? '#000' : '#fff'; }
+    if (tRk)  { tRk.style.background  = window._lbMode === 'rk'  ? '#e879f9' : '#334155'; tRk.style.color  = window._lbMode === 'rk'  ? '#000' : '#fff'; }
+    if (tCh)  { tCh.style.background  = window._lbMode === 'char'? '#38bdf8' : '#334155'; tCh.style.color  = window._lbMode === 'char'? '#000' : '#fff'; }
+
+    const box = document.getElementById('lb-list');
+    if (!box) return;
+
+    if (window._lbMode === 'char') {
+      // 自分の全所持キャラのトロフィーランキングTOP15
+      const cMap = sv.c || {};
+      const sorted = Object.keys(cMap).filter(k => C[k] && (cMap[k] || 0) > 0).sort((a, b) => (cMap[b] || 0) - (cMap[a] || 0));
+      if (sorted.length === 0) {
+        box.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:20px;">まだキャラ別トロフィーがありません。バトルに勝利してランキングに載ろう！</div>';
+      } else {
+        box.innerHTML = sorted.slice(0, 15).map((k, idx) => {
+          const medal = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : `${idx + 1}位`));
+          return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #475569;">` +
+            `<div><b>${medal}</b> <b style="color:#fde047;">${C[k].n}</b> <span style="font-size:10px;color:#38bdf8;">(Lv.${getLv(k)})</span></div>` +
+            `<div style="font-weight:bold;color:#4ade80;">🏆 ${(cMap[k] || 0).toLocaleString()} (${rnk(cMap[k] || 0)})</div></div>`;
+        }).join('');
+      }
+      go('s-leaderboard');
+      return;
+    }
+
+    // 自分＋登録フレンド＋ライバル勢の順位リストを作成
+    const entries = new Array({
+      isMe: true,
+      nm: (sv.nm || 'プレイヤー') + ' (あなた)',
+      photo: sv.photo || '😎',
+      t: sv.t || 0,
+      rkPt: sv.rkPt || 0
+    });
+
+    if (Array.isArray(sv.friends)) {
+      sv.friends.forEach(f => {
+        if (f && f.nm) {
+          entries.push({ isMe: false, nm: f.nm, photo: f.photo || '😎', t: f.t || 0, rkPt: f.rkPt || 0 });
+        }
+      });
+    }
+
+    const rivals = new Array(
+      { nm: '👑 皇帝レオン', photo: '👑', t: 4800, rkPt: 4600 },
+      { nm: '🔥 紅蓮のケンジ', photo: '🔥', t: 3200, rkPt: 3500 },
+      { nm: '⚡ 雷神ゼウス', photo: '⚡', t: 2100, rkPt: 2700 },
+      { nm: '🦇 闇夜のモーティス', photo: '🦇', t: 1350, rkPt: 1950 },
+      { nm: '🎯 狙撃王パイパー', photo: '🎯', t: 750, rkPt: 1100 },
+      { nm: '🛡️ 鉄壁のフランク', photo: '🛡️', t: 320, rkPt: 520 },
+      { nm: '🌱 ルーキーシェリー', photo: '🌱', t: 80, rkPt: 140 }
+    );
+    rivals.forEach(rv => {
+      if (!entries.some(e => e.nm === rv.nm)) entries.push(rv);
+    });
+
+    entries.sort((a, b) => window._lbMode === 'rk' ? (b.rkPt - a.rkPt) : (b.t - a.t));
+
+    box.innerHTML = entries.map((p, idx) => {
+      const medal = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : `${idx + 1}位`));
+      const scoreTxt = window._lbMode === 'rk'
+        ? `⚔️ ${rankedTitle(p.rkPt)}`
+        : `🏆 ${p.t.toLocaleString()}`;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #475569;background:${p.isMe ? 'rgba(253,224,71,0.18)' : 'transparent'};">` +
+        `<div style="display:flex;align-items:center;gap:6px;">` +
+          `<span style="font-weight:bold;min-width:28px;">${medal}</span>` +
+          `<span>${(p.photo && !p.photo.startsWith('data:')) ? p.photo : '😎'}</span>` +
+          `<b style="color:${p.isMe ? '#fde047' : '#fff'};font-size:12px;">${p.nm}</b>` +
+        `</div>` +
+        `<div style="font-weight:bold;color:${window._lbMode === 'rk' ? '#e879f9' : '#fde047'};font-size:12px;">${scoreTxt}</div>` +
+      `</div>`;
+    }).join('');
+
+    go('s-leaderboard');
+  };
+
+  // ハンバーガーメニュー（☰）に「🏆 ランキング」ボタンを追加
+  const drawer = document.getElementById('bs-drawer');
+  if (drawer && !drawer.innerHTML.includes('openLeaderboard')) {
+    const lbBtn = `<button class="sm" style="background:#fde047;color:#000;text-align:left;padding:8px;" onclick="toggleBsDrawer(false);openLeaderboard()">🏆 ランキング順位表</button>`;
+    if (drawer.children.item(1)) {
+      drawer.children.item(1).insertAdjacentHTML('afterend', lbBtn);
+    }
+  }
+
+  // ⑤ 殿堂入りハイライト記録（1試合最多キル・1試合最大総ダメージ・最大単発ヒット記録）
+  if (!sv.records) sv.records = { maxKills: 0, maxMatchDmg: 0, maxHitDmg: 0, bestChar: '' };
+
+  const _origHitRec = hit;
+  hit = function(att, tgt, raw) {
+    _origHitRec(att, tgt, raw);
+    if (att && att.isP && raw > 0) {
+      if (!sv.records) sv.records = { maxKills: 0, maxMatchDmg: 0, maxHitDmg: 0, bestChar: '' };
+      const hitVal = Math.round(raw);
+      if (hitVal > (sv.records.maxHitDmg || 0)) {
+        sv.records.maxHitDmg = hitVal;
+      }
+    }
+  };
+
+  const _origEndRecAndRand = end;
+  end = function(txt, rank) {
+    const wasOver = over;
+    const wasRand = !!window._isRandomPlayBonus;
+    window._isRandomPlayBonus = false;
+    _origEndRecAndRand(txt, rank);
+
+    if (!wasOver) {
+      // 1. 殿堂入りハイライト記録の更新
+      if (!sv.records) sv.records = { maxKills: 0, maxMatchDmg: 0, maxHitDmg: 0, bestChar: '' };
+      const kNow = pl ? (pl.matchKills || 0) : 0;
+      const dNow = pl ? (pl.dmgDealt || 0) : 0;
+      let newRecordTxt = '';
+
+      if (kNow > (sv.records.maxKills || 0)) {
+        sv.records.maxKills = kNow;
+        sv.records.bestChar = (C[ck] ? C[ck].n : ck);
+        newRecordTxt += `🔥【新記録！】1試合最多撃破: ${kNow}キル達成！ `;
+      }
+      if (dNow > (sv.records.maxMatchDmg || 0)) {
+        sv.records.maxMatchDmg = dNow;
+        newRecordTxt += `💥【新記録！】1試合最大与ダメ: ${dNow.toLocaleString()}達成！`;
+      }
+
+      // 2. 🎲おまかせランダム出撃ボーナス（勝利でコイン・クレジット・ジュエル+50%追加！）
+      const win = txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇');
+      if (wasRand && win) {
+        sv.cn = (sv.cn || 0) + 40;
+        sv.cred = (sv.cred || 0) + 20;
+        sv.bling = (sv.bling || 0) + 25;
+        msg.innerHTML += `<div style="color:#4ade80;font-size:12px;margin-top:3px;">🎲 おまかせ出撃ボーナス：+40🪙 +20💠 +25💎 獲得！</div>`;
+      }
+      if (newRecordTxt) {
+        msg.innerHTML += `<div style="color:#fde047;font-size:12px;margin-top:3px;">${newRecordTxt}</div>`;
+      }
+      save();
+    }
+  };
+
+  // 戦績画面（openStats）に「🏅 殿堂入りベストハイライト」パネルを追加表示
+  const _origOpenStatsRec = openStats;
+  openStats = function() {
+    _origOpenStatsRec();
+    if (!sv.records) sv.records = { maxKills: 0, maxMatchDmg: 0, maxHitDmg: 0, bestChar: '' };
+    const sumEl = document.getElementById('st-summary');
+    if (sumEl) {
+      sumEl.innerHTML +=
+        `<div style="margin-top:6px;padding:6px;background:rgba(253,224,71,0.15);border:1.5px solid #fde047;border-radius:8px;color:#fde047;font-size:11px;">` +
+          `🏅 <b>殿堂入りハイライト記録</b><br>` +
+          `1試合最多撃破: <b>${sv.records.maxKills || 0}キル</b> ｜ 1試合最大与ダメ: <b>${(sv.records.maxMatchDmg || 0).toLocaleString()}</b> ｜ 最大一撃ダメ: <b>${(sv.records.maxHitDmg || 0).toLocaleString()}</b>` +
+        `</div>`;
+    }
+  };
+
+  // ★バージョンを v10.0 へ更新し、「📢 新ギミック・アプデ」一覧へ自動登録
+  window.setGameVersion('v10.0', 'NEW', new Array(
+    '🧭【バトル目標ナビ矢印】宝石・ボール・電池・宝箱・玉座・金庫の方向を指す矢印ガイドをキャラ周囲に追加！',
+    '🔍【特性（トレイト）絞り込み】キャラ選択画面で「水上歩行」「命中回復」「高速ウルト」「Lv1ガジェ」などの特性別に一瞬で絞り込み可能！',
+    '🎲【おまかせランダム出撃】ロビーにランダムキャラ出撃ボタンを追加！勝利するとコイン・クレジット・ジュエルチップが追加獲得！',
+    '🏆【ランキング順位表】総トロフィー・ガチバランク・キャラ別トロTOPをフレンドやライバルと競えるランキング画面を追加！',
+    '🏅【殿堂入りハイライト記録】1試合最多キル数・1試合最大ダメージ・最大一撃ダメージを戦績画面に自動記録！'
+  ));
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
