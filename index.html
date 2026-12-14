@@ -16937,6 +16937,585 @@ openEvent = function() {
     '🏅【殿堂入りハイライト記録】1試合最多キル数・1試合最大ダメージ・最大一撃ダメージを戦績画面に自動記録！'
   ));
 })();
+// =========================================================
+// ▼ 通常攻撃 ＆ 必殺技（ウルト）エイム線完全強化パッチ（v10.1） ▼
+// =========================================================
+(function enhanceAimLines() {
+  const _origDrwAim = drw;
+  drw = function() {
+    _origDrwAim();
+    if (!play || over || !pl || pl.dead) return;
+    if (!ms.aim && (joy.act || ('ontouchstart' in window))) return;
+
+    const a = (ms.aim && !ms.mv) ? Math.atan2(aim(pl).y - pl.y, aim(pl).x - pl.x) : ms.ang;
+    const isU = !!ms.u;
+    const sp = spKey(pl);
+    const bf = !isU ? pl.buff : 0;
+    const spd = (isU ? 10 : 8) * (sp === 'bspd' ? 1.25 : 1) * 1.5;
+    const rng = Math.round((isU ? 55 : pl.c.r) * (sp === 'rng' ? 1.2 : 1) * (bf === 'long' ? 1.35 : 1));
+    const tType = pl.c.t;
+    const utType = pl.c.ut || 'fan';
+
+    // 攻撃タイプ・ウルトタイプごとの「正確な射程・幅・着弾地点」を計算
+    let rp = 22 + spd * rng;
+    let isLobOrTp = false;
+    let isCircleArea = false;
+    let circleRad = 0;
+
+    if (pl.ball) {
+      rp = 260;
+    } else if (!isU) {
+      if (tType === 'spin') {
+        isCircleArea = true;
+        circleRad = Math.round((rng * 2.2 + 34) * (sp === 'big' ? 1.25 : 1));
+      } else if (tType === 'quake') {
+        isCircleArea = true;
+        circleRad = Math.round(rng * 3.8 * (sp === 'big' ? 1.25 : 1));
+      } else if (tType === 'dashatk') {
+        const stepSpd = pl.s * (pl.hct > 0 ? 1.25 : 1) * (pl.slw > 0 ? 0.5 : 1) * (hasGr(pl, 'spd') && inB(pl) ? 1.25 : 1) * (pl.spdB > 0 ? 1.55 : 1) * (sp === 'pinch' && pl.hp <= pl.mhp * 0.4 ? 1.3 : 1) * 1.5;
+        rp = stepSpd * 28 + 18 + 12 + 26;
+      } else if (tType === 'ray' || tType === 'ray_pierce') {
+        rp = rng * 9;
+      } else if (tType === 'lob') {
+        isLobOrTp = true;
+        rp = Math.min(rp, 480);
+      }
+    } else {
+      // 必殺技（ウルト）専用の正確な射程・形状判定
+      if (utType === 'nova' || utType === 'storm' || utType === 'pull' || utType === 'stn' || utType === 'slowfield' || utType === 'aegis' || utType === 'drain' || utType === 'nuke') {
+        isCircleArea = true;
+        circleRad = (utType === 'nuke') ? 650 : ((utType === 'pull' || utType === 'slowfield') ? 340 : ((utType === 'stn' || utType === 'drain') ? 300 : 260));
+      } else if (utType === 'tp' || utType === 'meteor') {
+        isLobOrTp = true;
+        rp = utType === 'tp' ? 340 : 480;
+      } else if (utType === 'ray' || utType === 'beam') {
+        rp = 650;
+      } else if (utType === 'dash') {
+        rp = 240;
+      }
+    }
+
+    // 壁貫通でない直線弾は、途中の壁で止まる位置まで正確にエイム線を切る
+    const canPierceWall = pl.ball || isLobOrTp || isCircleArea || tType === 'ray_pierce' || tType === 'las' || tType === 'slash' || bf === 'pierce' || (isU && (utType === 'beam' || utType === 'slash' || pl.hct > 0));
+    if (!canPierceWall) {
+      for (let step = 24; step <= rp; step += 12) {
+        const px = pl.x + Math.cos(a) * step;
+        const py = pl.y + Math.sin(a) * step;
+        if (wl.some(w => px > w.x && px < w.x + w.w && py > w.y && py < w.y + w.h) ||
+            bwl.some(w => px > w.x && px < w.x + w.w && py > w.y && py < w.y + w.h)) {
+          rp = step;
+          break;
+        }
+      }
+    }
+
+    const ex = pl.x + Math.cos(a) * rp;
+    const ey = pl.y + Math.sin(a) * rp;
+
+    // 配色：通常攻撃は高コントラストな白＋シアン縁取り、必殺技（ウルト）は黄金＋赤縁取り
+    const strokeMain = isU ? '#fde047' : '#ffffff';
+    const strokeEdge = isU ? '#ef4444' : '#0284c7';
+    const fillTint   = isU ? 'rgba(253, 224, 71, 0.28)' : 'rgba(56, 189, 248, 0.24)';
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    if (isCircleArea) {
+      // ① 周囲円形攻撃・範囲ウルト（ジャッキー・ダグ・ジジ・ノヴァ・ブラックホール等）
+      ctx.beginPath();
+      ctx.arc(pl.x, pl.y, circleRad, 0, Math.PI * 2);
+      ctx.fillStyle = fillTint;
+      ctx.fill();
+
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = strokeEdge;
+      ctx.stroke();
+
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash(new Array(12, 8));
+      ctx.strokeStyle = strokeMain;
+      ctx.stroke();
+      ctx.setLineDash(new Array());
+    } else if (isLobOrTp) {
+      // ② 投擲・隕石・ワープ急襲（着弾サークル＋誘導ライン）
+      const blastR = (isU && utType === 'meteor') ? 110 : ((isU && utType === 'tp') ? 130 : 68);
+      ctx.beginPath();
+      ctx.moveTo(pl.x, pl.y);
+      ctx.lineTo(ex, ey);
+      ctx.lineWidth = 3;
+      ctx.setLineDash(new Array(10, 8));
+      ctx.strokeStyle = strokeMain;
+      ctx.stroke();
+      ctx.setLineDash(new Array());
+
+      ctx.beginPath();
+      ctx.arc(ex, ey, blastR, 0, Math.PI * 2);
+      ctx.fillStyle = fillTint;
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = strokeEdge;
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = strokeMain;
+      ctx.stroke();
+    } else {
+      const spread = isU ? 0.18 : (pl.c.sp || 0);
+      const cnt = (!isU && tType === 'dashatk') ? 1 : (isU ? (pl.hct > 0 ? 8 : 5) : (pl.c.p || 1));
+
+      if (!pl.ball && cnt > 1 && spread > 0) {
+        // ③ 扇形・散弾エイム（シェリー・ブル・ポコ・クロウ・サンディ・ファンウルト等）
+        const halfAng = ((cnt - 1) / 2) * spread + Math.atan2(10, Math.max(40, rp));
+        ctx.beginPath();
+        ctx.moveTo(pl.x, pl.y);
+        ctx.arc(pl.x, pl.y, rp, a - halfAng, a + halfAng);
+        ctx.closePath();
+        ctx.fillStyle = fillTint;
+        ctx.fill();
+
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = strokeEdge;
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = strokeMain;
+        ctx.stroke();
+
+        // 弾ごとの軌道ガイド線も薄く表示
+        for (let i = 0; i < cnt; i++) {
+          const sa = a + (i - (cnt - 1) / 2) * spread;
+          ctx.beginPath();
+          ctx.moveTo(pl.x, pl.y);
+          ctx.lineTo(pl.x + Math.cos(sa) * rp, pl.y + Math.sin(sa) * rp);
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = isU ? 'rgba(253,224,71,0.55)' : 'rgba(255,255,255,0.5)';
+          ctx.stroke();
+        }
+      } else {
+        // ④ 直線・レーザー・突進斬りエイム（コルト・スナイパー・モーティス・極太ビーム等）
+        const lineW = (!isU && tType === 'dashatk') ? 36 : (tType === 'slash' ? 30 : (isU ? 22 : 16));
+
+        // 太い半透明の帯＋くっきりした二重縁取り
+        ctx.beginPath();
+        ctx.moveTo(pl.x, pl.y);
+        ctx.lineTo(ex, ey);
+        ctx.lineWidth = lineW;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = fillTint;
+        ctx.stroke();
+
+        // 両サイドのくっきりしたガイドライン
+        const nx = -Math.sin(a) * (lineW * 0.48);
+        const ny =  Math.cos(a) * (lineW * 0.48);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = strokeEdge;
+        ctx.beginPath();
+        ctx.moveTo(pl.x + nx, pl.y + ny); ctx.lineTo(ex + nx, ey + ny);
+        ctx.moveTo(pl.x - nx, pl.y - ny); ctx.lineTo(ex - nx, ey - ny);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = strokeMain;
+        ctx.beginPath();
+        ctx.moveTo(pl.x + nx, pl.y + ny); ctx.lineTo(ex + nx, ey + ny);
+        ctx.moveTo(pl.x - nx, pl.y - ny); ctx.lineTo(ex - nx, ey - ny);
+        ctx.stroke();
+
+        // 先端の着弾ターゲットマーカー
+        ctx.beginPath();
+        ctx.arc(ex, ey, lineW * 0.48, 0, Math.PI * 2);
+        ctx.fillStyle = strokeMain;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = strokeEdge;
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  };
+
+  // バージョンを v10.1 へ自動更新＆「📢 新ギミック・アプデ」一覧に追記
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion('v10.1', 'NEW', new Array(
+      '🎯【通常＆必殺エイム線完全強化】通常攻撃（白×シアン縁取り）と必殺技ウルト（黄金×赤縁取り）のエイム線を大幅視認性アップ！',
+      '📐【攻撃タイプ別エイム形状対応】直線・扇形散弾・投擲着弾サークル・ワープ範囲・壁衝突位置の自動ストップまで本家ブロスタ同様に完全表示！'
+    ));
+  }
+})();
+// =========================================================
+// ▼ v10.2 大型拡張：ミニマップ強化・一括Lv11・会心コンボ・SFX設定 ▼
+// =========================================================
+(function addUpdateV10_2() {
+  // 1. ワンタップ最大強化（Lv.11まで一括レベルアップ）機能
+  window.upgradeCharMax = function() {
+    let curLv = getLv(ck);
+    if (curLv >= 11) return;
+    let upgraded = 0;
+    let totalCn = 0;
+    let totalPp = 0;
+
+    while (curLv < 11) {
+      const cost = lvCost(curLv);
+      if ((sv.cn || 0) < cost.cn || (sv.pp || 0) < cost.pp) break;
+      sv.cn -= cost.cn;
+      sv.pp -= cost.pp;
+      totalCn += cost.cn;
+      totalPp += cost.pp;
+      curLv++;
+      sv.lv[ck] = curLv;
+      upgraded++;
+    }
+
+    if (upgraded === 0) {
+      const nextCost = lvCost(curLv);
+      alert(`素材が足りません！\n次のLv.${curLv + 1}には 🪙${nextCost.cn} / ⚡PP:${nextCost.pp} が必要です。`);
+      return;
+    }
+
+    save();
+    uiChar();
+    alert(`⚡「${C[ck].n}」を一気に Lv.${curLv} まで強化しました！\n（消費：🪙${totalCn.toLocaleString()} / ⚡PP:${totalPp.toLocaleString()}）`);
+  };
+
+  // キャラ詳細欄（#det）に「⚡一括Lv.11強化」ボタンを自動追加
+  const _origUiCharMaxBtn = uiChar;
+  uiChar = function() {
+    _origUiCharMaxBtn();
+    const det = document.getElementById('det');
+    const lv = getLv(ck);
+    if (det && lv < 11 && !det.innerHTML.includes('upgradeCharMax')) {
+      const btn = document.createElement('button');
+      btn.className = 'sm';
+      btn.style.cssText = 'background:linear-gradient(135deg,#38bdf8,#e056fd);color:#fff;padding:3px 8px;margin:0 0 0 4px;font-size:10px;';
+      btn.textContent = '⚡一括MAX強化';
+      btn.onclick = () => upgradeCharMax();
+      if (det.firstElementChild) det.firstElementChild.appendChild(btn);
+    }
+  };
+
+  // 2. クリティカルヒット（15%確率で1.5倍会心ダメージ）＆連続コンボカウンター
+  window._comboCount = 0;
+  window._comboTimer = 0;
+
+  const _origHitCritCombo = hit;
+  hit = function(att, tgt, raw) {
+    let isCrit = false;
+    if (att && att.isP && tgt && !tgt.dead && tgt.tm !== att.tm && raw > 0) {
+      // 15%の確率でクリティカル発生（ダメージ1.5倍）
+      if (Math.random() < 0.15) {
+        isCrit = true;
+        raw = Math.round(raw * 1.5);
+      }
+      window._comboCount = (window._comboCount || 0) + 1;
+      window._comboTimer = 95;
+    }
+
+    _origHitCritCombo(att, tgt, raw);
+
+    if (isCrit && tgt) {
+      spawnPtc(tgt.x, tgt.y, '#fde047', 12, 6);
+      pp.push({ x: tgt.x, y: tgt.y - 34, t: `💥CRITICAL! -${Math.round(raw)}`, l: 38, c: '#fde047' });
+    }
+  };
+
+  const _origUpdCombo = upd;
+  upd = function() {
+    if (window._comboTimer > 0) {
+      window._comboTimer--;
+      if (window._comboTimer <= 0) window._comboCount = 0;
+    }
+    _origUpdCombo();
+  };
+
+  // 3. ミニマップ視認性強化（電池・宝箱・玉座・現在地リング）＆左上のコンボ数表示
+  const _origDrwMinimapAndCombo = drw;
+  drw = function() {
+    _origDrwMinimapAndCombo();
+    if (!play) return;
+
+    const mw = 128, mh = 84, mx = 800 - mw - 10, my = 10;
+    const sx = mw / MW, sy = mh / MH;
+
+    ctx.save();
+
+    // ミニマップ上にイベントオブジェクト（黄金宝箱・電池・玉座）と自分の白枠リングを追加描画
+    if (md === 'ev_treasure' && Array.isArray(window._evChests)) {
+      ctx.fillStyle = '#fde047';
+      window._evChests.forEach(chst => {
+        ctx.fillRect(mx + chst.x * sx - 2, my + chst.y * sy - 2, 4, 4);
+      });
+    }
+    if (md === 'ev_core' && Array.isArray(window._evBatteries)) {
+      ctx.fillStyle = '#00f2fe';
+      window._evBatteries.forEach(bat => {
+        ctx.beginPath();
+        ctx.arc(mx + bat.x * sx, my + bat.y * sy, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+    if ((md === 'ev_throne' || md === 'zone')) {
+      ctx.strokeStyle = '#e056fd';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(mx + 1600 * sx, my + 1040 * sy, 250 * sx, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (pl && !pl.dead) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(mx + pl.x * sx, my + pl.y * sy, 5.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 2コンボ以上のとき、画面左上にコンボカウンターを表示
+    if ((window._comboCount || 0) >= 2 && window._comboTimer > 0) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(14, 92, 118, 26);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(14, 92, 118, 26);
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(`🔥 ${window._comboCount} COMBO!`, 73, 105);
+    }
+
+    ctx.restore();
+  };
+
+  // 4. 設定画面（#s-set）に「🔊 効果音（SFX）ON/OFF」切り替えを追加
+  const _origOpenSetSfx = openSet;
+  openSet = function() {
+    _origOpenSetSfx();
+    const setCard = document.querySelector('#s-set > div:nth-child(2)');
+    if (setCard && !document.getElementById('set-sfx')) {
+      const sfxDiv = document.createElement('div');
+      sfxDiv.style.marginBottom = '10px';
+      sfxDiv.innerHTML =
+        `<div style="color:#feca57;font-weight:bold;margin-bottom:4px;">🔊 効果音（攻撃・撃破・勝利SE）</div>` +
+        `<label style="cursor:pointer;display:flex;align-items:center;gap:6px;">` +
+          `<input id="set-sfx" type="checkbox" ${sv.sfx !== false ? 'checked' : ''} style="width:18px;height:18px;"> バトル中の効果音を再生する` +
+        `</label>`;
+      setCard.insertBefore(sfxDiv, setCard.querySelector('hr'));
+    } else if (document.getElementById('set-sfx')) {
+      document.getElementById('set-sfx').checked = (sv.sfx !== false);
+    }
+  };
+
+  const _origSaveSetSfx = saveSettings;
+  saveSettings = function() {
+    const sfxEl = document.getElementById('set-sfx');
+    if (sfxEl) sv.sfx = sfxEl.checked;
+    _origSaveSetSfx();
+  };
+
+  // ★バージョンを v10.2 へ自動更新＆「📢 新ギミック・アプデ」一覧に追記
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion('v10.2', 'NEW', new Array(
+      '💥【クリティカル＆コンボシステム】15%の確率で1.5倍ダメージの「CRITICAL!」が発生！連続命中で画面左上にコンボ数を表示！',
+      '⚡【一括MAX強化ボタン】キャラ詳細画面に「⚡一括MAX強化」を追加！素材がある分だけワンタップでLv.11まで一気にレベルアップ可能！',
+      '📡【ミニマップ視認性アップ】右上のミニマップに自分の白枠マーカーやイベントの宝箱・電池・玉座エリアをリアルタイム表示！',
+      '🔊【効果音（SFX）ON/OFF設定】設定画面から攻撃・撃破・勝利の効果音を個別にオン/オフ可能に改善！'
+    ));
+  }
+})();
+// =========================================================
+// ▼ v10.4 全キャラ個別チャージ速度低下 ＆ 「バフィー」名称変更・ブロスタ式刷新 ▼
+// =========================================================
+(function updateIndividualChargeAndBrawlAwakening() {
+  // 1. キャラクター1体ごとに異なる固有のチャージ速度を算出（全体的にさらに遅く調整）
+  function computeUniqueCharCharge(ckey, cObj) {
+    let hash = 0;
+    const s = String(ckey || 'bal');
+    for (let i = 0; i < s.length; i++) {
+      hash = (hash * 37 + s.charCodeAt(i)) | 0;
+    }
+    const variance = (Math.abs(hash) % 15) * 0.01; // キャラごとに +0.00 〜 +0.14 の固有差をつける
+
+    const role = typeof getRole === 'function' ? getRole(cObj) : 'アタッカー';
+    const tr = (cObj && cObj.tr) || 'none';
+
+    let baseUlt = 0.34;
+    let baseHc  = 0.25;
+    let baseAwk = 0.22;
+
+    if (tr === 'fastu') {
+      baseUlt = 0.50; baseHc = 0.34; baseAwk = 0.30;
+    } else if (role === 'アサシン' || role === 'サポート') {
+      baseUlt = 0.38; baseHc = 0.28; baseAwk = 0.25;
+    } else if (role === 'アタッカー' || role === 'コントローラー') {
+      baseUlt = 0.33; baseHc = 0.24; baseAwk = 0.21;
+    } else if (role === 'スロワー' || role === 'マークスマン') {
+      baseUlt = 0.28; baseHc = 0.21; baseAwk = 0.18;
+    } else {
+      baseUlt = 0.24; baseHc = 0.18; baseAwk = 0.16; // タンク
+    }
+
+    const ultRate = +(baseUlt + variance).toFixed(2);
+    const hcRate  = +(baseHc + variance * 0.7).toFixed(2);
+    const awkRate = +(baseAwk + variance * 0.6).toFixed(2);
+    const speedRank = ultRate >= 0.50 ? '特速' : (ultRate >= 0.42 ? '速め' : (ultRate >= 0.35 ? '標準' : (ultRate >= 0.29 ? '重め' : '超重厚')));
+
+    return { ultRate, hcRate, bfyRate: awkRate, label: `${speedRank} (固有値:${Math.round(ultRate * 100)}%)` };
+  }
+
+  Object.keys(C).forEach(k => {
+    if (C[k]) C[k]._chgProf = computeUniqueCharCharge(k, C[k]);
+  });
+
+  // 2. 「バフィー」を「⚡ ブロスタ覚醒（BRAWL AWAKENING）」へ名称＆仕様を一新
+  //    ブロスタの3要素（ガジェット・スターパワー・ハイパーチャージ）を同時に強化する本家準拠の覚醒システム！
+  buffy = function(c) {
+    if (!c || c.dead || over || (c.bfy || 0) < 1 || (c.bfyt || 0) > 0) return;
+    c.bfy = 0;
+    c.bfyt = 330; // 10秒間「ブロスタ覚醒」状態
+    c._brawlAwakened = 330;
+
+    // 要素①【ガジェット強化】ガジェット使用回数 +1回補充 ＆ 状態異常完全浄化
+    c.gd = (c.gd || 0) + 1;
+    c.brn = 0; c.slw = 0; c.stn = 0; c.psnT = 0;
+    if (c.isP) {
+      const ghEl = document.getElementById('gh');
+      if (ghEl && (c.lv >= 5 || (c.c && c.c.tr === 'initg'))) ghEl.textContent = 'ガジェ:' + c.gd;
+    }
+
+    // 要素②【スターパワー増幅】最大HPの35%即時回復 ＆ 攻撃力・防御力ブースト
+    c.hp = Math.min(c.mhp, c.hp + Math.round(c.mhp * 0.35));
+    c.shd = Math.max(c.shd || 0, 180);
+
+    // 要素③【ハイパーチャージ連動】移動速度UP ＆ リロード超加速 ＆ HCゲージ+20%
+    c.spdB = Math.max(c.spdB || 0, 330);
+    c.rpd = Math.max(c.rpd || 0, 200);
+    c.am = c.mam;
+    if (c.lv >= 11) c.hc = Math.min(100, (c.hc || 0) + 20);
+
+    spawnPtc(c.x, c.y, '#e056fd', 32, 9);
+    spawnPtc(c.x, c.y, '#fde047', 22, 7);
+    pp.push({ x: c.x, y: c.y - 44, t: '⚡ブロスタ覚醒！(ガジェ+1・スタパ増幅・超加速)', l: 65, c: '#fde047' });
+    if (c.isP) addLog('⚡ ブロスタ覚醒発動！ガジェット+1＆スターパワー増幅＆ハイパー加速！');
+  };
+
+  // 3. 攻撃命中時のチャージ増加量をさらに抑え、1キャラごとの固有チャージ速度を適用
+  const _origHitIndivChg = hit;
+  hit = function(att, tgt, raw) {
+    const prevUl  = att ? (att.ul || 0) : 0;
+    const prevHc  = att ? (att.hc || 0) : 0;
+    const prevBfy = att ? (att.bfy || 0) : 0;
+
+    // ブロスタ覚醒中はスターパワー増幅により与ダメージ1.25倍
+    if (att && (att._brawlAwakened || 0) > 0 && raw > 0) {
+      raw = Math.round(raw * 1.25);
+    }
+
+    _origHitIndivChg(att, tgt, raw);
+
+    if (att && !att.dead) {
+      const prof = (att.c && att.c._chgProf) || computeUniqueCharCharge(att.k, att.c);
+
+      // 元の増加分からさらに約0.65倍に抑え、全キャラがじっくりチャージされるように調整
+      const gainedUl = Math.max(0, (att.ul || 0) - prevUl);
+      if (gainedUl > 0) {
+        att.ul = Math.min(100, prevUl + gainedUl * prof.ultRate * 0.68);
+      }
+
+      const gainedHc = Math.max(0, (att.hc || 0) - prevHc);
+      if (gainedHc > 0) {
+        att.hc = Math.min(100, prevHc + gainedHc * prof.hcRate * 0.65);
+      }
+
+      const gainedBfy = Math.max(0, (att.bfy || 0) - prevBfy);
+      if (gainedBfy > 0 && (att.bfyt || 0) <= 0) {
+        att.bfy = Math.min(1, prevBfy + gainedBfy * prof.bfyRate * 0.60);
+      }
+    }
+  };
+
+  // 4. 時間経過の自動チャージも大幅に遅くし、ボタン表示を「バフィー」→「覚醒」に変更
+  const _origUpdAwakening = upd;
+  upd = function() {
+    const snapUl  = new Map();
+    const snapBfy = new Map();
+
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c || c.dead) return;
+        if ((c._brawlAwakened || 0) > 0) c._brawlAwakened--;
+        snapUl.set(c, c.ul || 0);
+        snapBfy.set(c, c.bfy || 0);
+      });
+    }
+
+    _origUpdAwakening();
+
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c || c.dead || !snapUl.has(c)) return;
+        const prof = (c.c && c.c._chgProf) || computeUniqueCharCharge(c.k, c.c);
+
+        const dUl = (c.ul || 0) - snapUl.get(c);
+        if (dUl > 0) c.ul = Math.min(100, snapUl.get(c) + dUl * prof.ultRate * 0.55);
+
+        const dBfy = (c.bfy || 0) - snapBfy.get(c);
+        if (dBfy > 0 && (c.bfyt || 0) <= 0) {
+          c.bfy = Math.min(1, snapBfy.get(c) + dBfy * prof.bfyRate * 0.45);
+        }
+      });
+    }
+
+    // 右下ボタンのラベルを「バフィー」から「覚醒」に書き換え
+    const bbEl = document.getElementById('bb');
+    if (bbEl && pl) {
+      const pct = Math.floor((pl.bfy || 0) * 100);
+      bbEl.textContent = (pl.bfyt || 0) > 0 ? '覚醒中!' : (pct >= 100 ? '⚡覚醒!' : `覚醒${pct}%`);
+    }
+  };
+
+  // 5. ブロスタ覚醒発動中の足元オーラ＆頭上バッジ描画
+  const _origDrwAwakening = drw;
+  drw = function() {
+    _origDrwAwakening();
+    if (!play || !Array.isArray(ch)) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    ch.forEach(c => {
+      if (!c || c.dead || (c._brawlAwakened || 0) <= 0) return;
+      const pulse = Math.sin(tmr * 0.25) * 3;
+
+      // 3色リング（緑ガジェ・黄スタパ・紫ハイパーの融合オーラ）
+      ctx.strokeStyle = '#e056fd';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r + 12 + pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r + 8 - pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText('⚡ブロスタ覚醒中', c.x + 1, c.y - 67);
+      ctx.fillStyle = '#fde047';
+      ctx.fillText('⚡ブロスタ覚醒中', c.x, c.y - 68);
+    });
+
+    ctx.restore();
+  };
+
+  // ★バージョンを v10.4 へ自動更新＆「📢 新ギミック・アプデ」一覧に追記
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion('v10.4', 'NEW', new Array(
+      '⏱️【全キャラ個別チャージ速度＆全体低下】ウルト・ハイパーチャージ・覚醒のチャージ速度をさらに全体的に遅くし、全キャラ1体ごとに異なる固有チャージ速度を設定！',
+      '⚡【新システム「ブロスタ覚醒」実装】旧バフィーを廃止し、ブロスタの3大要素（ガジェット+1補充・スターパワー増幅・ハイパー加速）を同時強化する「⚡ブロスタ覚醒」へ刷新！'
+    ));
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
