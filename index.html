@@ -15741,6 +15741,85 @@ openEvent = function() {
 
   updateCharScreenOwnedCounter();
 })();
+// =========================================================
+// ▼ 新キャラクター30体追加（第2弾）＆ 全キャラバランス再調整 ▼
+// =========================================================
+(function addMoreBrawlersAndRebalance() {
+  // 1. 新キャラクター30体を追加
+  Object.assign(C, {
+    b60_01: { n: '🐉バハムート・ゼロ', hp: 285, s: 3.8, d: 28, r: 52, p: 3, sp: 0.14, b: 2, am: 3, rs: 1.15, t: 'fire', tr: 'water', ut: 'nuke', ds: '【新】水上飛行＆滅竜6連ブレス/終末メテオ大爆発', g: ['周囲炎の輪', 'HP70回復'], gk: ['fring', 'heal70'], u: ['炎上延長', 'HP+30'], uk: ['fire2', 'hp30'], _tankBuffed: true },
+    b60_02: { n: '🥷ハヤブサ・影丸', hp: 125, s: 4.9, d: 27, r: 38, p: 3, sp: 0.08, b: 1, am: 4, rs: 1.35, t: 'dashatk', tr: 'initg', ut: 'clone', ds: '【新】最速4.9＆Lv1ガジェ5回/影分身急襲斬り', g: ['4秒透明', 'ダッシュ'], gk: ['invis', 'dash'], u: ['速度UP', '攻撃+5'], uk: ['spd', 'atk5'], _tankBuffed: true },
+    b60_03: { n: '👼ガブリエル・聖光', hp: 155, s: 4.1, d: 24, r: 58, p: 3, sp: 0.10, b: 1, am: 3, rs: 1.2, t: 'heal', tr: 'water', ut: 'aegis', ds: '【新】水上飛行＆聖光3連弾/大天使の無敵聖域', g: ['周囲50回復', '状態異常解除'], gk: ['aheal', 'cure'], u: ['治癒2倍', '自動再生'], uk: ['heal2', 'regen'], _tankBuffed: true },
+    b60_04: { n: '💀タナトス・死神公', hp: 165, s: 4.3, d: 31, r: 38, p: 2, sp: 0.10, b: 1, am: 3, rs: 1.2, t: 'slash', tr: 'life', ut: 'drain', ds: '【新】死神の大鎌2連＆命中35%回復/生命吸収ビーム', g: ['4秒透明', 'ウルト+50%'], gk: ['invis', 'ult50'], u: ['撃破時全回復', '速度UP'], uk: ['killfull', 'spd'], _tankBuffed: true },
+    b60_05: { n: '🤖タイタン・Mk-IV', hp: 340, s: 3.2, d: 26, r: 44, p: 3, sp: 0.14, b: 2, am: 3, rs: 1.05, t: 'norm', tr: 'tank', ut: 'rapid', ds: '【新】超重装甲HP340＆6連パルス砲/無限連射モード', g: ['半減盾', 'HP70回復'], gk: ['shd', 'heal70'], u: ['HP+30', '被ダメ15%減'], uk: ['hp30', 'def15'], _tankBuffed: true },
+    b60_06: { n: '🎯アルテミス・月姫', hp: 115, s: 4.2, d: 42, r: 72, p: 1, sp: 0, b: 1, am: 3, rs: 1.1, t: 'ray_pierce', tr: 'snip', ut: 'fan', ds: '【新】月光壁貫通レーザー/7方向ムーンアロー', g: ['後方ジャンプ', '草むら透視'], gk: ['bjump', 'vis'], u: ['草攻撃+15', '射程UP'], uk: ['bush15', 'rng'], _tankBuffed: true },
+    b60_07: { n: '❄️アブソリュート・零', hp: 145, s: 3.9, d: 25, r: 54, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.15, t: 'ice', tr: 'water', ut: 'stn', ds: '【新】水上歩行＆絶対零度3連弾/全周囲完全凍結', g: ['冷気爆発', '半減盾'], gk: ['nova', 'shd'], u: ['停止延長', '鈍足敵+10'], uk: ['stn2', 'slw10'], _tankBuffed: true },
+    b60_08: { n: '⚡インドラ・雷帝王', hp: 150, s: 4.2, d: 27, r: 58, p: 2, sp: 0.06, b: 1, am: 3, rs: 1.2, t: 'chn', tr: 'fastu', ut: 'storm', ds: '【新】連鎖ヴァジュラ電撃＆高速ウルト/天罰嵐', g: ['雷撃ノヴァ', '全リロード'], gk: ['nova', 'rldall'], u: ['ウルト+20%', '攻撃+5'], uk: ['ult20', 'atk5'], _tankBuffed: true },
+    b60_09: { n: '🌺アルラウネ・女王改', hp: 175, s: 3.8, d: 23, r: 52, p: 4, sp: 0.16, b: 1, am: 3, rs: 1.15, t: 'psn', tr: 'heal', ut: 'pull', ds: '【新】猛毒花粉4連＆自己治癒/茨のブラックホール', g: ['周囲50回復', '毒ガス拡散'], gk: ['aheal', 'poison'], u: ['猛毒強化', '自動再生'], uk: ['psn2', 'regen'], _tankBuffed: true },
+    b60_10: { n: '⚔️アーサー・聖剣王', hp: 240, s: 4.0, d: 32, r: 38, p: 1, sp: 0, b: 2, am: 3, rs: 1.2, t: 'dashatk', tr: 'tank', ut: 'slash', ds: '【新】聖剣エクスカリバー2連突進/王家の十字大斬撃', g: ['半減盾', 'ダッシュ'], gk: ['shd', 'dash'], u: ['攻撃+5', 'HP+30'], uk: ['atk5', 'hp30'], _tankBuffed: true },
+    b60_11: { n: '💣メガボンバー・X', hp: 130, s: 3.7, d: 36, r: 56, p: 1, sp: 0, b: 2, am: 3, rs: 1.05, t: 'split', tr: 'auto', ut: 'meteor', ds: '【新】2連6分裂クラスター弾/超巨大隕石爆撃', g: ['足元地雷', '後方ジャンプ'], gk: ['mine', 'bjump'], u: ['爆風拡大', '攻撃+5'], uk: ['big', 'atk5'], _tankBuffed: true },
+    b60_12: { n: '🌀クロノス・エターナル', hp: 140, s: 4.1, d: 26, r: 54, p: 2, sp: 0.08, b: 1, am: 3, rs: 1.2, t: 'stn', tr: 'fastu', ut: 'slowfield', ds: '【新】時空停止2連弾＆高速ウルト/永遠の時間減速場', g: ['時空停止波', 'ダッシュ'], gk: ['stnwv', 'dash'], u: ['停止延長', '速度UP'], uk: ['stn2', 'spd'], _tankBuffed: true },
+    b60_13: { n: '🦊イナリ・白狐神', hp: 135, s: 4.6, d: 24, r: 50, p: 3, sp: 0.10, b: 1, am: 4, rs: 1.3, t: 'fire', tr: 'life', ut: 'tp', ds: '【新】神狐の霊火3連＆命中回復/狐火ワープ急襲', g: ['4秒透明', '周囲炎の輪'], gk: ['invis', 'fring'], u: ['速度UP', '炎上延長'], uk: ['spd', 'fire2'], _tankBuffed: true },
+    b60_14: { n: '🔱ポセイドン・アビス', hp: 295, s: 3.5, d: 27, r: 46, p: 4, sp: 0.16, b: 1, am: 3, rs: 1.1, t: 'ice', tr: 'water', ut: 'pull', ds: '【新】水上支配＆深海4連激流/大渦ブラックホール', g: ['HP70回復', '冷気爆発'], gk: ['heal70', 'nova'], u: ['HP+30', '鈍足敵+10'], uk: ['hp30', 'slw10'], _tankBuffed: true },
+    b60_15: { n: '🛸マザーシップ・Ω', hp: 220, s: 3.7, d: 22, r: 58, p: 3, sp: 0.10, b: 1, am: 3, rs: 1.15, t: 'las', tr: 'water', ut: 'turret', ds: '【新】水上浮遊＆3連貫通UFO光線/自動迎撃タレット召喚', g: ['全リロード', '半減盾'], gk: ['rldall', 'shd'], u: ['射程UP', '自動再生'], uk: ['rng', 'regen'], _tankBuffed: true },
+    b60_16: { n: '🦇ノスフェラトゥ・真祖', hp: 160, s: 4.5, d: 26, r: 38, p: 3, sp: 0.12, b: 1, am: 4, rs: 1.25, t: 'slash', tr: 'life', ut: 'nova', ds: '【新】真祖の血刃3連＆命中35%回復/紅蓮24連ノヴァ', g: ['4秒透明', 'HP70回復'], gk: ['invis', 'heal70'], u: ['命中HP5回復', '速度UP'], uk: ['vmp5', 'spd'], _tankBuffed: true },
+    b60_17: { n: '☀️アポロン・ヘリオス', hp: 145, s: 4.0, d: 31, r: 64, p: 1, sp: 0, b: 2, am: 3, rs: 1.15, t: 'ray', tr: 'snip', ut: 'beam', ds: '【新】太陽の2連即着弾光線/極太ソーラーキャノン', g: ['ウルト+50%', '威力+25弾'], gk: ['ult50', 'pow25'], u: ['攻撃+5', '射程UP'], uk: ['atk5', 'rng'], _tankBuffed: true },
+    b60_18: { n: '🪨アトラス・巨神王', hp: 350, s: 3.0, d: 32, r: 36, p: 3, sp: 0.20, b: 1, am: 3, rs: 1.0, t: 'quake', tr: 'tank', ut: 'meteor', ds: '【新】最大HP350＆全周囲大地粉砕波動/巨大隕石落下', g: ['HP70回復', '半減盾'], gk: ['heal70', 'shd'], u: ['HP+30', '被ダメ15%減'], uk: ['hp30', 'def15'], _tankBuffed: true },
+    b60_19: { n: '🎭ファントム・オペラ', hp: 130, s: 4.4, d: 24, r: 52, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.2, t: 'psn', tr: 'initg', ut: 'clone', ds: '【新】Lv1ガジェ5回＆呪いの音波3連/幻影分身召喚', g: ['4秒透明', '分身デコイ生成'], gk: ['invis', 'g_clone'], u: ['速度UP', '猛毒強化'], uk: ['spd', 'psn2'], _tankBuffed: true },
+    b60_20: { n: '⚔️ムサシ・二刀流', hp: 155, s: 4.5, d: 29, r: 38, p: 2, sp: 0.08, b: 2, am: 3, rs: 1.25, t: 'slash', tr: 'vmp', ut: 'dash', ds: '【新】二天一流4連剣閃＆撃破回復/神速居合突進', g: ['ダッシュ', '全リロード'], gk: ['dash', 'rldall'], u: ['撃破時全回復', '攻撃+5'], uk: ['killfull', 'atk5'], _tankBuffed: true },
+    b60_21: { n: '🌈プリズム・セラフ', hp: 150, s: 4.1, d: 22, r: 60, p: 4, sp: 0.14, b: 1, am: 3, rs: 1.15, t: 'las', tr: 'heal', ut: 'beam', ds: '【新】虹色4方向貫通レーザー＆自己治癒/極太プリズム砲', g: ['周囲50回復', '後方ジャンプ'], gk: ['aheal', 'bjump'], u: ['射程UP', '治癒2倍'], uk: ['rng', 'heal2'], _tankBuffed: true },
+    b60_22: { n: '🧪アルケミー・マスター', hp: 135, s: 3.9, d: 26, r: 54, p: 2, sp: 0.12, b: 1, am: 3, rs: 1.15, t: 'lob', tr: 'psn', ut: 'nova', ds: '【新】猛毒錬金ボトル2連投擲/16連バイオノヴァ', g: ['毒ガス拡散', 'HP55回復'], gk: ['poison', 'heal55'], u: ['猛毒強化', '爆風拡大'], uk: ['psn2', 'big'], _tankBuffed: true },
+    b60_23: { n: '⚡テスラ・コイルΩ', hp: 140, s: 4.0, d: 25, r: 56, p: 2, sp: 0.06, b: 1, am: 3, rs: 1.2, t: 'chn', tr: 'fastu', ut: 'turret', ds: '【新】高圧連鎖ライトニング/自動放電タレット召喚', g: ['雷撃ノヴァ', 'ウルト+50%'], gk: ['nova', 'ult50'], u: ['ウルト+20%', '攻撃+5'], uk: ['ult20', 'atk5'], _tankBuffed: true },
+    b60_24: { n: '🦁レオニダス・獅子王', hp: 270, s: 3.7, d: 30, r: 38, p: 3, sp: 0.16, b: 1, am: 3, rs: 1.1, t: 'slash', tr: 'tank', ut: 'aegis', ds: '【新】スパルタ重装槍波/不屈の無敵聖域バリア', g: ['半減盾', 'HP70回復'], gk: ['shd', 'heal70'], u: ['HP+30', '攻撃+5'], uk: ['hp30', 'atk5'], _tankBuffed: true },
+    b60_25: { n: '🌪️ガルーダ・神風', hp: 125, s: 4.8, d: 23, r: 52, p: 3, sp: 0.10, b: 1, am: 4, rs: 1.3, t: 'fire', tr: 'water', ut: 'dash', ds: '【新】水上飛行＆神鳥の炎翼3連/音速ダイブ突進', g: ['ダッシュ', '後方ジャンプ'], gk: ['dash', 'bjump'], u: ['速度UP', '炎上延長'], uk: ['spd', 'fire2'], _tankBuffed: true },
+    b60_26: { n: '❄️ユミル・氷河巨神', hp: 335, s: 3.0, d: 29, r: 38, p: 4, sp: 0.20, b: 1, am: 3, rs: 1.0, t: 'ice', tr: 'tank', ut: 'slowfield', ds: '【新】原初の氷巨人HP335＆4連氷塊/氷河期減速領域', g: ['HP70回復', '冷気爆発'], gk: ['heal70', 'nova'], u: ['HP+30', '鈍足敵+10'], uk: ['hp30', 'slw10'], _tankBuffed: true },
+    b60_27: { n: '🔮マーリン・大賢者', hp: 125, s: 3.9, d: 29, r: 62, p: 1, sp: 0, b: 2, am: 3, rs: 1.15, t: 'ray_pierce', tr: 'auto', ut: 'storm', ds: '【新】壁貫通アーケイン2連光線/天罰サンダー嵐', g: ['後方ジャンプ', 'ウルト+50%'], gk: ['bjump', 'ult50'], u: ['射程UP', '攻撃+5'], uk: ['rng', 'atk5'], _tankBuffed: true },
+    b60_28: { n: '🐺フェンリル・ラグナ', hp: 170, s: 4.7, d: 28, r: 38, p: 2, sp: 0.08, b: 2, am: 3, rs: 1.3, t: 'dashatk', tr: 'life', ut: 'nova', ds: '【新】神速4連牙突進＆命中35%回復/氷炎16連ノヴァ', g: ['4秒透明', 'ダッシュ'], gk: ['invis', 'dash'], u: ['速度UP', '撃破時全回復'], uk: ['spd', 'killfull'], _tankBuffed: true },
+    b60_29: { n: '💚ユグドラシル・巫女', hp: 160, s: 3.9, d: 23, r: 54, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.15, t: 'heal', tr: 'heal', ut: 'heal', ds: '【新】世界樹の癒やし3連＆自己治癒/味方全体大回復', g: ['周囲50回復', '状態異常解除'], gk: ['aheal', 'cure'], u: ['治癒2倍', '自動再生'], uk: ['heal2', 'regen'], _tankBuffed: true },
+    b60_30: { n: '👑ゼウス・オリュンポス', hp: 210, s: 4.2, d: 30, r: 60, p: 3, sp: 0.10, b: 1, am: 4, rs: 1.25, t: 'chn', tr: 'fastu', ut: 'nuke', ds: '【新】全能神3連連鎖雷撃＆高速ウルト/終末メテオ大爆発', g: ['全リロード', 'HP70回復'], gk: ['rldall', 'heal70'], u: ['攻撃+5', '射程UP'], uk: ['atk5', 'rng'], _tankBuffed: true }
+  });
+
+  // 2. 全キャラクターの対戦バランス再調整（極端な弱点・強すぎの適正化）
+  Object.keys(C).forEach(k => {
+    // 隠しキャラ・マイキャラは除外
+    if (k === 'suramaru_god' || k === 'banana_god' || k === 'suramaru_bat' || k.startsWith('cus_')) return;
+    const c = C[k];
+    if (!c || c._rebalancedV2) return;
+    c._rebalancedV2 = true;
+
+    // ① 低HPキャラの生存力底上げ（最低HPを105に引き上げ、即死を防止）
+    if (c.hp < 105) c.hp = 105;
+
+    // ② 足が遅すぎる重タンクの快適化（最低移動速度を 3.0 に引き上げ）
+    if (c.s < 3.0) c.s = 3.0;
+
+    // ③ 近接・中距離キャラの射程底上げ（最低射程を 36 に統一して空振りしにくく調整）
+    if (c.r < 36) c.r = 36;
+
+    // ④ 1発あたりの瞬間火力が極端に高すぎるスナイパー等の適正化（最大 46 に調整）
+    if (c.p === 1 && c.b === 1 && c.d > 46) {
+      c.d = 46;
+      c.rs = Math.max(c.rs || 1.0, 1.05); // 代わりにリロードを少し快適化
+    }
+
+    // ⑤ リロードが極端に遅いキャラの底上げ（最低 0.95 倍に調整）
+    if ((c.rs || 1.0) < 0.95) c.rs = 0.95;
+  });
+
+  // 3. 新キャラ30体分の専用スキン（R / SR / UR / LR / ULR）を自動生成＆所持数カウンター更新
+  if (typeof generateAllCharSkins === 'function') {
+    generateAllCharSkins();
+  }
+  if (typeof uiChar === 'function') {
+    const s3 = document.getElementById('s3');
+    const h3 = s3 ? s3.querySelector('h3') : null;
+    if (h3) {
+      const allKeys = Object.keys(C);
+      const ownedKeys = (sv && Array.isArray(sv.unlocked)) ? sv.unlocked.filter(k => !!C[k]) : new Array('bal', 'shg', 'snp');
+      h3.textContent = `キャラ強化 (${ownedKeys.length} / ${allKeys.length}体)`;
+    }
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
