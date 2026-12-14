@@ -19207,6 +19207,153 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v11.6 カタログ画面の潰れ修正 ＆ サブ名（称号）ワンタップ変更機能 ▼
+// =========================================================
+(function applyUpdateV11_6() {
+  // -------------------------------------------------------
+  // 1. カタログ画面（#s-catalog）の縦潰れ・カード崩れを完全修正
+  // -------------------------------------------------------
+  const catStyle = document.createElement('style');
+  catStyle.textContent = `
+    #s-catalog {
+      justify-content: flex-start !important;
+      padding-top: 10px !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch !important;
+    }
+    #cat-list {
+      display: grid !important;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+      gap: 6px !important;
+      width: 100% !important;
+      min-height: 220px !important;
+      max-height: 56vh !important;
+      overflow-y: scroll !important;
+      -webkit-overflow-scrolling: touch !important;
+      padding: 6px !important;
+      background: rgba(15, 23, 42, 0.55) !important;
+      border-radius: 8px !important;
+      border: 1px solid #475569 !important;
+      flex-shrink: 0 !important;
+    }
+    #cat-list .crd {
+      height: auto !important;
+      min-height: 82px !important;
+      padding: 6px 4px !important;
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+      align-items: center !important;
+      white-space: normal !important;
+      overflow: visible !important;
+    }
+    #cat-list .crd > div {
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      max-width: 100% !important;
+    }
+  `;
+  document.head.appendChild(catStyle);
+
+  // -------------------------------------------------------
+  // 2. サブ名（称号）の専用変更モーダル＆ロビーからの直接タップ起動
+  // -------------------------------------------------------
+  const titleScr = document.createElement('div');
+  titleScr.id = 's-titles';
+  titleScr.className = 'scr';
+  titleScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#fde047;font-size:16px;">🏷️ サブ名（称号）の変更</h3>` +
+    `<div style="font-size:11px;color:#38bdf8;margin-bottom:6px;">名前の横やバトル中に表示される称号をタップして装備できます</div>` +
+    `<div id="ttl-cur-disp" style="font-size:13px;font-weight:bold;color:#4ade80;margin-bottom:6px;"></div>` +
+    `<div id="ttl-grid" class="g4" style="max-height:48vh;overflow-y:auto;width:100%;"></div>` +
+    `<div style="font-size:10px;color:#cbd5e1;margin-top:6px;">※新しい称号は「🛒ショップ」「🏆トロフィー報酬」「🎯ミッション」「🎫ブロスタパス」で獲得できます！</div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 24px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(titleScr);
+
+  window.openTitleSelector = function() {
+    if (!Array.isArray(sv.ttl) || sv.ttl.length === 0) {
+      sv.ttl = new Array('新人ブロウラー');
+    }
+    const cur = sv.curTtl || sv.ttl.at(0) || '新人ブロウラー';
+    const dispEl = document.getElementById('ttl-cur-disp');
+    if (dispEl) dispEl.textContent = `現在装備中のサブ名（称号）: 【${cur}】`;
+
+    const grid = document.getElementById('ttl-grid');
+    if (grid) {
+      grid.innerHTML = sv.ttl.map(t => {
+        const isEq = (t === cur);
+        return `<div class="crd ${isEq ? 'sel' : ''}" style="min-height:48px;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:6px 4px;" onclick="equipSubTitle('${t.replace(/'/g, '')}')">` +
+          `<div style="font-size:11px;font-weight:bold;color:${isEq ? '#fde047' : '#fff'};">【${t}】</div>` +
+          `<div style="font-size:9px;color:${isEq ? '#4ade80' : '#94a3b8'};margin-top:2px;">${isEq ? '✔ 装備中' : 'タップで装備'}</div>` +
+        `</div>`;
+      }).join('');
+    }
+    go('s-titles');
+  };
+
+  window.equipSubTitle = function(tName) {
+    sv.curTtl = tName;
+    save();
+    openTitleSelector();
+  };
+
+  // ロビーの称号バッジ（#lob-ttl）をタップ可能にして目立たせる
+  const _prevApplyPrefsTitle = applyPrefs;
+  applyPrefs = function() {
+    _prevApplyPrefsTitle();
+    const ttlEl = document.getElementById('lob-ttl');
+    if (ttlEl) {
+      ttlEl.style.cursor = 'pointer';
+      ttlEl.style.border = '1.5px solid #000';
+      ttlEl.title = 'タップしてサブ名（称号）を変更';
+      ttlEl.innerHTML = `【${sv.curTtl || '新人ブロウラー'}】 ✎`;
+      ttlEl.onclick = () => openTitleSelector();
+    }
+  };
+  applyPrefs();
+
+  // プロフィール画面にも「🏷️ サブ名（称号）変更」ボタンを追加
+  const _prevRenderProfTitle = renderProfileScreen;
+  renderProfileScreen = function(p, backScr) {
+    _prevRenderProfTitle(p, backScr);
+    if (!p.isMe) return;
+    const cardEl = document.getElementById('prof-card');
+    if (cardEl && !cardEl.innerHTML.includes('openTitleSelector')) {
+      cardEl.insertAdjacentHTML('beforeend',
+        `<div style="margin-top:6px;text-align:right;">` +
+          `<button class="sm" style="background:#fde047;color:#0f172a;padding:4px 10px;margin:0;font-size:11px;" onclick="openTitleSelector()">🏷️ サブ名（称号）を変更する</button>` +
+        `</div>`
+      );
+    }
+  };
+
+  // -------------------------------------------------------
+  // 3. バージョンを v11.6 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v11.6';
+  const v11_6Items = new Array(
+    '🛠️【カタログ画面の潰れ修正】スキンカタログ一覧が縦に潰れて見えなくなるレイアウト不具合を修正し、4列で快適に表示・購入できるよう改善！',
+    '🏷️【サブ名（称号）ワンタップ変更】ロビーの名前の横にある【称号 ✎】バッジやプロフィール画面から、いつでもサブ名（称号）を変更できる専用画面を追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v11_6Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} カタログ表示修正＆サブ名（称号）変更画面追加`,
+      date: 'NEW',
+      items: v11_6Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
