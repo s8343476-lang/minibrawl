@@ -18238,6 +18238,99 @@ openEvent = function() {
     ));
   }
 })();
+// =========================================================
+// ▼ v11.0 ウルト50%巻き戻り＆ハイチャ99%止まり修正 ＋ アプデ履歴反映 ▼
+// =========================================================
+(function applyUpdateV11_0() {
+  // 1. 100%に到達したウルト・HCが後から小数計算で減らされないよう保護
+  const _origHitUltProtect = hit;
+  hit = function(att, tgt, raw) {
+    const wasUltReady = att && att.ul >= 100;
+    const wasHcReady  = att && att.hc >= 100;
+
+    _origHitUltProtect(att, tgt, raw);
+
+    if (att && !att.dead) {
+      if (wasUltReady || att.ul >= 95) att.ul = 100;
+      if (att.lv >= 11 && (wasHcReady || att.hc >= 95)) att.hc = 100;
+    }
+  };
+
+  // 2. 毎フレームの自動チャージでも100%到達後に減らないよう保護
+  const _origUpdUltProtect = upd;
+  upd = function() {
+    const readyUltSet = new Set();
+    const readyHcSet  = new Set();
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c || c.dead) return;
+        if (c.ul >= 100) readyUltSet.add(c);
+        if (c.lv >= 11 && c.hc >= 100) readyHcSet.add(c);
+      });
+    }
+
+    _origUpdUltProtect();
+
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c || c.dead) return;
+        if (readyUltSet.has(c) || c.ul >= 98) c.ul = 100;
+        if (c.lv >= 11 && (readyHcSet.has(c) || c.hc >= 98)) c.hc = 100;
+      });
+    }
+  };
+
+  // 3. 必殺技（ウルト）・HCボタンがタップ・クリックどちらでも確実に発動するよう補強
+  const buBtn = document.getElementById('bu');
+  if (buBtn && !buBtn.dataset.ultClickFixed) {
+    buBtn.dataset.ultClickFixed = '1';
+    buBtn.addEventListener('click', e => {
+      e.preventDefault();
+      if (!play || over || !pl || pl.dead) return;
+      const a = aim(pl);
+      ms.ang = Math.atan2(a.y - pl.y, a.x - pl.x);
+      ms.x = a.x;
+      ms.y = a.y;
+      ult(pl, ms.x, ms.y);
+    });
+  }
+
+  const bhBtn = document.getElementById('bh');
+  if (bhBtn && !bhBtn.dataset.hcClickFixed) {
+    bhBtn.dataset.hcClickFixed = '1';
+    bhBtn.addEventListener('click', e => {
+      e.preventDefault();
+      if (!play || over || !pl || pl.dead) return;
+      hc(pl);
+    });
+  }
+
+  // 4. バージョンを v11.0 へ変更 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追加
+  const newVer = 'v11.0';
+  const v11Items = new Array(
+    '🛠️【ウルト50%巻き戻りバグ完全修正】ウルトが100%に溜まった瞬間に50%へ減ってしまう不具合を解消し、100%（必殺!）のまま維持されるよう修正！',
+    '⚡【ハイパーチャージ99%止まり修正】チャージ計算の端数止まりを解消し、ハイパーチャージが確実に100%まで溜まるよう改善！',
+    '🎯【必殺技＆HCボタン反応強化】スマホタップ・PCクリックのどちらでもウルトとハイパーチャージが確実に発動するよう補強！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v11Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  // アプデ画面を開いた際にも最新履歴が確実に表示されるよう保証
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} ウルト＆ハイパーチャージ完全修正版`,
+      date: 'NEW',
+      items: v11Items
+    });
+  }
+})();
+
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
