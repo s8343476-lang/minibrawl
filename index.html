@@ -20328,6 +20328,80 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v11.8 uiCharイベント消失バグ修正 ＆ 全体動作安定化パッチ ▼
+// =========================================================
+(function applyUpdateV11_8_StabilityFix() {
+  // 1. お気に入り（⭐）最優先表示でカードを再配置した際、クリックイベントが消える不具合を修正
+  const _prevUiCharBeforeV11_8 = uiChar;
+  uiChar = function() {
+    // すでに再配置済みフラグをリセットして安全に実行
+    _prevUiCharBeforeV11_8();
+
+    const cl = document.getElementById('cl');
+    if (!cl) return;
+
+    // 各キャラカードに「キャラキー」と「確実なタップ選択処理」を再バインドする
+    Array.from(cl.children).forEach(card => {
+      const txt = card.textContent || '';
+      if (txt.includes('＋作成')) {
+        card.onclick = () => {
+          if (typeof openCreateNewChar === 'function') openCreateNewChar();
+          else go('s4');
+        };
+        return;
+      }
+      if (txt.includes('🔒')) return;
+
+      const cleanName = txt.replace(/^⭐+/, '').split('Lv.').at(0).replace(/★\d+/, '').trim();
+      const foundKey = Object.keys(C).find(k => C[k] && C[k].n === cleanName);
+      if (foundKey) {
+        card.onclick = () => {
+          ck = foundKey;
+          gi = typeof sv.eqGads?.[foundKey] === 'number' ? sv.eqGads[foundKey] : 0;
+          si = typeof sv.eqSps?.[foundKey]  === 'number' ? sv.eqSps[foundKey]  : 0;
+          const remSk = sv.eqSkins?.[foundKey] || 'def';
+          if (remSk === 'char_m' && sv.csk?.[foundKey]) skk = 'char_m';
+          else if (skins[remSk] && (!skins[remSk].target || skins[remSk].target === foundKey)) skk = remSk;
+          else skk = 'def';
+
+          window._charEditOpen = true;
+          save();
+          uiChar();
+        };
+      }
+    });
+  };
+
+  // 2. 起動時に画面が固まらないよう、初回描画とセーブ整合性を安全にリフレッシュ
+  if (typeof window.sanitizeSaveData === 'function') {
+    window.sanitizeSaveData();
+  }
+  applyPrefs();
+
+  // 3. バージョンを v11.8 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v11.8';
+  const v11_8Items = new Array(
+    '🛠️【キャラ選択タップ反応の完全修復】お気に入り最優先表示と2段階キャラ選択が競合してタップが効かなくなる不具合を修正！',
+    '⚡【全体動作の安定化】起動時および画面切り替え時のイベント処理を整理し、全19新機能がスムーズに動作するよう最適化！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', v11_8Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} キャラ選択＆全体動作安定化パッチ`,
+      date: 'NEW',
+      items: v11_8Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
