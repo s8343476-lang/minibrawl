@@ -19354,6 +19354,980 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v11.7 超大型19機能統合アップデート【第1回 / 全3回】 ▼
+// =========================================================
+(function applyUpdateV11_7_Part1() {
+  // -------------------------------------------------------
+  // ② 連勝ボーナス（WIN STREAK）システム
+  // -------------------------------------------------------
+  const _origEndStreak = end;
+  end = function(txt, rank) {
+    const wasOver = over;
+    const prevStreak = (sv.st && sv.st.streak) || 0;
+    _origEndStreak(txt, rank);
+
+    if (!wasOver) {
+      const curSt = (sv.st && sv.st.streak) || 0;
+      if (curSt >= 2 && curSt > prevStreak && md !== 'ranked' && md !== 'online') {
+        const bonusTrp = Math.min(3, curSt - 1);
+        sv.c[ck] = (sv.c[ck] || 0) + bonusTrp;
+        sv.t = (sv.t || 0) + bonusTrp;
+        save();
+        msg.innerHTML += `<div style="color:#ff9f43;font-size:13px;font-weight:bold;margin-top:3px;">🔥 ${curSt}連勝ボーナス！トロフィー +${bonusTrp}🏆 追加！</div>`;
+      }
+    }
+  };
+
+  const _origApplyPrefsStreak = applyPrefs;
+  applyPrefs = function() {
+    _origApplyPrefsStreak();
+    const stCnt = (sv.st && sv.st.streak) || 0;
+    const ttlEl = document.getElementById('lob-ttl');
+    if (ttlEl && stCnt >= 2 && !ttlEl.innerHTML.includes('連勝')) {
+      ttlEl.insertAdjacentHTML('afterend', `<span id="lob-streak-badge" style="background:linear-gradient(135deg,#ef4444,#f59e0b);color:#fff;padding:2px 6px;border-radius:6px;font-size:10px;border:1px solid #000;margin-left:3px;">🔥${stCnt}連勝</span>`);
+    }
+  };
+
+  // -------------------------------------------------------
+  // ③ スポーン無敵バリア（復活後3秒間・攻撃を撃ったら即解除！）
+  // -------------------------------------------------------
+  const _origUpdSpawnShield = upd;
+  upd = function() {
+    const wasDeadMap = new Map();
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (c) wasDeadMap.set(c, !!c.dead);
+      });
+    }
+
+    _origUpdSpawnShield();
+
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c || c.dead) return;
+        // 死亡状態から復活した瞬間を検知して3秒（99F）のスポーン無敵を付与
+        if (wasDeadMap.get(c) === true && !c.dead) {
+          c._spawnInv = 99;
+          c.shd = Math.max(c.shd || 0, 99);
+          pp.push({ x: c.x, y: c.y - 34, t: '🛡️リスポーン保護!', l: 35, c: '#38bdf8' });
+        }
+        if ((c._spawnInv || 0) > 0) {
+          c._spawnInv--;
+          c.shd = Math.max(c.shd || 0, c._spawnInv);
+        }
+      });
+    }
+  };
+
+  // 攻撃またはウルトを撃った瞬間にスポーン無敵バリアを即座に消去！
+  function breakSpawnShieldOnAttack(sh) {
+    if (sh && (sh._spawnInv || 0) > 0) {
+      sh._spawnInv = 0;
+      sh.shd = 0;
+      pp.push({ x: sh.x, y: sh.y - 28, t: '⚔️保護解除', l: 22, c: '#94a3b8' });
+    }
+  }
+
+  const _origShtBreakShd = sht;
+  sht = function(sh, tx, ty, isU) {
+    breakSpawnShieldOnAttack(sh);
+    _origShtBreakShd(sh, tx, ty, isU);
+  };
+
+  const _origUltBreakShd = ult;
+  ult = function(sh, tx, ty) {
+    breakSpawnShieldOnAttack(sh);
+    _origUltBreakShd(sh, tx, ty);
+  };
+
+  // -------------------------------------------------------
+  // ④ ダメージヒット音のピッチ上昇（コンボ連動SE）
+  // -------------------------------------------------------
+  const _origHitPitchSe = hit;
+  hit = function(att, tgt, raw) {
+    _origHitPitchSe(att, tgt, raw);
+    if (att && att.isP && tgt && !tgt.dead && raw > 0 && sv.sfx !== false) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const pitchBoost = Math.min(480, (window._comboCount || 0) * 38);
+        const sfxVol = ((sv.sfxVol !== undefined ? sv.sfxVol : 80) / 100) * 0.12;
+        if (sfxVol > 0) {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(420 + pitchBoost, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(760 + pitchBoost, audioCtx.currentTime + 0.06);
+          gain.gain.setValueAtTime(sfxVol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.06);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.06);
+        }
+      } catch (e) {}
+    }
+  };
+
+  // -------------------------------------------------------
+  // ⑤ 未所持スキン＆バフィーの「🎯 訓練場お試し試着」
+  // -------------------------------------------------------
+  window.trySkinInTrain = function(skId) {
+    const s = skins[skId];
+    if (!s) return;
+    window._backupCk = ck;
+    window._backupSkk = skk;
+    if (s.target && C[s.target]) ck = s.target;
+    skk = skId;
+    md = 'train';
+    go('g-scr');
+    play = true;
+    reset();
+    addLog(`👗 試着モード：「${s.n.split('(').at(0)}」を訓練場で体験中！`);
+  };
+
+  window.tryBuffieInTrain = function(ckey, bKey) {
+    window._backupCk = ck;
+    window._backupSkk = skk;
+    window._trialBuffie = bKey;
+    ck = ckey;
+    md = 'train';
+    go('g-scr');
+    play = true;
+    reset();
+    if (pl) pl.eqBuffie = bKey;
+    addLog(`💎 バフィー試着モード：訓練場で効果を体験中！`);
+  };
+
+  const _origExitTrainTrial = exitTrainMode;
+  exitTrainMode = function() {
+    if (window._backupSkk) { skk = window._backupSkk; window._backupSkk = null; }
+    window._trialBuffie = null;
+    _origExitTrainTrial();
+  };
+
+  // カタログ画面の未所持スキンカードに「🎯試着」ボタンを追加
+  const _origRenderCatTrial = renderCatalogList;
+  renderCatalogList = function() {
+    _origRenderCatTrial();
+    const box = document.getElementById('cat-list');
+    if (!box) return;
+    Array.from(box.children).forEach(card => {
+      const btn = card.querySelector('button');
+      if (!btn || btn.textContent.includes('装備')) return;
+      const oc = btn.getAttribute('onclick') || '';
+      const m = oc.match(/buyCatalogSkin\('([^']+)'/);
+      if (m && m[1] && !card.innerHTML.includes('trySkinInTrain')) {
+        card.insertAdjacentHTML('beforeend',
+          `<button class="opt" style="background:#0284c7;color:#fff;margin-top:2px;font-size:9px;" onclick="trySkinInTrain('${m[1]}')">🎯 訓練場で試着</button>`
+        );
+      }
+    });
+  };
+
+  // -------------------------------------------------------
+  // ⑥ プロフィール画面の「総合コレクション達成率」バー表示
+  // -------------------------------------------------------
+  const _origRenderProfCol = renderProfileScreen;
+  renderProfileScreen = function(p, backScr) {
+    _origRenderProfCol(p, backScr);
+    if (!p.isMe) return;
+    const cardEl = document.getElementById('prof-card');
+    if (!cardEl || cardEl.innerHTML.includes('prof-col-summary')) return;
+
+    const totalChars = Object.keys(C).length;
+    const ownedChars = (sv.unlocked || []).filter(k => !!C[k]).length;
+    const totalSkins = Object.keys(skins).length;
+    const ownedSkins = (sv.sk || []).length;
+    let ownedBfy = 0;
+    Object.values(sv.bfyOwn || {}).forEach(m => {
+      if (m && m.gad) ownedBfy++;
+      if (m && m.star) ownedBfy++;
+      if (m && m.hyper) ownedBfy++;
+    });
+
+    cardEl.insertAdjacentHTML('beforeend',
+      `<div id="prof-col-summary" style="margin-top:6px;padding:6px;background:rgba(15,23,42,0.75);border:1px solid #38bdf8;border-radius:6px;font-size:10px;display:flex;justify-content:space-around;text-align:center;">` +
+        `<div>👊 キャラ<br><b style="color:#fde047;">${ownedChars} / ${totalChars}</b></div>` +
+        `<div>🎨 スキン<br><b style="color:#f472b6;">${ownedSkins} / ${totalSkins}</b></div>` +
+        `<div>💎 バフィー<br><b style="color:#00f2fe;">${ownedBfy}個</b></div>` +
+      `</div>`
+    );
+  };
+
+  // -------------------------------------------------------
+  // ⑦ おすすめギア構成（プリセット）ワンタップ自動装備
+  // -------------------------------------------------------
+  window.applyRecommendedGears = function() {
+    const c = C[ck];
+    if (!c) return;
+    const lv = getLv(ck);
+    if (lv < 3) {
+      alert('ギアはキャラLv.3以上で解放されます！');
+      return;
+    }
+    const role = getRole(c);
+    const presetMap = {
+      'タンク':         new Array('shield_hp', 'spd'),
+      'アタッカー':     new Array('dmg', 'super_rld'),
+      'アサシン':       new Array('spd', 'dmg'),
+      'マークスマン':   new Array('dmg', 'vision_hit'),
+      'スロワー':       new Array('super_rld', 'shield_hp'),
+      'サポート':       new Array('shield_hp', 'ult'),
+      'コントローラー': new Array('vision_hit', 'super_rld')
+    };
+    const rec = presetMap[role] || new Array('dmg', 'spd');
+    sv.gr = new Array(rec.at(0), rec.at(1));
+    save();
+    uiChar();
+    alert(`💡「${c.n} (${role})」のおすすめギア\n[枠1] ${gears[rec.at(0)]}\n[枠2] ${gears[rec.at(1)]}\nをセットしました！`);
+  };
+
+  const _origUiCharRecGear = uiChar;
+  uiChar = function() {
+    _origUiCharRecGear();
+    const det = document.getElementById('det');
+    if (det && !det.innerHTML.includes('applyRecommendedGears')) {
+      det.insertAdjacentHTML('beforeend',
+        `<div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap;">` +
+          `<button class="sm" style="background:#38bdf8;color:#0f172a;padding:2px 8px;margin:0;font-size:10px;" onclick="applyRecommendedGears()">💡 おすすめギア自動装備</button>` +
+          `<button class="sm" style="background:#a855f7;color:#fff;padding:2px 8px;margin:0;font-size:10px;" onclick="tryBuffieInTrain('${ck}','hyper')">💎 ハイパーバフィー試着</button>` +
+        `</div>`
+      );
+    }
+  };
+})();
+// =========================================================
+// ▼ v11.7 超大型19機能統合アップデート【第2回 / 全3回】 ▼
+// =========================================================
+(function applyUpdateV11_7_Part2() {
+  // -------------------------------------------------------
+  // ⑧ 巨大ボスレイド（1vs5 レイド戦）モード
+  // -------------------------------------------------------
+  Object.assign(modeNames, {
+    raid_boss:   '👹【レイド】巨大ボス側 (1vs5)',
+    raid_hunter: '🏹【レイド】ハンター側 (5vs1)'
+  });
+
+  const _origResetRaid = reset;
+  reset = function() {
+    _origResetRaid();
+    if (md !== 'raid_boss' && md !== 'raid_hunter') return;
+
+    const pCol = skk === 'char_m' ? '#ff3f34' : (skins[skk] ? skins[skk].col : '#0abde3');
+    const ks = Object.keys(C).filter(k => !new Array('suramaru_god', 'banana_god', 'suramaru_bat').includes(k) && !C[k].isEventChar && !k.startsWith('cus_'));
+    const rk = () => ks.at(Math.floor(Math.random() * ks.length)) || 'bal';
+    ch = new Array();
+
+    if (md === 'raid_boss') {
+      // 自分がHP6.5倍＆巨大サイズの魔王ボス（青）になり、5人のハンター（赤）と戦う
+      pl = mk(1600, 1040, pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm);
+      pl.r = 34; pl.mhp = Math.round(pl.mhp * 6.5); pl.hp = pl.mhp; pl.mul *= 1.35;
+      ch.push(pl);
+      const hunterSpots = new Array([400, 400], [2800, 400], [400, 1680], [2800, 1680], [1600, 260]);
+      hunterSpots.forEach((pt, idx) => {
+        ch.push(mk(pt.at(0), pt.at(1), '#ff6b6b', 'red', false, rk(), 0, 0, new Array('dmg', 'spd'), `ハンター${idx + 1}`, 7));
+      });
+    } else {
+      // 自分が5人ハンターチーム（青）の一員になり、超巨大ボス（赤）を討伐する
+      pl = mk(450, 1040, pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm);
+      ch.push(pl);
+      const allySpots = new Array([450, 520], [450, 1560], [850, 720], [850, 1360]);
+      allySpots.forEach((pt, idx) => {
+        ch.push(mk(pt.at(0), pt.at(1), '#48dbfb', 'blue', false, rk(), 0, 0, new Array('dmg', 'rld'), `討伐隊${idx + 1}`, 7));
+      });
+      const boss = mk(2550, 1040, '#ee5253', 'red', false, 'draco2', 0, 1, new Array('shd', 'dmg'), '👹深淵の魔王ボス', 9);
+      boss.r = 36; boss.mhp = Math.round(boss.mhp * 7.5); boss.hp = boss.mhp; boss.mul *= 1.3;
+      ch.push(boss);
+    }
+  };
+
+  const _origUpdRaid = upd;
+  upd = function() {
+    _origUpdRaid();
+    if (!play || over) return;
+    if (md === 'raid_boss' || md === 'raid_hunter') {
+      const bHp = ch.filter(c => c && c.tm === 'blue' && !c.dead).reduce((s, c) => s + Math.ceil(c.hp), 0);
+      const rHp = ch.filter(c => c && c.tm === 'red' && !c.dead).reduce((s, c) => s + Math.ceil(c.hp), 0);
+      document.getElementById('ls').textContent = `青総HP:${bHp.toLocaleString()}`;
+      document.getElementById('rs').textContent = `赤総HP:${rHp.toLocaleString()}`;
+      document.getElementById('st').textContent = md === 'raid_boss' ? '👹 5人のハンターを殲滅せよ！' : '🏹 巨大魔王を討伐せよ！';
+      if (bHp <= 0) { end('赤チームのレイド勝利！👹'); return; }
+      if (rHp <= 0) { end('青チームのレイド討伐勝利！🏹'); return; }
+    }
+  };
+
+  // イベント画面の「♾️ 常時イベント」タブに1vs5レイド戦2種を追加
+  const _origOpenEventRaid = openEvent;
+  openEvent = function() {
+    _origOpenEventRaid();
+    if (window._evTab !== 'perm') return;
+    const box = document.getElementById('ev-shop');
+    if (!box || box.innerHTML.includes('raid_boss')) return;
+
+    const raidHtml =
+      `<div style="background:linear-gradient(135deg,#991b1b,#4c1d95);padding:8px;border-radius:8px;border:2px solid #f43f5e;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;">` +
+        `<div style="text-align:left;"><b style="color:#fde047;font-size:13px;">👹 巨大ボスレイド（自分が魔王側 1vs5）</b><br><span style="font-size:10px;color:#fff;">自分がHP6.5倍の巨大ボスになり、5人のハンターを蹴散らす爽快無双戦！</span></div>` +
+        `<button class="btn" style="padding:6px 12px;font-size:12px;margin:0;white-space:nowrap;" onclick="startExclusiveEventMode('raid_boss','colo')">▶ ボス出撃</button>` +
+      `</div>` +
+      `<div style="background:linear-gradient(135deg,#0369a1,#1e3a8a);padding:8px;border-radius:8px;border:2px solid #38bdf8;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;">` +
+        `<div style="text-align:left;"><b style="color:#38bdf8;font-size:13px;">🏹 巨大ボス討伐戦（5人ハンター側 5vs1）</b><br><span style="font-size:10px;color:#fff;">5人の仲間と協力してHP7.5倍の超巨大魔王ボスを撃破するレイド戦！</span></div>` +
+        `<button class="btn" style="padding:6px 12px;font-size:12px;margin:0;white-space:nowrap;" onclick="startExclusiveEventMode('raid_hunter','magma')">▶ 討伐出撃</button>` +
+      `</div>`;
+    box.insertAdjacentHTML('afterbegin', raidHtml);
+  };
+
+  // -------------------------------------------------------
+  // ⑨ マップメーカーの複数スロット保存（最大5マップ）
+  // -------------------------------------------------------
+  window._mmSlotIdx = 0;
+
+  function ensureMapSlots() {
+    if (!Array.isArray(sv.customMaps) || sv.customMaps.length !== 5) {
+      sv.customMaps = new Array(5).fill(null);
+      if (sv.customMap) sv.customMaps[0] = sv.customMap;
+    }
+  }
+  ensureMapSlots();
+
+  window.switchMapSlot = function(idx) {
+    ensureMapSlots();
+    window._mmSlotIdx = idx;
+    const data = sv.customMaps.at(idx);
+    window._mmCells = (data && Array.isArray(data.cells) && data.cells.length === 160)
+      ? [...data.cells]
+      : new Array(160).fill('');
+    const nmEl = document.getElementById('mm-name');
+    if (nmEl) nmEl.value = (data && data.name) ? data.name : `マイステージ${idx + 1}`;
+    renderMapMakerGrid();
+    renderMapSlotBar();
+  };
+
+  function renderMapSlotBar() {
+    const mmScrEl = document.getElementById('s-mapmaker');
+    if (!mmScrEl) return;
+    let bar = document.getElementById('mm-slot-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'mm-slot-bar';
+      bar.style.cssText = 'display:flex;gap:4px;justify-content:center;margin-bottom:5px;flex-wrap:wrap;';
+      const h3 = mmScrEl.querySelector('h3');
+      if (h3) h3.insertAdjacentElement('afterend', bar);
+    }
+    ensureMapSlots();
+    bar.innerHTML = sv.customMaps.map((m, idx) => {
+      const act = window._mmSlotIdx === idx;
+      const label = (m && m.name) ? m.name.slice(0, 6) : `枠${idx + 1}(空)`;
+      return `<button class="sm" style="margin:0;padding:3px 8px;font-size:10px;background:${act ? '#fde047' : '#334155'};color:${act ? '#000' : '#fff'};" onclick="switchMapSlot(${idx})">💾${idx + 1}:${label}</button>`;
+    }).join('');
+  }
+
+  openMapMaker = function() {
+    ensureMapSlots();
+    switchMapSlot(window._mmSlotIdx || 0);
+    go('s-mapmaker');
+  };
+
+  saveAndPlayCustomMap = function() {
+    ensureMapSlots();
+    const nm = (document.getElementById('mm-name').value || `マイステージ${window._mmSlotIdx + 1}`).trim();
+    const mapObj = { name: nm, cells: [...window._mmCells] };
+    sv.customMaps[window._mmSlotIdx] = mapObj;
+    sv.customMap = mapObj;
+    save();
+    registerSavedCustomMap();
+    const stgBtn = document.querySelector('#s2 button[onclick*="custom_map"]');
+    if (stgBtn) stgBtn.textContent = `🛠️ ${nm}`;
+    stg = 'custom_map';
+    alert(`🗺️ スロット${window._mmSlotIdx + 1} に「${nm}」を保存しました！`);
+    go('s2');
+  };
+
+  // -------------------------------------------------------
+  // ⑩ 毎週更新「ウィークリーチャレンジ（高難度ミッション）」
+  // -------------------------------------------------------
+  function getWeekKey() {
+    const now = new Date();
+    const startOfYear = new Date(now.getFullYear(), 0, 1);
+    const weekNum = Math.ceil((((now - startOfYear) / 86400000) + startOfYear.getDay() + 1) / 7);
+    return `${now.getFullYear()}-W${weekNum}`;
+  }
+
+  function ensureWeeklyProgress() {
+    const wk = getWeekKey();
+    if (!sv.weeklyMs || sv.weeklyMs.week !== wk) {
+      sv.weeklyMs = { week: wk, wins: 0, kills: 0, dmg: 0, ults: 0, done: {} };
+    }
+  }
+  ensureWeeklyProgress();
+
+  const _origHitWeekly = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitWeekly(att, tgt, raw);
+    if (att && att.isP && raw > 0) {
+      ensureWeeklyProgress();
+      sv.weeklyMs.dmg = (sv.weeklyMs.dmg || 0) + Math.round(raw);
+      if (wasAlive && tgt && tgt.dead) sv.weeklyMs.kills = (sv.weeklyMs.kills || 0) + 1;
+    }
+  };
+
+  const _origUltWeekly = ult;
+  ult = function(sh, tx, ty) {
+    const prevU = sh ? sh.ul : 0;
+    _origUltWeekly(sh, tx, ty);
+    if (sh && sh.isP && prevU >= 100 && sh.ul === 0) {
+      ensureWeeklyProgress();
+      sv.weeklyMs.ults = (sv.weeklyMs.ults || 0) + 1;
+    }
+  };
+
+  const _origEndWeekly = end;
+  end = function(txt, rank) {
+    const wasOver = over;
+    _origEndWeekly(txt, rank);
+    if (!wasOver) {
+      ensureWeeklyProgress();
+      const win = txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇');
+      if (win) sv.weeklyMs.wins = (sv.weeklyMs.wins || 0) + 1;
+      save();
+    }
+  };
+
+  // 既存ミッション配列にウィークリー4種を追加
+  if (typeof brawlMissions !== 'undefined' && !brawlMissions.some(m => m.cat === 'weekly')) {
+    brawlMissions.push(
+      { id: 'wk_win12', cat: 'weekly', tag: '🗓️ ウィークリー', name: '今週バトルで12回勝利する', getCur: () => { ensureWeeklyProgress(); return sv.weeklyMs.wins || 0; }, goal: 12, xp: 600, cn: 800, pp: 250 },
+      { id: 'wk_k45',   cat: 'weekly', tag: '🗓️ ウィークリー', name: '今週敵を45体撃破する', getCur: () => { ensureWeeklyProgress(); return sv.weeklyMs.kills || 0; }, goal: 45, xp: 600, cn: 700, pp: 200 },
+      { id: 'wk_d25k',  cat: 'weekly', tag: '🗓️ ウィークリー', name: '今週累計25,000ダメージを与える', getCur: () => { ensureWeeklyProgress(); return sv.weeklyMs.dmg || 0; }, goal: 25000, xp: 750, cn: 1000, pp: 300 },
+      { id: 'wk_ult20', cat: 'weekly', tag: '🗓️ ウィークリー', name: '今週必殺技（ウルト）を20回使う', getCur: () => { ensureWeeklyProgress(); return sv.weeklyMs.ults || 0; }, goal: 20, xp: 550, cn: 600, pp: 180 }
+    );
+  }
+
+  // ウィークリーミッションの受取判定も dailyMs / msDone と連動
+  const _origApplyMsWeekly = applySingleMissionReward;
+  applySingleMissionReward = function(m) {
+    if (m.cat === 'weekly') {
+      ensureWeeklyProgress();
+      sv.weeklyMs.done[m.id] = true;
+      sv.bling = (sv.bling || 0) + 250; // ウィークリー達成ボーナス：ジュエルチップ+250
+      sv.cred  = (sv.cred || 0) + 80;   // クレジット+80
+    }
+    _origApplyMsWeekly(m);
+  };
+
+  const _origOpenMissionsWeekly = openMissions;
+  openMissions = function() {
+    ensureWeeklyProgress();
+    if (!sv.msDone) sv.msDone = {};
+    brawlMissions.filter(m => m.cat === 'weekly').forEach(m => {
+      sv.msDone[m.id] = !!sv.weeklyMs.done[m.id];
+    });
+    _origOpenMissionsWeekly();
+
+    const statsEl = document.getElementById('ms-stats');
+    const tabContainer = statsEl ? statsEl.lastElementChild : null;
+    if (tabContainer && !tabContainer.innerHTML.includes('weekly')) {
+      const wkBtn = document.createElement('button');
+      wkBtn.className = 'sm';
+      wkBtn.style.cssText = `background:${window._msTab === 'weekly' ? '#f472b6;color:#0f172a' : '#34495e'};margin:0;`;
+      wkBtn.textContent = '🗓️ ウィークリー';
+      wkBtn.onclick = () => { window._msTab = 'weekly'; openMissions(); };
+      tabContainer.appendChild(wkBtn);
+    }
+  };
+
+  // -------------------------------------------------------
+  // ⑪ 全モード対応「特殊ルール（モディファイア）」追加
+  // -------------------------------------------------------
+  window._customMod = 'none';
+
+  const _origGoModBar = go;
+  go = function(id) {
+    _origGoModBar(id);
+    if (id === 's2') {
+      const s2 = document.getElementById('s2');
+      let modBar = document.getElementById('s2-mod-bar');
+      if (s2 && !modBar) {
+        modBar = document.createElement('div');
+        modBar.id = 's2-mod-bar';
+        modBar.style.cssText = 'width:100%;max-width:540px;background:#1e293b;border:1.5px solid #f59e0b;border-radius:8px;padding:4px 8px;margin-bottom:4px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;font-size:11px;';
+        modBar.innerHTML =
+          `<span style="color:#fde047;font-weight:bold;">🎲 特殊ルール:</span>` +
+          `<select onchange="window._customMod=this.value;" style="padding:3px 6px;border-radius:5px;font-weight:bold;font-size:11px;background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;">` +
+            `<option value="none">標準ルール（モディファイアなし）</option>` +
+            `<option value="cubes">📦 パワーキューブ箱出現（全モード対応）</option>` +
+            `<option value="hyper_spd">⚡ 超スピード戦（全キャラ速度1.3倍＆リロ加速）</option>` +
+            `<option value="inf_gad">🟢 ガジェット使い放題（ガジェ回数無限）</option>` +
+          `</select>`;
+        const g4 = s2.querySelector('.g4');
+        if (g4) s2.insertBefore(modBar, g4);
+      }
+    }
+  };
+
+  const _origResetMod = reset;
+  reset = function() {
+    _origResetMod();
+    if (md === 'online' || md === 'ranked') return;
+    if (window._customMod === 'cubes') {
+      for (let i = 0; i < 12; i++) {
+        bx.push({ x: 500 + Math.random() * 2200, y: 350 + Math.random() * 1380, hp: 90 });
+      }
+    } else if (window._customMod === 'hyper_spd') {
+      ch.forEach(c => { if (c) { c.s *= 1.3; c.rs *= 1.35; } });
+    } else if (window._customMod === 'inf_gad') {
+      ch.forEach(c => { if (c) c.gd = 99; });
+    }
+  };
+
+  // -------------------------------------------------------
+  // ⑫ ハイパーチャージ（HC）の攻撃タイプ別「固有進化」
+  // -------------------------------------------------------
+  const _origWaveHcEvo = wave;
+  wave = function(sh, tx, ty, isU) {
+    if (sh && sh.hct > 0 && !isU) {
+      const origP = sh.c.p;
+      const origT = sh.c.t;
+      if (origP >= 3) sh.c.p = origP + 2;
+      if (origT === 'norm' || origT === 'ray') sh.c.t = 'ray_pierce';
+      if (origT === 'lob') sh.c.t = 'split';
+      _origWaveHcEvo(sh, tx, ty, isU);
+      sh.c.p = origP;
+      sh.c.t = origT;
+      return;
+    }
+    _origWaveHcEvo(sh, tx, ty, isU);
+  };
+
+  // -------------------------------------------------------
+  // ⑬ バトル中の「戦術クイック指示スタンプ（味方BOT連動）」
+  // -------------------------------------------------------
+  window._teamOrder = 'none';
+  window._teamOrderTimer = 0;
+
+  window.sendTacticalChat = function(txt, orderType) {
+    chat(txt);
+    window._teamOrder = orderType;
+    window._teamOrderTimer = 240;
+    togglePins();
+  };
+
+  const pinsBox = document.getElementById('pins');
+  if (pinsBox && !pinsBox.innerHTML.includes('sendTacticalChat')) {
+    const tacRow = document.createElement('div');
+    tacRow.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;max-width:165px;border-top:1px solid #475569;padding-top:4px;';
+    tacRow.innerHTML =
+      `<button class="sm" style="background:#0284c7;color:#fff;padding:3px 6px;font-size:10px;margin:0;" onclick="sendTacticalChat('💎目標を守れ！','defend')">💎守れ！</button>` +
+      `<button class="sm" style="background:#dc2626;color:#fff;padding:3px 6px;font-size:10px;margin:0;" onclick="sendTacticalChat('🔥全員で攻めろ！','attack')">🔥総攻撃！</button>`;
+    pinsBox.appendChild(tacRow);
+  }
+
+  const _origUpdTactical = upd;
+  upd = function() {
+    if (window._teamOrderTimer > 0) {
+      window._teamOrderTimer--;
+      if (window._teamOrderTimer <= 0) window._teamOrder = 'none';
+    }
+    _origUpdTactical();
+
+    if (play && !over && window._teamOrder !== 'none' && pl && Array.isArray(ch)) {
+      ch.forEach(ally => {
+        if (!ally || ally.dead || ally.isP || ally.tm !== pl.tm || ally.isHuman) return;
+        if (window._teamOrder === 'defend') {
+          const da = Math.atan2(pl.y - ally.y, pl.x - ally.x);
+          if (Math.hypot(pl.x - ally.x, pl.y - ally.y) > 130) {
+            ally.ad = { x: Math.cos(da), y: Math.sin(da) };
+          }
+        } else if (window._teamOrder === 'attack') {
+          const tx = ally.tm === 'blue' ? 2500 : 700;
+          const aa = Math.atan2(1040 - ally.y, tx - ally.x);
+          ally.ad = { x: Math.cos(aa), y: Math.sin(aa) };
+        }
+      });
+    }
+  };
+})();
+// =========================================================
+// ▼ v11.7 超大型19機能統合アップデート【第3回 / 全3回（最終回）】 ▼
+// =========================================================
+(function applyUpdateV11_7_Part3() {
+  // -------------------------------------------------------
+  // ⑭ 1vs1 勝ち抜きサバイバル（連戦タワーモード）
+  // -------------------------------------------------------
+  Object.assign(modeNames, {
+    tower1v1: '🗼【連戦】1vs1勝ち抜きタワー'
+  });
+  window._towerStreak = 0;
+
+  function spawnNextTowerEnemy() {
+    const ks = Object.keys(C).filter(k => !new Array('suramaru_god', 'banana_god', 'suramaru_bat').includes(k) && !C[k].isEventChar && !k.startsWith('cus_'));
+    const rk = ks.at(Math.floor(Math.random() * ks.length)) || 'bal';
+    const stageNum = (window._towerStreak || 0) + 1;
+    const lvEnemy = Math.min(11, 3 + stageNum);
+    const en = mk(2500, 1040, '#ee5253', 'red', false, rk, 0, 1, new Array('dmg', 'shd'), `タワー第${stageNum}階`, lvEnemy, '', false, Math.max(0, stageNum - 8));
+    en.mhp = Math.round(en.mhp * (0.9 + stageNum * 0.08));
+    en.hp = en.mhp;
+    ch = ch.filter(c => c && c.tm === 'blue');
+    ch.push(en);
+    addLog(`🗼 タワー第${stageNum}階！「${C[rk].n} (Lv.${lvEnemy})」が立ちはだかった！`);
+  }
+
+  const _origResetTower = reset;
+  reset = function() {
+    _origResetTower();
+    if (md !== 'tower1v1') return;
+    window._towerStreak = 0;
+    const pCol = skk === 'char_m' ? '#ff3f34' : (skins[skk] ? skins[skk].col : '#0abde3');
+    pl = mk(650, 1040, pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm);
+    ch = new Array(pl);
+    spawnNextTowerEnemy();
+  };
+
+  const _origHitTower = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitTower(att, tgt, raw);
+    if (wasAlive && tgt && tgt.dead && md === 'tower1v1') {
+      if (tgt.tm === 'red') {
+        window._towerStreak = (window._towerStreak || 0) + 1;
+        if (window._towerStreak > (sv.maxTower || 0)) sv.maxTower = window._towerStreak;
+        if (pl && !pl.dead) {
+          pl.hp = Math.min(pl.mhp, pl.hp + Math.round(pl.mhp * 0.45));
+          pl.am = pl.mam;
+        }
+        spawnNextTowerEnemy();
+      } else if (tgt.isP) {
+        const sc = window._towerStreak || 0;
+        sv.cn = (sv.cn || 0) + sc * 35;
+        sv.bling = (sv.bling || 0) + sc * 20;
+        save();
+        end(`🗼 連戦タワー記録：${sc}人抜き達成！（最高:${sv.maxTower || sc}人）`);
+      }
+    }
+  };
+
+  const _origUpdTower = upd;
+  upd = function() {
+    _origUpdTower();
+    if (play && !over && md === 'tower1v1') {
+      document.getElementById('ls').textContent = `連勝:${window._towerStreak || 0}人抜き`;
+      document.getElementById('rs').textContent = `最高:${sv.maxTower || 0}人`;
+      document.getElementById('st').textContent = `🗼 第${(window._towerStreak || 0) + 1}階層`;
+    }
+  };
+
+  // イベント画面の「♾️ 常時イベント」タブに1vs1連戦タワーを追加
+  const _origOpenEventTower = openEvent;
+  openEvent = function() {
+    _origOpenEventTower();
+    if (window._evTab !== 'perm') return;
+    const box = document.getElementById('ev-shop');
+    if (!box || box.innerHTML.includes('tower1v1')) return;
+
+    box.insertAdjacentHTML('afterbegin',
+      `<div style="background:linear-gradient(135deg,#047857,#0f172a);padding:8px;border-radius:8px;border:2px solid #34d399;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;">` +
+        `<div style="text-align:left;"><b style="color:#fde047;font-size:13px;">🗼 1vs1 勝ち抜きサバイバルタワー（最高:${sv.maxTower || 0}人抜き）</b><br><span style="font-size:10px;color:#fff;">敵を倒すたびにHP45%回復＆階層UP！何人連続で撃破できるか挑戦しよう！</span></div>` +
+        `<button class="btn" style="padding:6px 12px;font-size:12px;margin:0;white-space:nowrap;" onclick="startExclusiveEventMode('tower1v1','arena')">▶ 挑戦する</button>` +
+      `</div>`
+    );
+  };
+
+  // -------------------------------------------------------
+  // ⑮ ニックネームカラー変更（黄金・シアン・ルビー・虹色発光）
+  // -------------------------------------------------------
+  const nameColorDefs = new Array(
+    { id: 'def',     name: '標準ホワイト', col: '#fde047', cost: 0 },
+    { id: 'gold',    name: '✨黄金ゴールド', col: '#facc15', cost: 200 },
+    { id: 'cyan',    name: '💎ネオンシアン', col: '#00f2fe', cost: 250 },
+    { id: 'ruby',    name: '🔥紅蓮ルビー',   col: '#ff4757', cost: 300 },
+    { id: 'emerald', name: '🌿翡翠グリーン', col: '#2ecc71', cost: 300 },
+    { id: 'rainbow', name: '🌈虹色プリズム', col: 'rainbow', cost: 600 }
+  );
+
+  if (!Array.isArray(sv.ownedNameCols)) sv.ownedNameCols = new Array('def');
+  if (!sv.curNameCol) sv.curNameCol = 'def';
+
+  window.selectOrBuyNameColor = function(id) {
+    const item = nameColorDefs.find(x => x.id === id);
+    if (!item) return;
+    if (!Array.isArray(sv.ownedNameCols)) sv.ownedNameCols = new Array('def');
+    if (sv.ownedNameCols.includes(id)) {
+      sv.curNameCol = id;
+      save();
+      openMyProfile();
+      return;
+    }
+    if ((sv.bling || 0) < item.cost) {
+      alert(`ジュエルチップが足りません！（必要: 💎${item.cost} / 現在: 💎${sv.bling || 0}）`);
+      return;
+    }
+    sv.bling -= item.cost;
+    sv.ownedNameCols.push(id);
+    sv.curNameCol = id;
+    save();
+    openMyProfile();
+    alert(`🎨 ニックネームカラー「${item.name}」を購入＆適用しました！`);
+  };
+
+  // プロフィール画面にニックネームカラー変更バーを追加
+  const _origRenderProfNameCol = renderProfileScreen;
+  renderProfileScreen = function(p, backScr) {
+    _origRenderProfNameCol(p, backScr);
+    if (!p.isMe) return;
+    const editBox = document.getElementById('prof-edit-box');
+    if (!editBox || editBox.innerHTML.includes('name-col-picker')) return;
+
+    const btns = nameColorDefs.map(nc => {
+      const owned = (sv.ownedNameCols || new Array('def')).includes(nc.id);
+      const eq = sv.curNameCol === nc.id;
+      const txtCol = nc.col === 'rainbow' ? '#ff9ff3' : nc.col;
+      return `<button class="sm" style="padding:3px 7px;font-size:10px;margin:1px;background:${eq ? '#334155' : '#0f172a'};color:${txtCol};border:1px solid ${eq ? '#4ade80' : '#475569'};" onclick="selectOrBuyNameColor('${nc.id}')">${nc.name}${owned ? (eq ? '✔' : '') : `(💎${nc.cost})`}</button>`;
+    }).join('');
+
+    editBox.insertAdjacentHTML('beforeend',
+      `<div id="name-col-picker" style="margin-top:5px;padding-top:5px;border-top:1px solid #475569;">` +
+        `<div style="font-size:10px;color:#fde047;font-weight:bold;margin-bottom:3px;">✨ ニックネーム文字色（バトル中＆ロビー反映）</div>` +
+        `<div style="display:flex;gap:3px;flex-wrap:wrap;justify-content:center;">${btns}</div>` +
+      `</div>`
+    );
+  };
+
+  // ロビー入力欄＆バトル頭上ネームにも選択カラーを反映
+  const _origApplyPrefsNameCol = applyPrefs;
+  applyPrefs = function() {
+    _origApplyPrefsNameCol();
+    const inp = document.getElementById('p-name');
+    const def = nameColorDefs.find(x => x.id === sv.curNameCol);
+    if (inp && def) {
+      inp.style.color = def.col === 'rainbow' ? '#ff9ff3' : (def.id === 'def' ? '#ffffff' : def.col);
+    }
+  };
+
+  const _origDrwNameCol = drw;
+  drw = function() {
+    _origDrwNameCol();
+    if (!play || !pl || pl.dead || sv.sn === false || !sv.curNameCol || sv.curNameCol === 'def') return;
+    const def = nameColorDefs.find(x => x.id === sv.curNameCol);
+    if (!def) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    const label = pl.nm + (pl.lv ? ` Lv.${pl.lv}` : '') + (pl.prst ? `★${pl.prst}` : '');
+    ctx.fillStyle = def.col === 'rainbow' ? `hsl(${(tmr * 8) % 360}, 100%, 65%)` : def.col;
+    ctx.fillText(label, pl.x, pl.y - 40);
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // ⑯ バフィー図鑑（全キャラのバフィー一覧＆所持チェック）
+  // -------------------------------------------------------
+  const bfyDexScr = document.createElement('div');
+  bfyDexScr.id = 's-bfydex';
+  bfyDexScr.className = 'scr';
+  bfyDexScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#00f2fe;font-size:16px;">📖 バフィー図鑑（全キャラ所持一覧）</h3>` +
+    `<div id="bfydex-stat" style="font-size:11px;color:#fde047;margin-bottom:6px;"></div>` +
+    `<div id="bfydex-list" class="help-box" style="max-height:56vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="openShop()">ショップに戻る</button>`;
+  document.body.appendChild(bfyDexScr);
+
+  window.openBuffieDex = function() {
+    if (!sv.bfyOwn) sv.bfyOwn = {};
+    const validChars = Object.keys(C).filter(k => !new Array('suramaru_god', 'banana_god', 'suramaru_bat').includes(k) && !k.startsWith('cus_'));
+    let ownedCnt = 0;
+    const rows = validChars.map(k => {
+      const m = sv.bfyOwn[k] || {};
+      if (m.gad) ownedCnt++;
+      if (m.star) ownedCnt++;
+      if (m.hyper) ownedCnt++;
+      const badge = (has, icon, name) => `<span style="padding:1px 5px;border-radius:4px;font-size:9px;background:${has ? '#1e293b' : '#0f172a'};color:${has ? '#4ade80' : '#475569'};border:1px solid ${has ? '#4ade80' : '#334155'};">${has ? icon : '🔒'}${name}</span>`;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #334155;font-size:11px;">` +
+        `<b style="color:#fff;">${C[k].n}</b>` +
+        `<div style="display:flex;gap:3px;">${badge(m.gad, '🟢', 'ガジェ')}${badge(m.star, '🟡', 'スタパ')}${badge(m.hyper, '🟣', 'ハイパー')}</div>` +
+      `</div>`;
+    }).join('');
+
+    document.getElementById('bfydex-stat').textContent = `総合バフィー解放率: ${ownedCnt} / ${validChars.length * 3} 種`;
+    document.getElementById('bfydex-list').innerHTML = rows;
+    go('s-bfydex');
+  };
+
+  const _origOpenShopBfyDex = openShop;
+  openShop = function() {
+    _origOpenShopBfyDex();
+    const bfySec = document.getElementById('shop-buffie-sec');
+    if (bfySec && !bfySec.innerHTML.includes('openBuffieDex')) {
+      const btnRow = bfySec.lastElementChild;
+      if (btnRow) {
+        btnRow.insertAdjacentHTML('beforeend',
+          `<button class="sm" style="margin:0;padding:5px 10px;font-size:11px;background:#1e293b;color:#00f2fe;border:1.5px solid #00f2fe;" onclick="openBuffieDex()">📖 図鑑</button>`
+        );
+      }
+    }
+  };
+
+  // -------------------------------------------------------
+  // ⑰ ギアのレベルアップ（Lv.1 → Lv.3 強化）
+  // -------------------------------------------------------
+  if (!sv.gearLv || typeof sv.gearLv !== 'object') sv.gearLv = {};
+  window.getGearLevel = function(gKey) {
+    return (sv.gearLv && sv.gearLv[gKey]) || 1;
+  };
+
+  window.upgradeGearLevel = function(gKey) {
+    if (!sv.gearLv) sv.gearLv = {};
+    const cur = sv.gearLv[gKey] || 1;
+    if (cur >= 3) return;
+    const cost = cur === 1 ? 400 : 900;
+    if ((sv.cn || 0) < cost) {
+      alert(`ギア強化のコインが足りません！（必要: 🪙${cost} / 現在: 🪙${sv.cn || 0}）`);
+      return;
+    }
+    sv.cn -= cost;
+    sv.gearLv[gKey] = cur + 1;
+    save();
+    uiChar();
+    alert(`⚙️ ギア「${gears[gKey]}」を Lv.${cur + 1} に強化しました！（効果量アップ！）`);
+  };
+
+  // ギアLv.2 / Lv.3 の追加ボーナスを戦闘中のダメージ・速度・シールドへ反映
+  const _origHitGearLv = hit;
+  hit = function(att, tgt, raw) {
+    if (att && hasGr(att, 'dmg') && att.hp <= att.mhp * 0.5 && raw > 0) {
+      const gLv = window.getGearLevel('dmg');
+      if (gLv >= 2) raw = Math.round(raw * (gLv === 3 ? 1.14 : 1.07));
+    }
+    _origHitGearLv(att, tgt, raw);
+  };
+
+  const _origUiCharGearLv = uiChar;
+  uiChar = function() {
+    _origUiCharGearLv();
+    const grl = document.getElementById('grl');
+    if (!grl || !Array.isArray(sv.gr)) return;
+    const eqG1 = sv.gr.at(0);
+    if (eqG1 && getLv(ck) >= 3 && !grl.innerHTML.includes('upgradeGearLevel')) {
+      const gLv = window.getGearLevel(eqG1);
+      const nextCost = gLv === 1 ? 400 : 900;
+      grl.insertAdjacentHTML('afterbegin',
+        `<div style="margin-bottom:3px;text-align:center;">` +
+        (gLv < 3
+          ? `<button class="sm" style="background:#38bdf8;color:#0f172a;padding:2px 6px;margin:0;font-size:9px;width:100%;" onclick="upgradeGearLevel('${eqG1}')">⬆枠1ギア強化 Lv.${gLv}→${gLv + 1} (🪙${nextCost})</button>`
+          : `<span style="font-size:9px;color:#4ade80;font-weight:bold;">✨枠1ギア MAX (Lv.3)</span>`) +
+        `</div>`
+      );
+    }
+  };
+
+  // -------------------------------------------------------
+  // ⑱ リザルト画面の他プレイヤーカードからワンタップフレンド登録
+  // -------------------------------------------------------
+  const _origBuildResCardFr = buildBrawlResultCard;
+  buildBrawlResultCard = function(c, mvpObj, isCompact = false) {
+    let html = _origBuildResCardFr(c, mvpObj, isCompact);
+    if (c && !c.isP && !c.isClone && c.nm) {
+      const safeNm = c.nm.replace(/'/g, '');
+      const fId = c.ownerId || ('MB-' + Math.abs(safeNm.split('').reduce((a, b) => a * 31 + b.charCodeAt(0), 7) % 899999 + 100000));
+      html = html.replace(/</div>$/,
+        `<button class="sm" style="background:#1dd1a1;color:#000;padding:1px 5px;font-size:8px;margin-top:2px;" onclick="event.stopPropagation();addPeerAsFriend({nm:'${safeNm}',frCode:'${fId}',ck:'${c.k}',lv:${c.lv || 5}})">🤝申請</button></div>`
+      );
+    }
+    return html;
+  };
+
+  // -------------------------------------------------------
+  // ⑲ お気に入り（⭐）キャラの最優先表示（一覧の一番上に固定）
+  // -------------------------------------------------------
+  const _origUiCharFavTop = uiChar;
+  uiChar = function() {
+    _origUiCharFavTop();
+    const cl = document.getElementById('cl');
+    if (!cl || !Array.isArray(sv.favs) || sv.favs.length === 0) return;
+
+    const cards = Array.from(cl.children);
+    const favCards = new Array();
+    const otherCards = new Array();
+
+    cards.forEach(card => {
+      const txt = card.textContent || '';
+      if (txt.includes('＋作成')) {
+        otherCards.push(card);
+        return;
+      }
+      const charName = txt.split('Lv.').at(0).replace('🔒', '').replace(/★\d+/, '').trim();
+      const foundKey = Object.keys(C).find(k => C[k].n === charName);
+      if (foundKey && sv.favs.includes(foundKey)) {
+        if (!card.innerHTML.startsWith('⭐')) card.innerHTML = '⭐' + card.innerHTML;
+        favCards.push(card);
+      } else {
+        otherCards.push(card);
+      }
+    });
+
+    if (favCards.length > 0) {
+      cl.innerHTML = '';
+      favCards.forEach(c => cl.appendChild(c));
+      otherCards.forEach(c => cl.appendChild(c));
+    }
+  };
+
+  // -------------------------------------------------------
+  // ⑳ 音量ミキサー（BGM音量 ＆ 効果音SEボリューム個別スライダー）
+  // -------------------------------------------------------
+  const _origOpenSetMixer = openSet;
+  openSet = function() {
+    _origOpenSetMixer();
+    const sfxChk = document.getElementById('set-sfx');
+    if (sfxChk && sfxChk.parentElement && !document.getElementById('set-sfx-vol')) {
+      const curVol = sv.sfxVol !== undefined ? sv.sfxVol : 80;
+      sfxChk.parentElement.insertAdjacentHTML('afterend',
+        `<div style="margin-top:4px;font-size:11px;color:#38bdf8;">🔊 効果音（SE）の大きさ: <span id="v-sfx-vol">${curVol}</span>%` +
+        `<input id="set-sfx-vol" type="range" min="0" max="100" step="5" value="${curVol}" oninput="document.getElementById('v-sfx-vol').textContent=this.value" style="width:100%;">` +
+        `</div>`
+      );
+    }
+  };
+
+  const _origSaveSetMixer = saveSettings;
+  saveSettings = function() {
+    const volEl = document.getElementById('set-sfx-vol');
+    if (volEl) sv.sfxVol = parseInt(volEl.value, 10) || 0;
+    _origSaveSetMixer();
+  };
+
+  // -------------------------------------------------------
+  // ★ バージョンを v11.7 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v11.7';
+  const v11_7Items = new Array(
+    '🔥【連勝ボーナス（WIN STREAK）】2連勝以上で勝利トロフィーが+1〜+3追加され、ロビーに炎の連勝バッジが表示！',
+    '🛡️【スポーン無敵バリア（攻撃で即解除）】復活直後3秒間の無敵シールドを付与し、攻撃や必殺技を撃つと即座に解除される本家仕様を実装！',
+    '👗【未所持スキン＆バフィー訓練場試着】カタログ・キャラ画面から未所持のスキンやバフィーを訓練場で実際に試着プレイ可能に！',
+    '👹【巨大ボスレイド（1vs5）＆ 🗼1vs1勝ち抜きタワー】自分が魔王ボスになる1vs5レイド戦と、連戦記録を競う1vs1サバイバルタワーを追加！',
+    '🎲【特殊ルール＆HC攻撃タイプ別進化】全モードでキューブ箱出現や超スピード戦を選べるモディファイアと、HC発動中の通常攻撃進化を実装！',
+    '✨【ニックネームカラー・バフィー図鑑・ギアLv3強化・お気に入り最優先表示】やり込み＆カスタマイズ機能を一挙追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v11_7Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 19大機能統合・超大型アップデート`,
+      date: 'NEW',
+      items: v11_7Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
