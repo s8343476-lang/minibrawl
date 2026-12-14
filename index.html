@@ -20381,6 +20381,942 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v12.0 アルティメット大型アップデート【第1回 / 全3回】 ▼
+// （A:ブロスタリーグ / B:HC覚醒変身 / C:バスケット＆ロボットファイト / D:超軽量化）
+// =========================================================
+(function applyUpdateV12_0_Part1() {
+  // -------------------------------------------------------
+  // D. 全体軽量化＆安全ガード（多重フックの負荷軽減＆描画最適化）
+  // -------------------------------------------------------
+  const _origSpawnPtcOpt = spawnPtc;
+  spawnPtc = function(x, y, col, cnt = 8, spd = 5) {
+    if (Array.isArray(ptc) && ptc.length > 55) return; // パーティクル上限を最適化してスマホ発熱・カクつきを防止
+    _origSpawnPtcOpt(x, y, col, Math.min(cnt, 18), spd);
+  };
+
+  // -------------------------------------------------------
+  // A. ブロスタリーグ（2週間シーズン制・昇格報酬ロード）
+  // -------------------------------------------------------
+  const brawlLeagues = new Array(
+    { id: 'lg_bronze',  name: '🥉 ブロンズリーグ',   minT: 0,    cn: 300,  bling: 150,  cred: 50,  frame: '#cd7f32' },
+    { id: 'lg_silver',  name: '🥈 シルバーリーグ',   minT: 200,  cn: 600,  bling: 300,  cred: 100, frame: '#94a3b8' },
+    { id: 'lg_gold',    name: '🥇 ゴールドリーグ',   minT: 500,  cn: 1200, bling: 600,  cred: 200, frame: '#facc15' },
+    { id: 'lg_diamond', name: '💎 ダイヤリーグ',     minT: 1000, cn: 2500, bling: 1200, cred: 400, frame: '#38bdf8' },
+    { id: 'lg_mythic',  name: '🟣 ミシックリーグ',   minT: 2000, cn: 4500, bling: 2500, cred: 700, frame: '#c084fc' },
+    { id: 'lg_legend',  name: '🔴 レジェンドリーグ', minT: 3500, cn: 8000, bling: 5000, cred: 1200,frame: '#ef4444' },
+    { id: 'lg_master',  name: '👑 マスターリーグ',   minT: 5000, cn: 15000,bling: 10000,cred: 2500,frame: '#fde047' }
+  );
+
+  function getCurrentLeague() {
+    const score = (sv.t || 0) + Math.floor((sv.rkPt || 0) * 0.5);
+    let cur = brawlLeagues.at(0);
+    brawlLeagues.forEach(lg => { if (score >= lg.minT) cur = lg; });
+    return { cur, score };
+  }
+
+  const lgScr = document.createElement('div');
+  lgScr.id = 's-league';
+  lgScr.className = 'scr';
+  lgScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#fde047;font-size:16px;">🏆 ブロスタリーグ（シーズン昇格戦）</h3>` +
+    `<div id="lg-head" style="font-size:12px;color:#38bdf8;margin-bottom:6px;"></div>` +
+    `<div id="lg-list" class="help-box" style="max-height:54vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(lgScr);
+
+  window.openBrawlLeague = function() {
+    if (!sv.lgDone) sv.lgDone = {};
+    const { cur, score } = getCurrentLeague();
+    document.getElementById('lg-head').innerHTML =
+      `現在リーグ: <b style="color:${cur.frame};font-size:14px;">${cur.name}</b> ｜ リーグpt: <b>${score.toLocaleString()}</b>（総トロ＋ガチバpt半分）`;
+
+    const box = document.getElementById('lg-list');
+    box.innerHTML = brawlLeagues.map(lg => {
+      const reached = score >= lg.minT;
+      const done = !!sv.lgDone[lg.id];
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px;border-bottom:1px solid #475569;background:${cur.id === lg.id ? 'rgba(56,189,248,0.16)' : 'transparent'};">` +
+        `<div><b style="color:${lg.frame};font-size:13px;">${lg.name}</b> <span style="font-size:10px;color:#cbd5e1;">(必要pt: ${lg.minT})</span><br>` +
+        `<span style="font-size:10px;color:#fde047;">昇格報酬: 🪙${lg.cn.toLocaleString()} ＋ 💎${lg.bling.toLocaleString()} ＋ 💠${lg.cred}</span></div>` +
+        `<button class="sm" style="background:${done ? '#576574' : (reached ? '#4ade80' : '#334155')};color:${(!done && reached) ? '#000' : '#fff'};margin:0;" onclick="claimLeagueReward('${lg.id}')">${done ? '✔受取済' : (reached ? '🎁昇格受取' : '🔒未到達')}</button>` +
+      `</div>`;
+    }).join('');
+    go('s-league');
+  };
+
+  window.claimLeagueReward = function(lgId) {
+    const lg = brawlLeagues.find(x => x.id === lgId);
+    if (!lg) return;
+    const { score } = getCurrentLeague();
+    if (score < lg.minT) { alert(`リーグptが足りません！（必要: ${lg.minT}）`); return; }
+    if (!sv.lgDone) sv.lgDone = {};
+    if (sv.lgDone[lgId]) return;
+    sv.lgDone[lgId] = true;
+    sv.cn = (sv.cn || 0) + lg.cn;
+    sv.bling = (sv.bling || 0) + lg.bling;
+    sv.cred = (sv.cred || 0) + lg.cred;
+    save();
+    openBrawlLeague();
+    alert(`🏆「${lg.name}」昇格報酬を受け取りました！\n🪙+${lg.cn.toLocaleString()} / 💎+${lg.bling.toLocaleString()} / 💠+${lg.cred}`);
+  };
+
+  // -------------------------------------------------------
+  // B. ハイパーチャージ（HC）発動中の「覚醒フォーム変身＆専用エフェクト」
+  // -------------------------------------------------------
+  const _origHcTransform = hc;
+  hc = function(c) {
+    const wasActive = c && c.hct > 0;
+    _origHcTransform(c);
+    if (c && !wasActive && c.hct > 0) {
+      c._hcForm = true;
+      c._origRadHc = c._origRadHc || c.r;
+      c.r = Math.round(c._origRadHc * 1.25); // 覚醒フォームでキャラが一回り巨大化！
+      spawnPtc(c.x, c.y, '#e056fd', 24, 9);
+      spawnPtc(c.x, c.y, '#fde047', 18, 7);
+      if (typeof showBsAnnounce === 'function' && c.isP) {
+        showBsAnnounce(`⚡ HYPER AWAKENING!! 【${c.c ? c.c.n : ''} 覚醒形態】 ⚡`, '#e056fd', 65);
+      }
+    }
+  };
+
+  const _origUpdHcForm = upd;
+  upd = function() {
+    _origUpdHcForm();
+    if (!play || over || !Array.isArray(ch)) return;
+    ch.forEach(c => {
+      if (!c) return;
+      if (c._hcForm && c.hct <= 0) {
+        c._hcForm = false;
+        if (c._origRadHc) c.r = c._origRadHc;
+      }
+    });
+  };
+
+  const _origDrwHcForm = drw;
+  drw = function() {
+    _origDrwHcForm();
+    if (!play || over || !Array.isArray(ch)) return;
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ch.forEach(c => {
+      if (!c || c.dead || !(c.hct > 0)) return;
+      // 覚醒フォーム専用：回転する紫炎の聖翼＆黄金の王冠オーラ
+      const rot = (tmr * 0.14) % (Math.PI * 2);
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(rot);
+      ctx.strokeStyle = '#e056fd';
+      ctx.lineWidth = 3.5;
+      for (let i = 0; i < 6; i++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.beginPath();
+        ctx.moveTo(c.r + 4, 0);
+        ctx.lineTo(c.r + 18, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // C. 新大型モード2種（🏀 ブロウラーバスケット ＆ 🤖 ロボットファイト防衛戦）
+  // -------------------------------------------------------
+  Object.assign(modeNames, {
+    basket:   '🏀 ブロウラーバスケット (5点先取)',
+    robo_def: '🤖 ロボットファイト (金庫100秒防衛)'
+  });
+
+  // モード選択画面（#s2 .g4）に2モードのカードを自動追加
+  const s2Grid = document.querySelector('#s2 .g4');
+  if (s2Grid && !s2Grid.innerHTML.includes("setMd('basket')")) {
+    s2Grid.insertAdjacentHTML('beforeend',
+      `<div class="crd" style="border-color:#fb923c;" onclick="setMd('basket')">🏀 バスケット<br><span style="font-size:9px;color:#fb923c;">5点先取シュート</span></div>` +
+      `<div class="crd" style="border-color:#38bdf8;" onclick="setMd('robo_def')">🤖 ロボット防衛<br><span style="font-size:9px;color:#38bdf8;">100秒金庫を守れ</span></div>`
+    );
+  }
+
+  window._basketHoop = { bx: 340, by: 1040, rx: 2860, ry: 1040, dir: 1 };
+  window._roboSurviveFrames = 0;
+
+  const _origResetNewModesC = reset;
+  reset = function() {
+    _origResetNewModesC();
+    window._roboSurviveFrames = 0;
+    const pCol = skk === 'char_m' ? '#ff3f34' : (skins[skk] ? skins[skk].col : '#0abde3');
+    const ks = Object.keys(C).filter(k => !new Array('suramaru_god', 'banana_god', 'suramaru_bat').includes(k) && !C[k].isEventChar && !k.startsWith('cus_'));
+    const rk = () => ks.at(Math.floor(Math.random() * ks.length)) || 'bal';
+
+    if (md === 'basket') {
+      ball = { x: 1600, y: 1040, vx: 0, vy: 0, r: 14, h: null };
+      window._basketHoop = { bx: 340, by: 1040, rx: 2860, ry: 1040, dir: 1 };
+    } else if (md === 'robo_def') {
+      ch = new Array();
+      pl = mk(1400, 1040, pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm);
+      ch.push(pl, mk(1400, 740, '#48dbfb', 'blue', false, rk(), 0, 0, new Array('dmg', 'rld')), mk(1400, 1340, '#48dbfb', 'blue', false, rk(), 1, 1, new Array('shd', 'dmg')));
+      sf = new Array({ x: 1600, y: 1040, hp: 2500, tm: 'blue' });
+    }
+  };
+
+  const _origUpdNewModesC = upd;
+  upd = function() {
+    if (play && !over) {
+      // 🏀 ブロウラーバスケット（動くリングへシュート！長距離3Pシュートは+3点、近距離は+2点）
+      if (md === 'basket' && ball) {
+        const hp = window._basketHoop;
+        hp.by += hp.dir * 3.2;
+        hp.ry -= hp.dir * 3.2;
+        if (hp.by > 1480 || hp.by < 600) hp.dir *= -1;
+
+        if (ball.h) {
+          ball.x = ball.h.x;
+          ball.y = ball.h.y;
+          ball._shotDist = 0;
+        } else {
+          ball.x += ball.vx;
+          ball.y += ball.vy;
+          ball._shotDist = (ball._shotDist || 0) + Math.hypot(ball.vx, ball.vy);
+          ball.vx *= 0.94; ball.vy *= 0.94;
+          if (ball.x < 30 || ball.x > MW - 30) ball.vx *= -0.8;
+          if (ball.y < 30 || ball.y > MH - 30) ball.vy *= -0.8;
+
+          // 赤リング（右）へシュート成功 → 青チーム得点
+          if (Math.hypot(ball.x - hp.rx, ball.y - hp.ry) < 42 && Math.hypot(ball.vx, ball.vy) > 1.5) {
+            const pts = (ball._shotDist || 0) > 360 ? 3 : 2;
+            bG += pts;
+            spawnPtc(hp.rx, hp.ry, '#fde047', 24, 8);
+            pp.push({ x: hp.rx, y: hp.ry - 30, t: `🏀 ${pts}Pシュート成功!!`, l: 45, c: '#fde047' });
+            if (bG >= 5) { end('青チームのバスケット勝利！🏀'); return; }
+            ball.x = 1600; ball.y = 1040; ball.vx = 0; ball.vy = 0;
+          }
+          // 青リング（左）へシュート成功 → 赤チーム得点
+          if (Math.hypot(ball.x - hp.bx, ball.y - hp.by) < 42 && Math.hypot(ball.vx, ball.vy) > 1.5) {
+            const pts = (ball._shotDist || 0) > 360 ? 3 : 2;
+            rG += pts;
+            spawnPtc(hp.bx, hp.by, '#ff6b6b', 24, 8);
+            pp.push({ x: hp.bx, y: hp.by - 30, t: `🏀 赤 ${pts}Pシュート!`, l: 45, c: '#ff6b6b' });
+            if (rG >= 5) { end('赤チームのバスケット勝利！🏀'); return; }
+            ball.x = 1600; ball.y = 1040; ball.vx = 0; ball.vy = 0;
+          }
+          if (Math.hypot(ball.vx, ball.vy) < 4.5) {
+            ch.forEach(c => { if (!c.dead && !ball.h && Math.hypot(c.x - ball.x, c.y - ball.y) < c.r + 18) { ball.h = c; c.ball = true; } });
+          }
+        }
+        document.getElementById('ls').textContent = `青:🏀${bG}/5`;
+        document.getElementById('rs').textContent = `赤:🏀${rG}/5`;
+        document.getElementById('st').textContent = '🏀 動くリングへシュート！';
+      }
+
+      // 🤖 ロボットファイト防衛戦（四方から迫る敵ロボ群から中央金庫を100秒守り抜け！）
+      if (md === 'robo_def') {
+        window._roboSurviveFrames++;
+        const remSec = Math.max(0, Math.ceil((3300 - window._roboSurviveFrames) / 33));
+        const safeObj = sf.at(0);
+
+        if (window._roboSurviveFrames % 110 === 0) {
+          const corners = new Array(
+            new Array(350, 350),
+            new Array(2850, 350),
+            new Array(350, 1730),
+            new Array(2850, 1730)
+          );
+          const pt = corners.at(Math.floor(Math.random() * corners.length));
+          const isBig = window._roboSurviveFrames > 1650 && Math.random() < 0.35;
+          const robo = mk(pt.at(0), pt.at(1), isBig ? '#dc2626' : '#f97316', 'red', false, isBig ? 'ttn' : 'asn', 0, 0, new Array('dmg', 'spd'), isBig ? '🤖大型強襲ロボ' : '🤖突撃ロボ', isBig ? 8 : 5, '', true, 0);
+          if (isBig) { robo.r = 28; robo.mhp = 650; robo.hp = 650; }
+          ch.push(robo);
+        }
+
+        // 敵ロボが中央金庫に近づいたら金庫へ攻撃
+        if (safeObj && tmr % 30 === 0) {
+          ch.forEach(e => {
+            if (e && e.tm === 'red' && !e.dead && Math.hypot(e.x - safeObj.x, e.y - safeObj.y) < 110) {
+              safeObj.hp -= 35;
+              spawnPtc(safeObj.x, safeObj.y, '#ef4444', 6, 4);
+            }
+          });
+        }
+
+        document.getElementById('ls').textContent = `金庫HP:${safeObj ? Math.max(0, safeObj.hp) : 0}`;
+        document.getElementById('rs').textContent = `残り:${remSec}秒`;
+        document.getElementById('st').textContent = '🤖 100秒間金庫を守り抜け！';
+
+        if (safeObj && safeObj.hp <= 0) { end('ロボット軍団に金庫を破壊された...💀'); return; }
+        if (remSec <= 0) {
+          sv.cn = (sv.cn || 0) + 300; sv.bling = (sv.bling || 0) + 150;
+          end('🤖 ロボットファイト防衛成功！大勝利！👑');
+          return;
+        }
+      }
+    }
+    _origUpdNewModesC();
+  };
+
+  // バスケットボール＆ゴールリング描画
+  const _origDrwBasket = drw;
+  drw = function() {
+    _origDrwBasket();
+    if (!play || md !== 'basket') return;
+    const hp = window._basketHoop;
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // 青リング・赤リング描画
+    new Array({ x: hp.bx, y: hp.by, c: '#38bdf8' }, { x: hp.rx, y: hp.ry, c: '#ff6b6b' }).forEach(r => {
+      ctx.beginPath(); ctx.arc(r.x, r.y, 40, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = r.c; ctx.stroke();
+      ctx.font = '22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🧺', r.x, r.y);
+    });
+
+    if (ball) {
+      ctx.font = '24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🏀', ball.x, ball.y);
+    }
+    ctx.restore();
+  };
+})();
+// =========================================================
+// ▼ v12.0 アルティメット大型アップデート【第2回 / 全3回】 ▼
+// （E:アドベンチャー15ステージ / F:覚醒スキルツリー / G:2vs2デュオバトロワ / H:錬金合成所）
+// =========================================================
+(function applyUpdateV12_0_Part2() {
+  // -------------------------------------------------------
+  // E. ストーリー＆ボス攻略「🗺️ アドベンチャー（全15ステージ）」
+  // -------------------------------------------------------
+  const advStages = Array.from({ length: 15 }, (_, i) => {
+    const num = i + 1;
+    const isBoss = num % 5 === 0;
+    const bossPool = new Array('glm', 'draco2', 'mech_odin');
+    const stgPool  = new Array('arena', 'bush', 'ruins', 'magma', 'cyber');
+    return {
+      num,
+      title: isBoss ? `👹 STAGE ${num}【エリアボス戦】` : `⚔️ STAGE ${num}・試練の戦場`,
+      stg: stgPool.at(i % stgPool.length) || 'arena',
+      enemyCnt: isBoss ? 3 : Math.min(5, 2 + Math.floor(num / 3)),
+      enemyLv: Math.min(11, 2 + Math.floor(num * 0.7)),
+      isBoss,
+      bossKey: isBoss ? bossPool.at(Math.floor(num / 5) - 1) : null,
+      cn: 150 + num * 40,
+      bling: 80 + num * 20
+    };
+  });
+
+  const advScr = document.createElement('div');
+  advScr.id = 's-adv';
+  advScr.className = 'scr';
+  advScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#fde047;font-size:16px;">🗺️ アドベンチャー（全15ステージ制覇モード）</h3>` +
+    `<div id="adv-stat" style="font-size:11px;color:#38bdf8;margin-bottom:6px;"></div>` +
+    `<div id="adv-list" class="help-box" style="max-height:54vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(advScr);
+
+  window.openAdventure = function() {
+    if (!sv.advClear) sv.advClear = {};
+    const clearedCnt = Object.keys(sv.advClear).length;
+    document.getElementById('adv-stat').textContent = `クリア進捗: ${clearedCnt} / 15 ステージ制覇！（エリアボス撃破で豪華ジュエル報酬！）`;
+
+    const box = document.getElementById('adv-list');
+    box.innerHTML = advStages.map(st => {
+      const unlocked = st.num === 1 || !!sv.advClear[st.num - 1];
+      const cleared  = !!sv.advClear[st.num];
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px;border-bottom:1px solid #475569;opacity:${unlocked ? '1' : '0.5'};background:${st.isBoss ? 'rgba(239,68,68,0.16)' : 'transparent'};">` +
+        `<div><b style="color:${st.isBoss ? '#ff6b6b' : '#fde047'};font-size:12px;">${st.title}</b> ${cleared ? '⭐⭐⭐' : ''}<br>` +
+        `<span style="font-size:10px;color:#cbd5e1;">敵Lv.${st.enemyLv} ｜ 初回報酬: 🪙${st.cn} ＋ 💎${st.bling}</span></div>` +
+        `<button class="sm" style="background:${unlocked ? '#4ade80' : '#334155'};color:${unlocked ? '#000' : '#fff'};margin:0;" onclick="launchAdvStage(${st.num})">${unlocked ? (cleared ? '▶ 再挑戦' : '▶ 出撃！') : '🔒未開放'}</button>` +
+      `</div>`;
+    }).join('');
+    go('s-adv');
+  };
+
+  window.launchAdvStage = function(num) {
+    const st = advStages.find(x => x.num === num);
+    if (!st) return;
+    if (st.num > 1 && !(sv.advClear && sv.advClear[st.num - 1])) {
+      alert(`先に STAGE ${st.num - 1} をクリアしてください！`);
+      return;
+    }
+    window._curAdvStage = st;
+    md = 'adv_stage';
+    stg = st.stg;
+    go('g-scr'); play = true; reset();
+  };
+
+  const _origResetAdv = reset;
+  reset = function() {
+    _origResetAdv();
+    if (md !== 'adv_stage' || !window._curAdvStage) return;
+    const st = window._curAdvStage;
+    const pCol = skk === 'char_m' ? '#ff3f34' : (skins[skk] ? skins[skk].col : '#0abde3');
+    const ks = Object.keys(C).filter(k => !new Array('suramaru_god', 'banana_god', 'suramaru_bat').includes(k) && !C[k].isEventChar && !k.startsWith('cus_'));
+    const rk = () => ks.at(Math.floor(Math.random() * ks.length)) || 'bal';
+
+    ch = new Array();
+    pl = mk(450, 1040, pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm);
+    ch.push(pl);
+
+    for (let i = 0; i < st.enemyCnt; i++) {
+      const isBossUnit = st.isBoss && i === 0 && st.bossKey;
+      const eKey = isBossUnit ? st.bossKey : rk();
+      const en = mk(2550, 520 + i * 320, isBossUnit ? '#dc2626' : '#ff6b6b', 'red', false, eKey, 0, 0, new Array('dmg', 'shd'), isBossUnit ? `👹ボス:${C[eKey].n}` : `衛兵${i + 1}`, st.enemyLv);
+      if (isBossUnit) { en.r = 32; en.mhp = Math.round(en.mhp * 2.8); en.hp = en.mhp; }
+      ch.push(en);
+    }
+  };
+
+  const _origHitAdv = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitAdv(att, tgt, raw);
+    if (wasAlive && tgt && tgt.dead && md === 'adv_stage' && window._curAdvStage) {
+      if (tgt.isP) {
+        end(`💀 STAGE ${window._curAdvStage.num} 敗退...`);
+        return;
+      }
+      const remRed = ch.filter(c => c && c.tm === 'red' && !c.dead).length;
+      if (remRed === 0) {
+        const st = window._curAdvStage;
+        if (!sv.advClear) sv.advClear = {};
+        const firstTime = !sv.advClear[st.num];
+        sv.advClear[st.num] = true;
+        if (firstTime) {
+          sv.cn = (sv.cn || 0) + st.cn;
+          sv.bling = (sv.bling || 0) + st.bling;
+        }
+        save();
+        end(`🎉 STAGE ${st.num} クリア！⭐⭐⭐${firstTime ? `（初回報酬 +${st.cn}🪙 +${st.bling}💎）` : ''}`);
+      }
+    }
+  };
+
+  const _origUpdAdv = upd;
+  upd = function() {
+    _origUpdAdv();
+    if (play && !over && md === 'adv_stage' && window._curAdvStage) {
+      const remRed = ch.filter(c => c && c.tm === 'red' && !c.dead).length;
+      document.getElementById('ls').textContent = `STAGE ${window._curAdvStage.num}`;
+      document.getElementById('rs').textContent = `残敵:${remRed}体`;
+      document.getElementById('st').textContent = '🗺️ 敵を全滅させろ！';
+    }
+  };
+
+  // -------------------------------------------------------
+  // F. キャラ別「🌳 覚醒スキルツリー（潜在能力解放）」
+  // -------------------------------------------------------
+  const treeNodes = new Array(
+    { id: 'hp15',  name: '❤️ 最大HP +15%',      costCn: 350, costBling: 100 },
+    { id: 'atk12', name: '⚔️ 攻撃力 +12%',      costCn: 400, costBling: 120 },
+    { id: 'spd10', name: '👟 移動速度 +10%',    costCn: 450, costBling: 150 },
+    { id: 'ult30', name: '⚡ 開幕ウルト +35%',  costCn: 600, costBling: 200 }
+  );
+
+  window.unlockCharSkillNode = function(ckey, nodeId) {
+    if (!sv.skillTree) sv.skillTree = {};
+    if (!sv.skillTree[ckey]) sv.skillTree[ckey] = {};
+    if (sv.skillTree[ckey][nodeId]) return;
+    const nd = treeNodes.find(x => x.id === nodeId);
+    if (!nd) return;
+    if ((sv.cn || 0) < nd.costCn || (sv.bling || 0) < nd.costBling) {
+      alert(`素材が足りません！（必要: 🪙${nd.costCn} / 💎${nd.costBling}）`);
+      return;
+    }
+    sv.cn -= nd.costCn;
+    sv.bling -= nd.costBling;
+    sv.skillTree[ckey][nodeId] = true;
+    save();
+    uiChar();
+    alert(`🌳「${C[ckey].n}」の潜在能力【${nd.name}】を解放しました！`);
+  };
+
+  const _origResetTree = reset;
+  reset = function() {
+    _origResetTree();
+    if (!pl || !sv.skillTree || !sv.skillTree[pl.k]) return;
+    const t = sv.skillTree[pl.k];
+    if (t.hp15)  { pl.mhp = Math.round(pl.mhp * 1.15); pl.hp = pl.mhp; }
+    if (t.atk12) { pl.mul *= 1.12; }
+    if (t.spd10) { pl.s *= 1.10; }
+    if (t.ult30) { pl.ul = Math.min(100, (pl.ul || 0) + 35); }
+  };
+
+  const _origUiCharTree = uiChar;
+  uiChar = function() {
+    _origUiCharTree();
+    const det = document.getElementById('det');
+    if (!det || det.innerHTML.includes('unlockCharSkillNode')) return;
+    const ownedMap = (sv.skillTree && sv.skillTree[ck]) || {};
+    const btns = treeNodes.map(nd => {
+      const has = !!ownedMap[nd.id];
+      return `<button class="sm" style="margin:1px;padding:2px 6px;font-size:9px;background:${has ? '#4ade80' : '#1e293b'};color:${has ? '#000' : '#fff'};border:1px solid #38bdf8;" onclick="unlockCharSkillNode('${ck}','${nd.id}')">${has ? '✔' + nd.name : nd.name + `(🪙${nd.costCn}/💎${nd.costBling})`}</button>`;
+    }).join('');
+    det.insertAdjacentHTML('beforeend',
+      `<div style="margin-top:4px;padding-top:4px;border-top:1px solid #334155;">` +
+        `<div style="font-size:10px;color:#4ade80;font-weight:bold;">🌳 潜在能力スキルツリー（永続強化）</div>` +
+        `<div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:2px;">${btns}</div>` +
+      `</div>`
+    );
+  };
+
+  // -------------------------------------------------------
+  // G. 2vs2 デュオバトルロイヤル（相方生存で10秒後復活！）
+  // -------------------------------------------------------
+  Object.assign(modeNames, {
+    duo_br: '👯 デュオバトロワ (2人×5チーム)'
+  });
+
+  const s2GridDuo = document.querySelector('#s2 .g4');
+  if (s2GridDuo && !s2GridDuo.innerHTML.includes("setMd('duo_br')")) {
+    s2GridDuo.insertAdjacentHTML('beforeend',
+      `<div class="crd" style="border-color:#4ade80;" onclick="setMd('duo_br')">👯 デュオバトロワ<br><span style="font-size:9px;color:#4ade80;">相方生存で復活</span></div>`
+    );
+  }
+
+  const _origResetDuo = reset;
+  reset = function() {
+    _origResetDuo();
+    if (md !== 'duo_br') return;
+    ch = new Array(); bx = new Array();
+    const pCol = skk === 'char_m' ? '#ff3f34' : (skins[skk] ? skins[skk].col : '#0abde3');
+    const ks = Object.keys(C).filter(k => !new Array('suramaru_god', 'banana_god', 'suramaru_bat').includes(k) && !C[k].isEventChar && !k.startsWith('cus_'));
+    const rk = () => ks.at(Math.floor(Math.random() * ks.length)) || 'bal';
+
+    const teamSpawns = new Array(
+      new Array([300, 300], [380, 340]),
+      new Array([2900, 300], [2820, 340]),
+      new Array([300, 1780], [380, 1740]),
+      new Array([2900, 1780], [2820, 1740]),
+      new Array([1600, 240], [1680, 240])
+    );
+
+    teamSpawns.forEach((pair, tIdx) => {
+      const tmId = 'duo_' + tIdx;
+      if (tIdx === 0) {
+        pl = mk(pair.at(0).at(0), pair.at(0).at(1), pCol, tmId, true, ck, gi, si, sv.gr, sv.nm);
+        const ally = mk(pair.at(1).at(0), pair.at(1).at(1), '#38bdf8', tmId, false, rk(), 0, 0, new Array('spd', 'dmg'), '相棒パートナー', getLv(ck));
+        ch.push(pl, ally);
+      } else {
+        const col = `hsl(${tIdx * 72}, 80%, 58%)`;
+        ch.push(
+          mk(pair.at(0).at(0), pair.at(0).at(1), col, tmId, false, rk(), 0, 0, new Array('spd', 'dmg')),
+          mk(pair.at(1).at(0), pair.at(1).at(1), col, tmId, false, rk(), 0, 0, new Array('dmg', 'shd'))
+        );
+      }
+    });
+
+    for (let i = 0; i < 18; i++) {
+      bx.push({ x: 450 + Math.random() * 2300, y: 320 + Math.random() * 1440, hp: 90 });
+    }
+  };
+
+  const _origHitDuo = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitDuo(att, tgt, raw);
+    if (wasAlive && tgt && tgt.dead && md === 'duo_br' && !tgt.isClone) {
+      cb.push({ x: tgt.x, y: tgt.y });
+      const mateAlive = ch.some(c => c && c !== tgt && c.tm === tgt.tm && !c.dead && !c.isClone);
+      if (mateAlive) {
+        tgt.rsp = 330; // 相方が生きていれば10秒（330F）後に復活！
+        if (tgt.isP) addLog('⏳ 相方が生き残っている！10秒後に復活します！');
+      } else {
+        const aliveTeams = new Set(ch.filter(c => c && !c.dead && !c.isClone).map(c => c.tm));
+        if (tgt.tm === 'duo_0') {
+          end(`👯 デュオバトロワ敗退...（${aliveTeams.size + 1}位）`, aliveTeams.size + 1);
+        } else if (aliveTeams.size === 1 && aliveTeams.has('duo_0')) {
+          end('👑 デュオバトロワ 1位ドン勝達成！🎉', 1);
+        }
+      }
+    }
+  };
+
+  const _origUpdDuo = upd;
+  upd = function() {
+    if (play && !over && md === 'duo_br') {
+      gas = Math.min(920, gas + 0.22);
+      ch.forEach(c => {
+        if (c && c.dead && !c.isClone && c.rsp > 0) {
+          const mate = ch.find(m => m && m !== c && m.tm === c.tm && !m.dead && !m.isClone);
+          if (!mate) {
+            c.rsp = 0; // 相方も倒れたらチーム全滅確定
+          } else {
+            c.rsp--;
+            if (c.rsp <= 0) {
+              c.dead = false;
+              c.hp = c.mhp;
+              c.x = mate.x + 28;
+              c.y = mate.y;
+              c.shd = 99;
+              pp.push({ x: c.x, y: c.y - 30, t: '👯相方から復活!!', l: 40, c: '#4ade80' });
+            }
+          }
+        }
+      });
+      const aliveTeams = new Set(ch.filter(c => c && !c.dead && !c.isClone).map(c => c.tm));
+      document.getElementById('ls').textContent = `⚡${pl ? pl.pwr : 0}`;
+      document.getElementById('rs').textContent = `残チーム:${aliveTeams.size}/5`;
+      document.getElementById('st').textContent = '👯 デュオバトロワ！';
+    }
+    _origUpdDuo();
+  };
+
+  // -------------------------------------------------------
+  // H. 錬金合成所（⚗️ 通貨・素材を合成して上位レアや限定報酬を生成）
+  // -------------------------------------------------------
+  const alchScr = document.createElement('div');
+  alchScr.id = 's-alchemy';
+  alchScr.className = 'scr';
+  alchScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#e056fd;font-size:16px;">⚗️ 錬金合成所（アイテム＆上位レア錬成）</h3>` +
+    `<div id="alch-bal" style="font-size:11px;color:#fde047;margin-bottom:6px;"></div>` +
+    `<div id="alch-list" class="help-box" style="max-height:54vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(alchScr);
+
+  const alchemyRecipes = new Array(
+    { id: 'al_bling', name: '💎 ジュエルチップ +400 錬成', desc: '材料: 🪙コイン 600枚', run: () => { if ((sv.cn || 0) < 600) return false; sv.cn -= 600; sv.bling = (sv.bling || 0) + 400; return '💎 ジュエルチップ +400 を錬成しました！'; } },
+    { id: 'al_cred',  name: '💠 クレジット +180 錬成',     desc: '材料: ⚡PP 250 ＋ 🪙コイン 300', run: () => { if ((sv.pp || 0) < 250 || (sv.cn || 0) < 300) return false; sv.pp -= 250; sv.cn -= 300; sv.cred = (sv.cred || 0) + 180; return '💠 クレジット +180 を錬成しました！'; } },
+    { id: 'al_lr',    name: '🌈 未所持LRスキン確定錬成',   desc: '材料: 💎ジュエルチップ 3,500', run: () => { if ((sv.bling || 0) < 3500) return false; const pool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === 'LR' && !skins[k].isEvent); if (pool.length === 0) return false; sv.bling -= 3500; const p = pool.at(Math.floor(Math.random() * pool.length)); sv.sk.push(p); return `🌈 LRスキン「${skins[p].n}」を錬成しました！`; } },
+    { id: 'al_ulr',   name: '💠 未所持ULRスキン確定錬成',  desc: '材料: 💎ジュエルチップ 7,500 ＋ 🪙コイン 2,000', run: () => { if ((sv.bling || 0) < 7500 || (sv.cn || 0) < 2000) return false; const pool = Object.keys(skins).filter(k => !sv.sk.includes(k) && skins[k].rar === 'ULR' && !skins[k].isEvent && k !== 'banana'); if (pool.length === 0) return false; sv.bling -= 7500; sv.cn -= 2000; const p = pool.at(Math.floor(Math.random() * pool.length)); sv.sk.push(p); return `💠 究極ULRスキン「${skins[p].n}」を錬成しました！`; } }
+  );
+
+  window.openAlchemy = function() {
+    document.getElementById('alch-bal').textContent = `所持素材: 🪙${(sv.cn || 0).toLocaleString()} ｜ ⚡${(sv.pp || 0).toLocaleString()} ｜ 💎${(sv.bling || 0).toLocaleString()}`;
+    document.getElementById('alch-list').innerHTML = alchemyRecipes.map((r, idx) =>
+      `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #475569;">` +
+        `<div><b style="color:#fde047;font-size:12px;">${r.name}</b><br><span style="font-size:10px;color:#cbd5e1;">${r.desc}</span></div>` +
+        `<button class="sm" style="background:#e056fd;color:#fff;margin:0;padding:6px 12px;" onclick="craftAlchemy(${idx})">⚗️ 錬成する</button>` +
+      `</div>`
+    ).join('');
+    go('s-alchemy');
+  };
+
+  window.craftAlchemy = function(idx) {
+    const r = alchemyRecipes.at(idx);
+    if (!r) return;
+    const res = r.run();
+    if (!res) {
+      alert('素材が足りないか、対象スキンをすでに全種類所持しています！');
+      return;
+    }
+    save();
+    openAlchemy();
+    alert(`⚗️ 錬金大成功！\n${res}`);
+  };
+})();
+// =========================================================
+// ▼ v12.0 アルティメット大型アップデート【第3回 / 全3回（最終回）】 ▼
+// （I:ブロウラータウン拠点開発 / J:合体神話キャラ10体 / K:ダイナミック天候 / L:実況テロップ＆ハイライト）
+// =========================================================
+(function applyUpdateV12_0_Part3() {
+  // -------------------------------------------------------
+  // I. ブロウラータウン（🏰 拠点ビルド＆時間経過資源生産）
+  // -------------------------------------------------------
+  const townFacilities = new Array(
+    { id: 'mint',  name: '🪙 コイン造幣局',     unit: '🪙/分', baseRate: 8,  baseCost: 400 },
+    { id: 'lab',   name: '⚡ パワー研究所',     unit: '⚡/分', baseRate: 4,  baseCost: 450 },
+    { id: 'mine',  name: '💎 ジュエル採掘場',   unit: '💎/分', baseRate: 5,  baseCost: 600 },
+    { id: 'arena', name: '💠 クレジット神殿',   unit: '💠/分', baseRate: 2,  baseCost: 800 }
+  );
+
+  function ensureTownState() {
+    if (!sv.town || typeof sv.town !== 'object') {
+      sv.town = { lastCollect: Date.now(), lv: { mint: 1, lab: 1, mine: 1, arena: 1 } };
+    }
+    if (!sv.town.lv) sv.town.lv = { mint: 1, lab: 1, mine: 1, arena: 1 };
+    if (!sv.town.lastCollect) sv.town.lastCollect = Date.now();
+  }
+  ensureTownState();
+
+  function calcTownPending() {
+    ensureTownState();
+    const mins = Math.min(720, Math.max(0, (Date.now() - sv.town.lastCollect) / 60000)); // 最大12時間分まで蓄積
+    const lv = sv.town.lv;
+    return {
+      mins: Math.floor(mins),
+      cn:    Math.floor(mins * 8 * (lv.mint || 1)),
+      pp:    Math.floor(mins * 4 * (lv.lab || 1)),
+      bling: Math.floor(mins * 5 * (lv.mine || 1)),
+      cred:  Math.floor(mins * 2 * (lv.arena || 1))
+    };
+  }
+
+  const townScr = document.createElement('div');
+  townScr.id = 's-town';
+  townScr.className = 'scr';
+  townScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#fde047;font-size:16px;">🏰 ブロウラータウン（拠点ビルド＆自動資源生産）</h3>` +
+    `<div id="town-pending" style="font-size:11px;color:#4ade80;margin-bottom:6px;"></div>` +
+    `<div id="town-list" class="help-box" style="max-height:50vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(townScr);
+
+  window.openBrawlerTown = function() {
+    ensureTownState();
+    const pend = calcTownPending();
+    const totalPending = pend.cn + pend.pp + pend.bling + pend.cred;
+
+    document.getElementById('town-pending').innerHTML =
+      `蓄積時間: <b>${pend.mins}分</b> ｜ 未回収: 🪙${pend.cn} ⚡${pend.pp} 💎${pend.bling} 💠${pend.cred} ` +
+      `<button class="sm" style="background:${totalPending > 0 ? '#4ade80' : '#334155'};color:${totalPending > 0 ? '#000' : '#fff'};margin-left:4px;padding:4px 10px;" onclick="collectTownResources()">🎁 すべて回収する！</button>`;
+
+    document.getElementById('town-list').innerHTML = townFacilities.map(f => {
+      const curLv = sv.town.lv[f.id] || 1;
+      const upCost = f.baseCost * curLv;
+      const rateNow = f.baseRate * curLv;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #475569;">` +
+        `<div><b style="color:#fde047;font-size:12px;">${f.name} (Lv.${curLv}/10)</b><br>` +
+        `<span style="font-size:10px;color:#38bdf8;">生産速度: +${rateNow} ${f.unit} → 次Lv: +${f.baseRate * (curLv + 1)} ${f.unit}</span></div>` +
+        (curLv < 10
+          ? `<button class="sm" style="background:#f59e0b;color:#000;margin:0;padding:5px 10px;" onclick="upgradeTownFacility('${f.id}')">⬆強化 (🪙${upCost.toLocaleString()})</button>`
+          : `<span style="color:#4ade80;font-size:11px;font-weight:bold;">MAX</span>`) +
+      `</div>`;
+    }).join('');
+    go('s-town');
+  };
+
+  window.collectTownResources = function() {
+    const pend = calcTownPending();
+    if (pend.cn + pend.pp + pend.bling + pend.cred <= 0) {
+      alert('まだ資源が溜まっていません！（1分経過するごとに自動で生産されます）');
+      return;
+    }
+    sv.cn    = (sv.cn || 0) + pend.cn;
+    sv.pp    = (sv.pp || 0) + pend.pp;
+    sv.bling = (sv.bling || 0) + pend.bling;
+    sv.cred  = (sv.cred || 0) + pend.cred;
+    sv.town.lastCollect = Date.now();
+    save();
+    openBrawlerTown();
+    alert(`🏰 ブロウラータウンの生産資源を回収しました！\n🪙+${pend.cn} ｜ ⚡+${pend.pp} ｜ 💎+${pend.bling} ｜ 💠+${pend.cred}`);
+  };
+
+  window.upgradeTownFacility = function(fId) {
+    ensureTownState();
+    const f = townFacilities.find(x => x.id === fId);
+    if (!f) return;
+    const curLv = sv.town.lv[fId] || 1;
+    if (curLv >= 10) return;
+    const cost = f.baseCost * curLv;
+    if ((sv.cn || 0) < cost) {
+      alert(`コインが足りません！（必要: 🪙${cost.toLocaleString()}）`);
+      return;
+    }
+    sv.cn -= cost;
+    sv.town.lv[fId] = curLv + 1;
+    save();
+    openBrawlerTown();
+  };
+
+  // -------------------------------------------------------
+  // J. 神話級（MYTHIC）合体進化キャラクター10体実装
+  // -------------------------------------------------------
+  const fusionRecipes = new Array(
+    { id: 'fus_01', n: '🔮【神話合体】炎竜帝イグニス・ドラコ', mat1: 'amb', mat2: 'drc', costBling: 1200, hp: 310, s: 4.3, d: 34, r: 54, p: 4, sp: 0.14, b: 2, am: 4, rs: 1.4, t: 'fire', tr: 'life', ut: 'nuke', ds: '【神話合体】アンバー×ドラコ融合！8連業火ブレス＆命中回復/全画面メテオ大爆発', g: new Array('周囲炎の輪', 'HP70回復'), gk: new Array('fring', 'heal70'), u: new Array('炎上延長', '攻撃+5'), uk: new Array('fire2', 'atk5') },
+    { id: 'fus_02', n: '🔮【神話合体】影雷忍カゼ・ライジン',   mat1: 'kaz', mat2: 'rjn', costBling: 1200, hp: 215, s: 5.0, d: 32, r: 44, p: 3, sp: 0.10, b: 2, am: 4, rs: 1.5, t: 'dashatk', tr: 'initg', ut: 'storm', ds: '【神話合体】カゼ×ライジン融合！最速5.0＆Lv1ガジェ5回/雷撃ストーム', g: new Array('4秒透明', 'ダッシュ'), gk: new Array('invis', 'dash'), u: new Array('速度UP', '攻撃+5'), uk: new Array('spd', 'atk5') },
+    { id: 'fus_03', n: '🔮【神話合体】紅蓮吸血鬼モーティス・エドガー', mat1: 'mrt', mat2: 'edg', costBling: 1200, hp: 245, s: 4.8, d: 33, r: 38, p: 2, sp: 0.08, b: 2, am: 4, rs: 1.45, t: 'dashatk', tr: 'life', ut: 'drain', ds: '【神話合体】モーティス×エドガー融合！4連吸血突進斬り/生命吸収デスビーム', g: new Array('全リロード', '半減盾'), gk: new Array('rldall', 'shd'), u: new Array('撃破時全回復', '速度UP'), uk: new Array('killfull', 'spd') },
+    { id: 'fus_04', n: '🔮【神話合体】極光狙撃神パイパー・マンディ', mat1: 'ppr', mat2: 'mnd', costBling: 1200, hp: 175, s: 4.0, d: 48, r: 78, p: 1, sp: 0, b: 2, am: 4, rs: 1.25, t: 'ray_pierce', tr: 'snip', ut: 'beam', ds: '【神話合体】パイパー×マンディ融合！最長射程78＆壁貫通2連レーザー/極太砲', g: new Array('後方ジャンプ', '威力+25弾'), gk: new Array('bjump', 'pow25'), u: new Array('射程UP', '攻撃+5'), uk: new Array('rng', 'atk5') },
+    { id: 'fus_05', n: '🔮【神話合体】絶対零度スパイク・ルー',   mat1: 'spk2', mat2: 'lou', costBling: 1200, hp: 210, s: 4.1, d: 28, r: 56, p: 3, sp: 0.10, b: 1, am: 4, rs: 1.3, t: 'split', tr: 'water', ut: 'slowfield', ds: '【神話合体】スパイク×ルー融合！水上歩行＆3連6分裂氷針/絶対零度減速場', g: new Array('冷気爆発', 'HP70回復'), gk: new Array('nova', 'heal70'), u: new Array('爆風拡大', '停止延長'), uk: new Array('big', 'stn2') }
+  );
+
+  fusionRecipes.forEach(f => {
+    C[f.id] = Object.assign({ isMythicFusion: true, _tankBuffed: true, _rebalancedV2: true }, f);
+  });
+  if (typeof generateAllCharSkins === 'function') generateAllCharSkins();
+
+  const fusScr = document.createElement('div');
+  fusScr.id = 's-fusion';
+  fusScr.className = 'scr';
+  fusScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#00f2fe;font-size:16px;">🔮 神話合体ラボ（キャラ同士の限界突破融合）</h3>` +
+    `<div style="font-size:11px;color:#fde047;margin-bottom:6px;">2体のベースキャラを所持＋ジュエルチップで最強の合体進化キャラを解放！</div>` +
+    `<div id="fus-list" class="help-box" style="max-height:54vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(fusScr);
+
+  window.openFusionLab = function() {
+    const unl = sv.unlocked || new Array();
+    document.getElementById('fus-list').innerHTML = fusionRecipes.map(f => {
+      const owned = unl.includes(f.id);
+      const has1  = unl.includes(f.mat1);
+      const has2  = unl.includes(f.mat2);
+      const n1    = C[f.mat1] ? C[f.mat1].n : f.mat1;
+      const n2    = C[f.mat2] ? C[f.mat2].n : f.mat2;
+      const ready = !owned && has1 && has2 && (sv.bling || 0) >= f.costBling;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #475569;background:${owned ? 'rgba(74,222,128,0.14)' : 'transparent'};">` +
+        `<div style="padding-right:6px;"><b style="color:#00f2fe;font-size:12px;">${f.n}</b><br>` +
+        `<span style="font-size:10px;color:#cbd5e1;">素材: ${has1 ? '✔' : '🔒'}${n1} ＋ ${has2 ? '✔' : '🔒'}${n2} ＋ 💎${f.costBling}</span><br>` +
+        `<span style="font-size:9px;color:#fde047;">${f.ds}</span></div>` +
+        `<button class="sm" style="background:${owned ? '#2ecc71' : (ready ? '#00f2fe' : '#334155')};color:${(owned || ready) ? '#000' : '#fff'};margin:0;white-space:nowrap;" onclick="craftFusionChar('${f.id}')">${owned ? '✔装備する' : `🔮合体(💎${f.costBling})`}</button>` +
+      `</div>`;
+    }).join('');
+    go('s-fusion');
+  };
+
+  window.craftFusionChar = function(fId) {
+    const f = fusionRecipes.find(x => x.id === fId);
+    if (!f) return;
+    if (!sv.unlocked) sv.unlocked = new Array('bal', 'shg', 'snp');
+    if (sv.unlocked.includes(fId)) {
+      ck = fId; skk = 'def'; save(); openFusionLab();
+      alert(`✨ 合体進化キャラ「${f.n}」を装備しました！`);
+      return;
+    }
+    if (!sv.unlocked.includes(f.mat1) || !sv.unlocked.includes(f.mat2)) {
+      alert(`ベースとなる2体のキャラクターを先にスターロード等で解放してください！`);
+      return;
+    }
+    if ((sv.bling || 0) < f.costBling) {
+      alert(`ジュエルチップが足りません！（必要: 💎${f.costBling}）`);
+      return;
+    }
+    sv.bling -= f.costBling;
+    sv.unlocked.push(fId);
+    ck = fId; skk = 'def';
+    save(); openFusionLab();
+    alert(`🎉 神話合体成功！！\n「${f.n}」が誕生しました！`);
+  };
+
+  // -------------------------------------------------------
+  // K. リアルタイム天候システム（☀️晴れ・⛈️豪雨雷鳴・❄️吹雪・☄️流星群）
+  // -------------------------------------------------------
+  const weatherTypes = new Array(
+    { id: 'sunny',  name: '☀️ 快晴',     tint: null },
+    { id: 'rain',   name: '⛈️ 豪雨雷鳴', tint: 'rgba(14, 116, 144, 0.16)' },
+    { id: 'snow',   name: '❄️ 猛吹雪',   tint: 'rgba(224, 242, 254, 0.22)' },
+    { id: 'meteor', name: '☄️ 流星群',   tint: 'rgba(88, 28, 135, 0.18)' }
+  );
+  window._curWeather = weatherTypes.at(0);
+
+  const _origResetWeather = reset;
+  reset = function() {
+    _origResetWeather();
+    window._curWeather = weatherTypes.at(Math.floor(Math.random() * weatherTypes.length));
+    if (window._curWeather.id !== 'sunny') {
+      addLog(`🌦️ 今回の天候：【${window._curWeather.name}】が発生中！`);
+    }
+  };
+
+  const _origUpdWeather = upd;
+  upd = function() {
+    if (play && !over && window._curWeather) {
+      const w = window._curWeather;
+      if (w.id === 'rain' && tmr % 150 === 0) {
+        const lx = 500 + Math.random() * 2200, ly = 350 + Math.random() * 1380;
+        spawnPtc(lx, ly, '#fde047', 16, 8);
+        ch.forEach(c => { if (c && !c.dead && Math.hypot(c.x - lx, c.y - ly) < 120) hit(null, c, 25); });
+      } else if (w.id === 'meteor' && tmr % 30 === 0) {
+        ch.forEach(c => { if (c && !c.dead && c.ul < 100) c.ul = Math.min(100, c.ul + 1.5); });
+      } else if (w.id === 'snow' && tmr % 60 === 0) {
+        ch.forEach(c => { if (c && !c.dead) c.slw = Math.max(c.slw || 0, 20); });
+      }
+    }
+    _origUpdWeather();
+  };
+
+  const _origDrwWeather = drw;
+  drw = function() {
+    _origDrwWeather();
+    if (!play || !window._curWeather || !window._curWeather.tint) return;
+    ctx.save();
+    ctx.fillStyle = window._curWeather.tint;
+    ctx.fillRect(0, 0, 800, 520);
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // L. バトル実況テロップ ＆ MVPベストハイライト記録
+  // -------------------------------------------------------
+  window._firstBloodDone = false;
+  window._castBanner = { txt: '', t: 0 };
+
+  const _origResetCast = reset;
+  reset = function() {
+    _origResetCast();
+    window._firstBloodDone = false;
+    window._castBanner = { txt: '', t: 0 };
+  };
+
+  const _origHitCast = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitCast(att, tgt, raw);
+    if (wasAlive && tgt && tgt.dead && !tgt.isClone && att) {
+      if (!window._firstBloodDone) {
+        window._firstBloodDone = true;
+        window._castBanner = { txt: `🎙️ FIRST BLOOD!! ${att.nm} が先制撃破！`, t: 85 };
+      } else if ((att.matchKills || 0) >= 4) {
+        window._castBanner = { txt: `🎙️ UNSTOPPABLE!! ${att.nm} が ${att.matchKills}連続無双中！`, t: 75 };
+      }
+    }
+  };
+
+  const _origDrwCast = drw;
+  drw = function() {
+    _origDrwCast();
+    if (!play || !window._castBanner || window._castBanner.t <= 0) return;
+    window._castBanner.t--;
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.fillRect(190, 42, 420, 26);
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(190, 42, 420, 26);
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(window._castBanner.txt, 400, 55);
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // ★ ハンバーガーメニュー（☰）へ今回追加した全大型施設へのボタンを追加
+  // -------------------------------------------------------
+  const drawer12 = document.getElementById('bs-drawer');
+  if (drawer12 && !drawer12.innerHTML.includes('openAdventure')) {
+    const menuBtns12 =
+      `<button class="sm" style="background:linear-gradient(135deg,#fde047,#f59e0b);color:#000;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openAdventure()">🗺️ アドベンチャー (全15面)</button>` +
+      `<button class="sm" style="background:linear-gradient(135deg,#38bdf8,#0284c7);color:#fff;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openBrawlLeague()">🏆 ブロスタリーグ昇格戦</button>` +
+      `<button class="sm" style="background:linear-gradient(135deg,#4ade80,#16a34a);color:#000;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openBrawlerTown()">🏰 ブロウラータウン (拠点開発)</button>` +
+      `<button class="sm" style="background:linear-gradient(135deg,#00f2fe,#7c3aed);color:#fff;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openFusionLab()">🔮 神話合体ラボ (融合進化)</button>` +
+      `<button class="sm" style="background:linear-gradient(135deg,#e056fd,#be2edd);color:#fff;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openAlchemy()">⚗️ 錬金合成所 (上位レア錬成)</button>`;
+    if (drawer12.children.item(1)) {
+      drawer12.children.item(1).insertAdjacentHTML('afterend', menuBtns12);
+    }
+  }
+
+  // -------------------------------------------------------
+  // ★ バージョンを v12.0 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v12.0';
+  const v12_0Items = new Array(
+    '🗺️【アドベンチャーモード（全15ステージ）】エリアボス戦を含む全15ステージの1人用キャンペーンを追加！',
+    '🏆【ブロスタリーグ昇格戦】ブロンズ〜マスターの7段階リーグ昇格報酬ロードを実装！',
+    '⚡【ハイパーチャージ覚醒フォーム変身】HC発動中にキャラが巨大化＆紫炎の聖翼オーラへ進化し専用カットインが出現！',
+    '🏀【新大型モード3種】「🏀ブロウラーバスケット」「🤖ロボットファイト防衛戦」「👯2vs2デュオバトロワ（相方生存で復活）」を追加！',
+    '🏰【ブロウラータウン＆錬金合成所】時間経過でコイン・PP・ジュエル・クレジットを自動生産する拠点ビルドと、上位レアを錬成できる錬金所を実装！',
+    '🔮【神話合体ラボ＆潜在能力スキルツリー】キャラ同士の合体進化キャラと、Lv.11後の永続スキルツリー強化を追加！',
+    '🌦️【リアルタイム天候＆実況テロップ】快晴・豪雨雷鳴・猛吹雪・流星群の天候変化と、先制撃破・無双実況テロップを実装！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'MAJOR UPDATE', v12_0Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} アルティメット大型アップデート（全12大システム実装）`,
+      date: 'NEW',
+      items: v12_0Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
