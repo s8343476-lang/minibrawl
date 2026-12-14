@@ -17634,7 +17634,551 @@ openEvent = function() {
     ));
   }
 })();
+// =========================================================
+// ▼ v10.6 本家ブロスタ仕様「3種のバフィー（ガジェ・スタパ・ハイパー）」実装 ▼
+// =========================================================
+(function implementBrawlStarsBuffies() {
+  // 1. 本家ブロスタ準拠の3種類のバフィー定義
+  const buffieDefs = new Array(
+    {
+      key: 'gad',
+      name: '🟢 ガジェットバフィー',
+      short: 'ガジェバフィー',
+      col: '#2ecc71',
+      costCn: 300,
+      costPp: 150,
+      desc: 'ガジェット使用時に追加効果（HP+35回復・移動加速・弾薬+1）が発動！'
+    },
+    {
+      key: 'star',
+      name: '🟡 スターバフィー',
+      short: 'スタパバフィー',
+      col: '#fde047',
+      costCn: 400,
+      costPp: 200,
+      desc: 'スターパワー強化！通常攻撃の火力+12% ＆ 自然治癒の開始が早くなる！'
+    },
+    {
+      key: 'hyper',
+      name: '🟣 ハイパーバフィー',
+      short: 'ハイパーバフィー',
+      col: '#e056fd',
+      costCn: 500,
+      costPp: 250,
+      desc: 'ハイパーチャージ時間が+2秒延長 ＆ HC発動中はHPが毎秒自動回復！'
+    }
+  );
 
+  function ensureBuffieSave() {
+    if (!sv.bfyOwn || typeof sv.bfyOwn !== 'object') sv.bfyOwn = {};
+    if (!sv.bfyEq  || typeof sv.bfyEq  !== 'object') sv.bfyEq  = {};
+  }
+  ensureBuffieSave();
+
+  window.getCharEquippedBuffie = function(ckey) {
+    ensureBuffieSave();
+    return sv.bfyEq[ckey] || '';
+  };
+
+  window.toggleCharBuffie = function(ckey, bKey) {
+    ensureBuffieSave();
+    if (!sv.bfyOwn[ckey]) sv.bfyOwn[ckey] = {};
+    const def = buffieDefs.find(b => b.key === bKey);
+    if (!def) return;
+
+    // すでに解放済みなら装備切替（同じものを押すと外す）
+    if (sv.bfyOwn[ckey][bKey]) {
+      sv.bfyEq[ckey] = (sv.bfyEq[ckey] === bKey) ? '' : bKey;
+      save();
+      uiChar();
+      return;
+    }
+
+    // 未解放ならコイン＆PPを消費して解放＆即装備
+    if ((sv.cn || 0) < def.costCn || (sv.pp || 0) < def.costPp) {
+      alert(`バフィーの解放素材が足りません！\n必要：🪙${def.costCn} / ⚡PP:${def.costPp}`);
+      return;
+    }
+    sv.cn -= def.costCn;
+    sv.pp -= def.costPp;
+    sv.bfyOwn[ckey][bKey] = true;
+    sv.bfyEq[ckey] = bKey;
+    save();
+    uiChar();
+    alert(`💎「${C[ckey].n}」の【${def.name}】を解放＆装備しました！\n${def.desc}`);
+  };
+
+  // 2. キャラ編集画面（#s3）に「💎 バフィー（3種解放＆装備）」パネルを追加
+  const _origUiCharBuffies = uiChar;
+  uiChar = function() {
+    _origUiCharBuffies();
+    ensureBuffieSave();
+
+    const s3 = document.getElementById('s3');
+    const g4 = s3 ? s3.querySelector('.g4') : null;
+    if (!s3 || !g4) return;
+
+    let bfyPanel = document.getElementById('s3-buffie-panel');
+    if (!bfyPanel) {
+      bfyPanel = document.createElement('div');
+      bfyPanel.id = 's3-buffie-panel';
+      bfyPanel.style.cssText = 'width:100%;background:#0f172a;border:2px solid #00f2fe;border-radius:8px;padding:6px;margin-top:5px;text-align:center;';
+      g4.parentElement.insertBefore(bfyPanel, g4.nextSibling);
+    }
+
+    // 一覧モード（#s3.mode-list）のときは非表示、キャラタップ後の編集モード（#s3.mode-edit）のときだけ表示
+    bfyPanel.style.display = s3.classList.contains('mode-list') ? 'none' : 'block';
+
+    const eq = sv.bfyEq[ck] || '';
+    const ownedMap = sv.bfyOwn[ck] || {};
+    const curDef = buffieDefs.find(b => b.key === eq);
+
+    const btnsHtml = buffieDefs.map(b => {
+      const isOwned = !!ownedMap[b.key];
+      const isEq = (eq === b.key);
+      const bg = isEq ? b.col : (isOwned ? '#1e293b' : '#334155');
+      const col = isEq ? '#0f172a' : '#fff';
+      const label = isEq ? `✔装備中:${b.short}` : (isOwned ? `${b.short}(装備)` : `🔓${b.short}(🪙${b.costCn}/⚡${b.costPp})`);
+      return `<button class="sm" style="flex:1;margin:0;padding:5px 4px;font-size:10px;background:${bg};color:${col};border:1.5px solid ${b.col};" onclick="toggleCharBuffie('${ck}','${b.key}')">${label}</button>`;
+    }).join('');
+
+    bfyPanel.innerHTML =
+      `<div style="font-size:11px;font-weight:bold;color:#00f2fe;margin-bottom:4px;">💎 バフィー（装備中: ${curDef ? curDef.name : 'なし'}）</div>` +
+      `<div style="display:flex;gap:4px;justify-content:center;">${btnsHtml}</div>` +
+      `<div style="font-size:10px;color:#cbd5e1;margin-top:3px;">${curDef ? curDef.desc : '※3種類のバフィーから1つ解放・装備してバトルで常時強化！'}</div>`;
+  };
+
+  // 3. バトル画面右下の旧アクティブ「バフィー/覚醒」ボタンは本家仕様に合わせて非表示化
+  const oldBbBtn = document.getElementById('bb');
+  if (oldBbBtn) oldBbBtn.style.display = 'none';
+
+  // 4. バトル開始時に装備中のバフィー（または通信対戦Lv11時はランダム/装備バフィー）をキャラに付与
+  const _origResetBuffies = reset;
+  reset = function() {
+    _origResetBuffies();
+    if (!Array.isArray(ch)) return;
+    ch.forEach(c => {
+      if (!c) return;
+      if (c.isP) {
+        c.eqBuffie = window.getCharEquippedBuffie(c.k);
+      } else if (md === 'online' || (c.lv >= 11 && Math.random() < 0.4)) {
+        const keys = new Array('gad', 'star', 'hyper');
+        c.eqBuffie = keys.at(Math.floor(Math.random() * keys.length)) || '';
+      } else {
+        c.eqBuffie = '';
+      }
+    });
+  };
+
+  // 5. 各バフィーのバトル中効果を発動！
+  // ① 🟢ガジェットバフィー：ガジェット使用時に HP+35回復 ＋ 移動速度UP ＋ 弾薬+1
+  const _origGadBuffie = gad;
+  gad = function(c) {
+    const prevGd = c ? (c.gd || 0) : 0;
+    _origGadBuffie(c);
+    if (c && !c.dead && c.gd < prevGd && c.eqBuffie === 'gad') {
+      c.hp = Math.min(c.mhp, c.hp + 35);
+      c.spdB = Math.max(c.spdB || 0, 90);
+      c.am = Math.min(c.mam, c.am + 1);
+      spawnPtc(c.x, c.y, '#2ecc71', 14, 5);
+      pp.push({ x: c.x, y: c.y - 38, t: '🟢ガジェバフィー発動!(+35回復&加速)', l: 38, c: '#2ecc71' });
+    }
+  };
+
+  // ② 🟡スターバフィー：与ダメージ +12%
+  const _origHitBuffie = hit;
+  hit = function(att, tgt, raw) {
+    if (att && att.eqBuffie === 'star' && tgt && !tgt.dead && tgt.tm !== att.tm && raw > 0) {
+      raw = Math.round(raw * 1.12);
+    }
+    _origHitBuffie(att, tgt, raw);
+  };
+
+  // ③ 🟣ハイパーバフィー：ハイパーチャージ発動時間 +2秒（+66F）延長
+  const _origHcBuffie = hc;
+  hc = function(c) {
+    const wasActive = c ? (c.hct > 0) : false;
+    _origHcBuffie(c);
+    if (c && !wasActive && c.hct > 0 && c.eqBuffie === 'hyper') {
+      c.hct += 66;
+      pp.push({ x: c.x, y: c.y - 42, t: '🟣ハイパーバフィー!(時間延長&自動回復)', l: 42, c: '#e056fd' });
+    }
+  };
+
+  // ②スターバフィーの自然治癒短縮 ＆ ③ハイパーバフィーのHC中毎秒回復
+  const _origUpdBuffie = upd;
+  upd = function() {
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c || c.dead) return;
+        if (c.eqBuffie === 'star' && c.hd > 110) {
+          c.hd = 110; // 自然回復が始まるまでの待ち時間を短縮
+        }
+        if (c.eqBuffie === 'hyper' && c.hct > 0 && tmr % 30 === 0 && c.hp < c.mhp) {
+          c.hp = Math.min(c.mhp, c.hp + Math.max(8, Math.round(c.mhp * 0.08)));
+        }
+      });
+    }
+    _origUpdBuffie();
+  };
+
+  // 6. バフィー装備中のキャラの足元に専用ダイヤマーク（💎）オーラを描画
+  const _origDrwBuffieBadge = drw;
+  drw = function() {
+    _origDrwBuffieBadge();
+    if (!play || !Array.isArray(ch)) return;
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    ch.forEach(c => {
+      if (!c || c.dead || !c.eqBuffie) return;
+      const al = (curMd === 'royale' || curMd === 'color_br' || curMd === 'duel') ? c.isP : (pl ? c.tm === pl.tm : c.tm === 'blue');
+      if (!al && inB(c) && !(pl && (hasGr(pl, 'vis') || pl.visT > 0))) return;
+
+      const bCol = c.eqBuffie === 'gad' ? '#2ecc71' : (c.eqBuffie === 'star' ? '#fde047' : '#e056fd');
+      ctx.fillStyle = bCol;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+
+      // 足元の左下にバフィーのダイヤ結晶アイコンを表示
+      const bx = c.x - c.r * 0.7;
+      const by = c.y + c.r + 5;
+      ctx.beginPath();
+      ctx.moveTo(bx, by - 5);
+      ctx.lineTo(bx + 4, by);
+      ctx.lineTo(bx, by + 5);
+      ctx.lineTo(bx - 4, by);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    ctx.restore();
+  };
+
+  // ★バージョンを v10.6 へ自動更新＆「📢 新ギミック・アプデ」一覧に追記
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion('v10.6', 'NEW', new Array(
+      '💎【本家ブロスタ仕様「3種のバフィー」実装】キャラごとに3種類のバフィー（🟢ガジェットバフィー / 🟡スターバフィー / 🟣ハイパーバフィー）を解放＆装備可能に！',
+      '🟢【ガジェットバフィー】ガジェット使用時に HP+35回復・移動加速・弾薬+1 が追加発動！',
+      '🟡【スターバフィー】通常攻撃の与ダメージ+12% ＆ 自然治癒の開始時間を短縮！',
+      '🟣【ハイパーバフィー】ハイパーチャージの持続時間+2秒延長 ＆ HC発動中はHPが毎秒自動回復！'
+    ));
+  }
+})();
+
+
+// =========================================================
+// ▼ v10.7 3vs3勝敗バグ修正・遊び方古いv6.0消去・パス減速・エイム式ガジェ追加 ▼
+// =========================================================
+(function applyUpdateV10_7() {
+  // 1. 画像の「遊び方・新要素ガイド」から古い「v6.0 新システム＆ギミック」の項目を消去して最新化
+  const helpScr = document.getElementById('s-help');
+  if (helpScr) {
+    const h3 = helpScr.querySelector('h3');
+    if (h3) h3.textContent = '📖 遊び方・操作ガイド';
+    const box = helpScr.querySelector('.help-box');
+    if (box) {
+      box.innerHTML =
+        `<h4>🎮 基本操作</h4>` +
+        `【スマホ・タブレット】<br>` +
+        `・左下スティック：移動（草むらで透明化／水上歩行キャラは水の上も移動可能！）<br>` +
+        `・攻撃 / 必殺ボタン：タップで自動照準、ドラッグで好きな方向に狙い撃ち！<br>` +
+        `・ガジェ（緑）/ HC（紫）：Lv.5 / Lv.11で解放（エイム型ガジェットはドラッグで方向指定可能！）<br>` +
+        `【PC操作】<br>` +
+        `・WASD / 矢印キー：移動 ｜ 左クリック：攻撃 ｜ 右クリック / Space：必殺技<br>` +
+        `・Eキー：ガジェット ｜ Qキー：ハイパーチャージ`;
+    }
+  }
+
+  // 2. 3vs3等で「赤チームの勝利！」でもプレイヤーが勝ち判定になってしまうバグを完全修正
+  function isPlayerActuallyWinner(txt, rank) {
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'royale' || curMd === 'color_br') {
+      return typeof rank === 'number' && rank <= 3;
+    }
+    const myTm = (pl && pl.tm) ? pl.tm : 'blue';
+    // 敵チーム（赤チーム等）の勝利・敗退・力尽きたメッセージなら確実に負け
+    if (txt.includes('敗北') || txt.includes('敗退') || txt.includes('力尽きた') || txt.includes('引き分け')) {
+      return false;
+    }
+    if (myTm === 'blue') {
+      if (txt.includes('赤チーム') || txt.includes('赤の') || txt.includes('赤王')) return false;
+      return txt.includes('青チーム') || txt.includes('青の') || txt.includes('討伐') || txt.includes('制覇') || txt.includes('1位');
+    } else {
+      if (txt.includes('青チーム') || txt.includes('青の') || txt.includes('青王')) return false;
+      return txt.includes('赤チーム') || txt.includes('赤の') || txt.includes('討伐') || txt.includes('制覇') || txt.includes('1位');
+    }
+  }
+
+  const _origEndWinFix = end;
+  end = function(txt, rank) {
+    const wasOver = over;
+    const prevT = sv.t || 0;
+    const prevC = (sv.c && sv.c[ck]) || 0;
+    const prevWins = (sv.st && sv.st.wins) || 0;
+    const prevStreak = (sv.st && sv.st.streak) || 0;
+    const prevRk = sv.rkPt || 0;
+    const prevXp = sv.psXp || 0;
+
+    _origEndWinFix(txt, rank);
+
+    if (!wasOver) {
+      const realWin = isPlayerActuallyWinner(txt, rank);
+      // 元の end() が「勝利」の文字だけで誤って勝ち処理していた場合、負けデータへ正しく補正する
+      if (!realWin && txt.includes('勝利')) {
+        const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+        const tier = Math.floor(prevC / 100);
+        const lossTrp = -Math.min(12, 4 + tier);
+        const nextC = Math.max(0, prevC + lossTrp);
+
+        if (sv.st) {
+          sv.st.wins = prevWins;
+          sv.st.streak = 0;
+        }
+        if (md === 'ranked') {
+          const rkLoss = -Math.min(30, Math.floor(prevRk / 80) + 10);
+          sv.rkPt = Math.max(0, prevRk + rkLoss);
+        } else {
+          sv.c[ck] = nextC;
+          sv.t = Math.max(0, prevT + lossTrp);
+        }
+        // 負けた分の勝利スタドロ誤加算も戻す
+        if (sv.dailySd && sv.dailySd.wins > 0) sv.dailySd.wins--;
+        save();
+
+        // リザルト画面の表示も「敗北」表示へ正しく書き換え
+        msg.innerHTML = msg.innerHTML
+          .replace(/🎉 勝利/g, '💀 敗北')
+          .replace(/\+\d+🏆/g, `${lossTrp}🏆`);
+      }
+
+      // 3. ブロスタパスの進みを遅く調整（勝利:+35XP / 敗北:+12XP に減速）
+      if (md !== 'ranked') {
+        const xpAdjust = realWin ? -25 : -13; // 元の +60 / +25 から差し引いて +35 / +12 にする
+        sv.psXp = Math.max(prevXp, (sv.psXp || 0) + xpAdjust);
+        save();
+      }
+    }
+  };
+
+  // ブロスタパスの必要XPを 1ティアあたり 100XP → 300XP（全50ティア = 15,000XP）に調整
+  const _origGetPassBonusSlow = getPassBonusCount;
+  getPassBonusCount = function() {
+    const xp = sv.psXp || 0;
+    const maxReq = 50 * 300; // 15,000 XP
+    if (xp < maxReq) return { totalEarned: 0, claimed: sv.psBonusClaimed || 0, avail: 0, nextIn: maxReq - xp };
+    const extraXp = xp - maxReq;
+    const totalEarned = Math.floor(extraXp / 400) + 1;
+    const claimed = sv.psBonusClaimed || 0;
+    const avail = Math.max(0, totalEarned - claimed);
+    const nextIn = 400 - (extraXp % 400);
+    return { totalEarned, claimed, avail, nextIn };
+  };
+
+  const _origOpenPassSlow = openPass;
+  openPass = function() {
+    _origOpenPassSlow();
+    const xp = sv.psXp || 0;
+    const curTier = Math.min(50, Math.floor(xp / 300) + 1);
+    const bInfo = getPassBonusCount();
+    const infoEl = document.getElementById('ps-info');
+    if (infoEl) {
+      infoEl.innerHTML = `現在ティア: <b>Tier ${curTier} / 50</b> ｜ 累計XP: <b>${xp} XP</b>（1ティア = 300 XP）`;
+    }
+    // ティア一覧の必要XP表記と解放判定を 300XP 基準に更新
+    const plEl = document.getElementById('pass-list');
+    if (plEl && Array.isArray(passTiers50)) {
+      Array.from(plEl.children).forEach((row, idx) => {
+        if (idx === 0) return; // 先頭の無限ボーナスカードはスキップ
+        const pt = passTiers50.at(idx - 1);
+        if (!pt) return;
+        const reqXp = (pt.tier - 1) * 300;
+        const unlocked = xp >= reqXp;
+        const claimed = !!(sv.psDone && sv.psDone[pt.tier]);
+        const spanEl = row.querySelector('span');
+        if (spanEl) spanEl.textContent = `(${reqXp} XP)`;
+        const btn = row.querySelector('button');
+        if (btn) {
+          btn.style.background = claimed ? '#576574' : (unlocked ? '#4ade80' : '#334155');
+          btn.style.color = (unlocked && !claimed) ? '#000' : '#fff';
+          btn.textContent = claimed ? '✔受取済' : (unlocked ? '🎁受取！' : '🔒未到達');
+          btn.onclick = () => {
+            if (!unlocked || claimed) return;
+            sv.psDone[pt.tier] = true;
+            const ex = grantSinglePassTier50(pt);
+            save();
+            openPass();
+            alert(`🎫 Tier ${pt.tier} 報酬を受け取りました！\n${pt.n}${ex}`);
+          };
+        }
+      });
+    }
+  };
+
+  const _origApplyPrefsPassSlow = applyPrefs;
+  applyPrefs = function() {
+    _origApplyPrefsPassSlow();
+    const xp = sv.psXp || 0;
+    const tier = Math.min(50, Math.floor(xp / 300) + 1);
+    const bInfo = getPassBonusCount();
+    const ptEl = document.getElementById('bs-pass-tier');
+    const pbEl = document.getElementById('bs-pass-bar');
+    if (ptEl) {
+      ptEl.textContent = xp >= 15000
+        ? `Tier 50 MAX (♾️次まで${bInfo.nextIn}XP)`
+        : `Tier ${tier}/50 (${xp % 300}/300)`;
+    }
+    if (pbEl) {
+      pbEl.style.width = xp >= 15000
+        ? `${Math.round(((400 - bInfo.nextIn) / 400) * 100)}%`
+        : `${Math.round(((xp % 300) / 300) * 100)}%`;
+    }
+  };
+
+  // 4. 通常攻撃のように方向を狙って撃てる「エイム発射型ガジェット」3種を追加！
+  const aimGadgets = {
+    aim_snipe:   '🎯貫通スナイプ弾(狙い撃ち)',
+    aim_cluster: '💣壁越しクラスター爆弾(狙い撃ち)',
+    aim_freeze:  '❄️氷結ショック弾(狙い撃ち)'
+  };
+
+  // 一部キャラのガジェットに新しい「狙い撃ちガジェット」を割り当て
+  if (C.bal)  { C.bal.g  = new Array('🎯貫通スナイプ弾', '弾薬+2');       C.bal.gk  = new Array('aim_snipe', 'ammo'); }
+  if (C.snp)  { C.snp.g  = new Array('🎯貫通スナイプ弾', '後方ジャンプ'); C.snp.gk  = new Array('aim_snipe', 'bjump'); }
+  if (C.thr)  { C.thr.g  = new Array('💣壁越しクラスター爆弾', '4秒透明'); C.thr.gk = new Array('aim_cluster', 'invis'); }
+  if (C.ice)  { C.ice.g  = new Array('❄️氷結ショック弾', '半減盾');       C.ice.gk  = new Array('aim_freeze', 'shd'); }
+  if (C.clt)  { C.clt.g  = new Array('全リロード', '🎯貫通スナイプ弾');   C.clt.gk  = new Array('rldall', 'aim_snipe'); }
+  if (C.dyn)  { C.dyn.g  = new Array('💣壁越しクラスター爆弾', '後方ジャンプ'); C.dyn.gk = new Array('aim_cluster', 'bjump'); }
+
+  // マイキャラ作成画面のガジェット選択肢にも追加
+  if (typeof mkGadNames !== 'undefined') Object.assign(mkGadNames, aimGadgets);
+  new Array('mk-g1', 'mk-g2').forEach(selId => {
+    const sel = document.getElementById(selId);
+    if (sel && !sel.innerHTML.includes('aim_snipe')) {
+      Object.keys(aimGadgets).forEach(k => {
+        const opt = document.createElement('option');
+        opt.value = k;
+        opt.textContent = aimGadgets[k];
+        sel.appendChild(opt);
+      });
+    }
+  });
+
+  // ガジェットボタン（#bg）も通常・ウルトボタンと同じようにドラッグで狙い撃ちできるようにする
+  const bgBtn = document.getElementById('bg');
+  if (bgBtn && !bgBtn.dataset.aimBound) {
+    bgBtn.dataset.aimBound = '1';
+    let sx = 0, sy = 0, moved = false, tid = null;
+    bgBtn.addEventListener('touchstart', e => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const t = e.changedTouches.item(0);
+      tid = t.identifier; sx = t.clientX; sy = t.clientY;
+      moved = false; ms.mv = false; ms.aim = true; ms.u = false;
+      const a = aim(pl);
+      ms.ang = Math.atan2(a.y - pl.y, a.x - pl.x);
+      ms.x = pl.x + Math.cos(ms.ang) * 240;
+      ms.y = pl.y + Math.sin(ms.ang) * 240;
+    }, { capture: true, passive: false });
+
+    bgBtn.addEventListener('touchmove', e => {
+      e.preventDefault();
+      for (let t of e.changedTouches) {
+        if (t.identifier === tid) {
+          const dx = t.clientX - sx, dy = t.clientY - sy;
+          if (Math.hypot(dx, dy) > 8) {
+            moved = true; ms.mv = true;
+            ms.ang = Math.atan2(dy, dx);
+            ms.x = pl.x + Math.cos(ms.ang) * 240;
+            ms.y = pl.y + Math.sin(ms.ang) * 240;
+          }
+        }
+      }
+    }, { capture: true, passive: false });
+
+    const endBg = e => {
+      e.preventDefault();
+      for (let t of e.changedTouches) {
+        if (t.identifier === tid) {
+          tid = null; ms.aim = false;
+          if (!play || over) return;
+          if (!moved) {
+            const a = aim(pl);
+            ms.ang = Math.atan2(a.y - pl.y, a.x - pl.x);
+          }
+          ms.x = pl.x + Math.cos(ms.ang) * 240;
+          ms.y = pl.y + Math.sin(ms.ang) * 240;
+          gad(pl);
+        }
+      }
+    };
+    bgBtn.addEventListener('touchend', endBg, { capture: true, passive: false });
+    bgBtn.addEventListener('touchcancel', endBg, { capture: true, passive: false });
+  }
+
+  // エイム発射型ガジェットの弾発射処理
+  const _origGadAimFire = gad;
+  gad = function(c) {
+    if (!c || c.dead || over || (c.lv < 5 && c.c.tr !== 'initg') || c.gd <= 0) return;
+    const gk = gdKey(c);
+
+    if (gk === 'aim_snipe' || gk === 'aim_cluster' || gk === 'aim_freeze') {
+      if (md === 'online' && netRole === 'guest' && c.isP) {
+        sendNet({ t: 'in', slot: mySlot, gd: true });
+        return;
+      }
+      c.gd--;
+      if (c.isP) document.getElementById('gh').textContent = 'ガジェ:' + c.gd;
+      const tx = c.isP ? ms.x : (aim(c).x);
+      const ty = c.isP ? ms.y : (aim(c).y);
+      const ang = Math.atan2(ty - c.y, tx - c.x);
+      c.inv = 0;
+
+      if (gk === 'aim_snipe') {
+        bl.push({
+          x: c.x + Math.cos(ang) * 24, y: c.y + Math.sin(ang) * 24, sx: c.x, sy: c.y,
+          vx: Math.cos(ang) * 16, vy: Math.sin(ang) * 16,
+          r: 10, d: Math.round(52 * c.mul), sh: c, isU: true, isH: false,
+          lob: true, prc: true, hel: false, fir: false, slw: false, stn: false, chn: false, psn: false, splt: false, slash: false, l: 48
+        });
+        pp.push({ x: c.x, y: c.y - 26, t: '🎯貫通スナイプ発射!', l: 30, c: '#38bdf8' });
+      } else if (gk === 'aim_cluster') {
+        bl.push({
+          x: c.x + Math.cos(ang) * 24, y: c.y + Math.sin(ang) * 24, sx: c.x, sy: c.y,
+          vx: Math.cos(ang) * 11, vy: Math.sin(ang) * 11,
+          r: 12, d: Math.round(44 * c.mul), sh: c, isU: true, isH: false,
+          lob: true, prc: false, hel: false, fir: true, slw: false, stn: false, chn: false, psn: false, splt: true, slash: false, l: 42
+        });
+        pp.push({ x: c.x, y: c.y - 26, t: '💣クラスター爆弾発射!', l: 30, c: '#ff9f43' });
+      } else if (gk === 'aim_freeze') {
+        for (let i = -1; i <= 1; i++) {
+          const fa = ang + i * 0.14;
+          bl.push({
+            x: c.x + Math.cos(fa) * 24, y: c.y + Math.sin(fa) * 24, sx: c.x, sy: c.y,
+            vx: Math.cos(fa) * 13, vy: Math.sin(fa) * 13,
+            r: 8, d: Math.round(26 * c.mul), sh: c, isU: false, isH: false,
+            lob: false, prc: false, hel: false, fir: false, slw: true, stn: true, chn: false, psn: false, splt: false, slash: false, l: 38
+          });
+        }
+        pp.push({ x: c.x, y: c.y - 26, t: '❄️氷結ショック弾発射!', l: 30, c: '#48dbfb' });
+      }
+      return;
+    }
+
+    _origGadAimFire(c);
+  };
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion('v10.7', 'NEW', new Array(
+      '🛠️【3vs3勝敗判定バグ修正】赤チームが勝ったときにプレイヤー側も勝利扱いになる不具合を修正！',
+      '🎯【エイム発射型ガジェット追加】ガジェボタンをドラッグで狙って撃てる「🎯貫通スナイプ弾」「💣壁越しクラスター爆弾」「❄️氷結ショック弾」を追加！',
+      '🎫【ブロスタパス進行速度調整】1ティア=300XPに変更し、じっくりパスを進められるように調整！'
+    ));
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
