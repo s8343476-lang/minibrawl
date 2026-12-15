@@ -23783,6 +23783,116 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v13.6 🍔 キル時「マック最高！」セリフ ＆ ビッグマック・ポテト・シェイク飛び散り演出 ▼
+// =========================================================
+(function applyUpdateV13_6_McKillExplosion() {
+  window._mcKillDropItems = new Array();
+
+  const mcCharKeys = new Array('mc_bigmac', 'mc_fries', 'mc_shake');
+  const mcSkinKeys = new Array('mc_sk_bigmac', 'mc_sk_fries', 'mc_sk_flurry');
+
+  function isMcDonaldSetup(c) {
+    if (!c) return false;
+    if (mcCharKeys.includes(c.k)) return true;
+    if (c.sk && mcSkinKeys.includes(c.sk)) return true;
+    return false;
+  }
+
+  // 1. 敵をキルした瞬間に「マック最高！」発言 ＆ 相手から🍔🍟🥤を放出
+  const _origHitMcDrop = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitMcDrop(att, tgt, raw);
+
+    if (wasAlive && tgt && tgt.dead && isMcDonaldSetup(att)) {
+      // ① 自分の頭上に「マック最高！」の吹き出しを表示
+      att.chat = '🍔 マック最高！';
+      att.ct = 130;
+      pp.push({ x: att.x, y: att.y - 46, t: '🍔 マック最高！ 🍟', l: 55, c: '#fde047' });
+      if (att.isP && typeof addLog === 'function') {
+        addLog(`🍔 ${att.nm}: 「マック最高！」`);
+      }
+
+      // ② 倒れた相手の位置から「ビッグマック(🍔)・ポテト(🍟)・シェイク(🥤)」が12個飛び散る！
+      const foodIcons = new Array('🍔', '🍟', '🥤');
+      for (let i = 0; i < 12; i++) {
+        const ang = (Math.PI * 2 / 12) * i + (Math.random() - 0.5) * 0.25;
+        const spd = 4.5 + Math.random() * 5.5;
+        window._mcKillDropItems.push({
+          x: tgt.x,
+          y: tgt.y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 2.2,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 0.28,
+          icon: foodIcons.at(i % 3),
+          size: 20 + Math.floor(Math.random() * 8),
+          l: 48
+        });
+      }
+    }
+  };
+
+  // 2. 飛び散った🍔・🍟・🥤のアニメーション描画（重力でバウンドしながら消える）
+  const _origDrwMcDrop = drw;
+  drw = function() {
+    _origDrwMcDrop();
+    if (!play || !Array.isArray(window._mcKillDropItems) || window._mcKillDropItems.length === 0) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = window._mcKillDropItems.length - 1; i >= 0; i--) {
+      const it = window._mcKillDropItems.at(i);
+      it.x += it.vx;
+      it.y += it.vy;
+      it.vy += 0.22; // ふわっと放物線を描いて飛び散る重力
+      it.vx *= 0.96;
+      it.rot += it.vrot;
+      it.l--;
+
+      if (it.l <= 0) {
+        window._mcKillDropItems.splice(i, 1);
+        continue;
+      }
+
+      ctx.save();
+      ctx.translate(it.x, it.y);
+      ctx.rotate(it.rot);
+      ctx.globalAlpha = Math.min(1, it.l / 15);
+      ctx.font = `${it.size}px sans-serif`;
+      ctx.fillText(it.icon, 0, 0);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  };
+
+  // 3. バージョンを v13.6 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v13.6';
+  const v13_6Items = new Array(
+    '🍔【マックキル特別演出】マクドナルドキャラ（またはマック限定スキン）で敵を倒すと「🍔 マック最高！」と叫び、倒れた相手からビッグマック(🍔)・ポテト(🍟)・シェイク(🥤)が大量に飛び散る演出を追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v13_6Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🍔 キル時「マック最高！」＆フード飛び散り演出追加`,
+      date: 'NEW',
+      items: v13_6Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
