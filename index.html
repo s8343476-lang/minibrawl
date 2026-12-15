@@ -24278,6 +24278,425 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v14.2 3大新機能統合アップデート【第1回 / 全2回】 ▼
+// （⑥ 新モード「🃏 ローグライト・カード乱闘」実装）
+// =========================================================
+(function applyUpdateV14_2_Part1_CardMode() {
+  // 1. モード登録＆公式制限時間（2分30秒）設定
+  Object.assign(modeNames, {
+    card_brawl: '🃏 カード乱闘 (3択強化10キル戦)'
+  });
+  Object.assign(brawlModeTimeLimits, {
+    card_brawl: 33 * 150
+  });
+
+  const s2GridCard = document.querySelector('#s2 .g4');
+  if (s2GridCard && !s2GridCard.innerHTML.includes("setMd('card_brawl')")) {
+    s2GridCard.insertAdjacentHTML('beforeend',
+      `<div class="crd" style="border-color:#e056fd;background:linear-gradient(180deg,#4c1d95,#1e293b) !important;" onclick="setMd('card_brawl')">🃏 カード乱闘<br><span style="font-size:9px;color:#e056fd;">3択強化10キル戦</span></div>`
+    );
+  }
+
+  // 2. ローグライト強化カードプール（全8種）
+  const rogueCardsPool = new Array(
+    { id: 'atk18',  icon: '💥', title: '猛攻の刃',     desc: '攻撃力 +18%',           apply: c => { c.mul *= 1.18; } },
+    { id: 'hp35',   icon: '❤️', title: '巨神の心臓',   desc: '最大HP +35% ＆ 全回復', apply: c => { c.mhp = Math.round(c.mhp * 1.35); c.hp = c.mhp; } },
+    { id: 'spd15',  icon: '👟', title: '疾風のブーツ', desc: '移動速度 +15%',         apply: c => { c.s *= 1.15; } },
+    { id: 'rld25',  icon: '⚡', title: '超速装填',     desc: 'リロード速度 +25%',     apply: c => { c.rs *= 1.25; } },
+    { id: 'vmp40',  icon: '🩸', title: '吸血の牙',     desc: '敵撃破でHP 40%回復',    apply: c => { c._cardVamp = (c._cardVamp || 0) + 0.4; } },
+    { id: 'ult40',  icon: '🌟', title: '必殺の極意',   desc: '攻撃時ウルト+15%追加',  apply: c => { c._cardUlt = (c._cardUlt || 0) + 15; } },
+    { id: 'shd20',  icon: '🛡️', title: '鉄壁の加護',   desc: '受けるダメージ 15%軽減',apply: c => { c._cardDef = Math.min(0.45, (c._cardDef || 0) + 0.15); } },
+    { id: 'regen',  icon: '🌿', title: '不死鳥の再生', desc: '毎秒HP +15 自動回復',   apply: c => { c._cardRegen = (c._cardRegen || 0) + 15; } }
+  );
+
+  // 3. バトル中の3択カード選択オーバーレイUI生成
+  const cardOverlay = document.createElement('div');
+  cardOverlay.id = 'rogue-card-modal';
+  cardOverlay.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(15,23,42,0.88);z-index:99990;flex-direction:column;align-items:center;justify-content:center;padding:12px;';
+  cardOverlay.innerHTML =
+    `<div style="font-size:18px;font-weight:bold;color:#fde047;text-shadow:2px 2px 0 #000;margin-bottom:4px;">🃏 ローグライト強化カードを選択！</div>` +
+    `<div style="font-size:11px;color:#38bdf8;margin-bottom:10px;">1枚タップすると即座に能力が進化してバトル続行！</div>` +
+    `<div id="rogue-card-choices" style="display:flex;gap:8px;width:94vw;max-width:540px;justify-content:center;"></div>`;
+  document.body.appendChild(cardOverlay);
+
+  window._cardPickPaused = false;
+  window._currentCardOptions = new Array();
+
+  window.openRogueCardPicker = function() {
+    if (!play || over || !pl || pl.dead) return;
+    const shuffled = [...rogueCardsPool].sort(() => Math.random() - 0.5);
+    window._currentCardOptions = shuffled.slice(0, 3);
+    window._cardPickPaused = true;
+
+    const box = document.getElementById('rogue-card-choices');
+    box.innerHTML = window._currentCardOptions.map((cdItem, idx) =>
+      `<div onclick="selectRogueCard(${idx})" style="flex:1;cursor:pointer;background:linear-gradient(180deg,#1e293b,#0f172a);border:3px solid #e056fd;border-radius:12px;padding:12px 6px;text-align:center;box-shadow:0 5px 0 #000;">` +
+        `<div style="font-size:32px;margin-bottom:4px;">${cdItem.icon}</div>` +
+        `<div style="font-size:13px;font-weight:bold;color:#fde047;margin-bottom:4px;">${cdItem.title}</div>` +
+        `<div style="font-size:11px;color:#4ade80;font-weight:bold;">${cdItem.desc}</div>` +
+      `</div>`
+    ).join('');
+
+    cardOverlay.style.display = 'flex';
+  };
+
+  window.selectRogueCard = function(idx) {
+    const picked = window._currentCardOptions.at(idx);
+    if (picked && pl) {
+      picked.apply(pl);
+      spawnPtc(pl.x, pl.y, '#e056fd', 20, 7);
+      pp.push({ x: pl.x, y: pl.y - 34, t: `🃏${picked.title} 獲得!`, l: 42, c: '#fde047' });
+      addLog(`🃏 カード強化：【${picked.title}】(${picked.desc}) を獲得！`);
+    }
+    window._cardPickPaused = false;
+    cardOverlay.style.display = 'none';
+  };
+
+  // 4. カード乱闘モードの開始・2キルごとの再抽選・AIの自動カード強化・勝利判定
+  const _origResetCard = reset;
+  reset = function() {
+    _origResetCard();
+    window._cardPickPaused = false;
+    cardOverlay.style.display = 'none';
+    if (md === 'card_brawl') {
+      // AIたちにもランダムで1枚カードを付与して公平化
+      ch.forEach(c => {
+        if (c && !c.isP) {
+          const rnd = rogueCardsPool.at(Math.floor(Math.random() * rogueCardsPool.length));
+          if (rnd) rnd.apply(c);
+        }
+      });
+      setTimeout(() => {
+        if (play && !over && md === 'card_brawl') openRogueCardPicker();
+      }, 350);
+    }
+  };
+
+  const _origHitCard = hit;
+  hit = function(att, tgt, raw) {
+    if (tgt && tgt._cardDef && raw > 0) {
+      raw = Math.round(raw * (1 - tgt._cardDef));
+    }
+    const wasAlive = tgt && !tgt.dead;
+    _origHitCard(att, tgt, raw);
+
+    if (att && !att.dead && att._cardUlt && raw > 0) {
+      att.ul = Math.min(100, (att.ul || 0) + att._cardUlt);
+    }
+
+    if (wasAlive && tgt && tgt.dead && !tgt.isClone) {
+      if (att && !att.dead && att._cardVamp) {
+        att.hp = Math.min(att.mhp, att.hp + Math.round(att.mhp * att._cardVamp));
+      }
+      if (md === 'card_brawl') {
+        tgt.rsp = 120;
+        if (tgt.tm === 'blue') {
+          rB++;
+          if (rB >= 10) { end('赤チームのカード乱闘勝利！🃏'); return; }
+        } else {
+          bB++;
+          if (bB >= 10) { end('青チームのカード乱闘勝利！🃏'); return; }
+        }
+        // プレイヤーが2キルするごとに新しい3択カードを引ける！
+        if (att && att.isP && (att.matchKills || 0) % 2 === 0) {
+          setTimeout(() => openRogueCardPicker(), 200);
+        }
+      }
+    }
+  };
+
+  const _origUpdCard = upd;
+  upd = function() {
+    if (window._cardPickPaused) return; // カード選択中はゲームを一時停止して安全に選べるようにする
+    if (play && !over && md === 'card_brawl') {
+      if (tmr % 33 === 0) {
+        ch.forEach(c => {
+          if (c && !c.dead && c._cardRegen && c.hp < c.mhp) {
+            c.hp = Math.min(c.mhp, c.hp + c._cardRegen);
+          }
+        });
+      }
+      document.getElementById('ls').textContent = `青:🃏${bB}/10`;
+      document.getElementById('rs').textContent = `赤:🃏${rB}/10`;
+      document.getElementById('st').textContent = '🃏 2キルごとにカード進化！';
+
+      const maxF = brawlModeTimeLimits.card_brawl || (33 * 150);
+      if ((window._matchElapsed || 0) >= maxF) {
+        if (bB === rB) end('引き分け（DRAW）！🃏');
+        else end(bB > rB ? `青チームのカード乱闘勝利！(${bB} vs ${rB})🃏` : `赤チームのカード乱闘勝利！(${rB} vs ${bB})🃏`);
+        return;
+      }
+    }
+    _origUpdCard();
+  };
+})();
+// =========================================================
+// ▼ v14.2 3大新機能統合アップデート【第2回 / 全2回（最終回）】 ▼
+// （⑦ オリジナルスキン染色工房 ＋ ⑨ 相棒ミニペット8種同行システム）
+// =========================================================
+(function applyUpdateV14_2_Part2_DyeAndPets() {
+  // -------------------------------------------------------
+  // ⑦ オリジナルスキン「🎨 染色工房（カラー＆弾アイコン自由カスタム）」
+  // -------------------------------------------------------
+  function ensureDyeSkinData() {
+    if (!sv || typeof sv !== 'object') return;
+    if (!sv.customDye || typeof sv.customDye !== 'object') {
+      sv.customDye = { col: '#00f2fe', subCol: '#fde047', icon: '🔥', shape: 'star8' };
+    }
+    const d = sv.customDye;
+    skins.custom_dye = {
+      n: '🎨オリジナル染色スキン(自作)',
+      col: d.col || '#00f2fe',
+      subCol: d.subCol || '#fde047',
+      shape: d.shape || 'star8',
+      rar: 'ULR',
+      icon: d.icon || '🔥',
+      orbitIcon: d.icon || '✨',
+      cost: 0
+    };
+    if (Array.isArray(sv.sk) && !sv.sk.includes('custom_dye')) {
+      sv.sk.push('custom_dye');
+    }
+  }
+  ensureDyeSkinData();
+
+  const dyeScr = document.createElement('div');
+  dyeScr.id = 's-dyestudio';
+  dyeScr.className = 'scr';
+  dyeScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#ff9ff3;font-size:16px;">🎨 スキン染色工房（オリジナルカラー作成）</h3>` +
+    `<div style="font-size:11px;color:#38bdf8;margin-bottom:6px;">全キャラで装備できる自分だけのULR染色スキンを作れます！</div>` +
+    `<div style="width:100%;max-width:440px;background:#0f172a;border:2px solid #ff9ff3;border-radius:10px;padding:10px;text-align:center;">` +
+      `<div id="dye-preview" style="width:66px;height:66px;border-radius:50%;background:#00f2fe;border:4px solid #fde047;margin:0 auto 8px auto;display:flex;align-items:center;justify-content:center;font-size:28px;">🔥</div>` +
+      `<div style="margin-bottom:6px;font-size:12px;">` +
+        `メイン色: <input id="dye-col1" type="color" value="#00f2fe" oninput="updDyePreview()" style="vertical-align:middle;width:48px;height:26px;border:none;border-radius:4px;"> ` +
+        `サブ色: <input id="dye-col2" type="color" value="#fde047" oninput="updDyePreview()" style="vertical-align:middle;width:48px;height:26px;border:none;border-radius:4px;">` +
+      `</div>` +
+      `<div style="margin-bottom:6px;font-size:12px;">オーラ形状: ` +
+        `<select id="dye-shape" onchange="updDyePreview()" style="padding:4px;border-radius:6px;font-weight:bold;">` +
+          `<option value="star8">🌟 八芒星オーラ</option><option value="crown">👑 黄金王冠フレーム</option><option value="angel">👼 天使の聖翼</option><option value="bat">🦇 悪魔の翼</option><option value="shuriken">💠 回転手裏剣</option><option value="gear">⚙️ サイバー歯車</option>` +
+        `</select>` +
+      `</div>` +
+      `<div style="margin-bottom:8px;font-size:12px;">攻撃＆公転アイコン: ` +
+        `<select id="dye-icon" onchange="updDyePreview()" style="padding:4px;border-radius:6px;font-weight:bold;">` +
+          `<option value="🔥">🔥 ファイア</option><option value="❄️">❄️ 氷結晶</option><option value="⚡">⚡ ライトニング</option><option value="🌸">🌸 桜吹雪</option><option value="🍔">🍔 ビッグマック</option><option value="🍟">🍟 ポテト</option><option value="🥤">🥤 シェイク</option><option value="🐉">🐉 ドラゴン</option><option value="💎">💎 ダイヤ</option><option value="👑">👑 王冠</option>` +
+        `</select>` +
+      `</div>` +
+      `<button class="btn" style="margin:0;padding:6px 20px;font-size:14px;" onclick="saveCustomDyeSkin()">🎨 保存して今すぐ装備！</button>` +
+    `</div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(dyeScr);
+
+  window.updDyePreview = function() {
+    const pv = document.getElementById('dye-preview');
+    if (!pv) return;
+    pv.style.background = document.getElementById('dye-col1').value || '#00f2fe';
+    pv.style.borderColor = document.getElementById('dye-col2').value || '#fde047';
+    pv.textContent = document.getElementById('dye-icon').value || '🔥';
+  };
+
+  window.openDyeStudio = function() {
+    ensureDyeSkinData();
+    const d = sv.customDye;
+    document.getElementById('dye-col1').value = d.col || '#00f2fe';
+    document.getElementById('dye-col2').value = d.subCol || '#fde047';
+    document.getElementById('dye-shape').value = d.shape || 'star8';
+    document.getElementById('dye-icon').value = d.icon || '🔥';
+    updDyePreview();
+    go('s-dyestudio');
+  };
+
+  window.saveCustomDyeSkin = function() {
+    sv.customDye = {
+      col: document.getElementById('dye-col1').value || '#00f2fe',
+      subCol: document.getElementById('dye-col2').value || '#fde047',
+      shape: document.getElementById('dye-shape').value || 'star8',
+      icon: document.getElementById('dye-icon').value || '🔥'
+    };
+    ensureDyeSkinData();
+    skk = 'custom_dye';
+    if (sv.eqSkins && ck) sv.eqSkins[ck] = 'custom_dye';
+    save();
+    alert('🎨 オリジナル染色スキンを保存＆装備しました！');
+    go('s1');
+  };
+
+  // -------------------------------------------------------
+  // ⑨ 相棒ミニペット（全8種・援護射撃＆回復サポート）同行システム
+  // -------------------------------------------------------
+  const petCatalog = new Array(
+    { id: 'none',    icon: '🚫', name: 'ペットなし',           cost: 0,    desc: 'ペットを同行させない' },
+    { id: 'slime',   icon: '💚', name: '癒やしスライム',       cost: 300,  desc: '4秒ごとにプレイヤーのHPを +20 回復する' },
+    { id: 'dragon',  icon: '🐉', name: 'ミニドラゴン',         cost: 500,  desc: '2秒ごとに近くの敵へ火炎弾（威力22）を発射する' },
+    { id: 'drone',   icon: '🤖', name: 'メカドローン',         cost: 650,  desc: '1.5秒ごとに近くの敵へ高速レーザー（威力18）を撃つ' },
+    { id: 'fox',     icon: '🦊', name: '妖狐コンコン',         cost: 800,  desc: 'プレイヤーの移動速度を常時 +8% アップさせる' },
+    { id: 'burger',  icon: '🍔', name: 'ミニビッグマック君',   cost: 900,  desc: '【マック限定】4秒ごとにHP+25回復＆移動速度+6%UP' },
+    { id: 'phoenix', icon: '🔥', name: 'ベビーフェニックス',   cost: 1200, desc: '3秒ごとに周囲の敵へ炎弾（威力28）＆HP+15回復' },
+    { id: 'angel',   icon: '👼', name: 'ちびエンジェル',       cost: 1500, desc: '2.5秒ごとにHP+30回復＆ウルトゲージ +4% 補給' }
+  );
+
+  if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+  if (!sv.eqPet) sv.eqPet = 'slime';
+
+  const petScr = document.createElement('div');
+  petScr.id = 's-pets';
+  petScr.className = 'scr';
+  petScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#4ade80;font-size:16px;">🐾 相棒ミニペット編成（バトル同行サポート）</h3>` +
+    `<div id="pet-cur-disp" style="font-size:12px;color:#fde047;margin-bottom:6px;"></div>` +
+    `<div id="pet-list" class="help-box" style="max-height:54vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(petScr);
+
+  window.openPetStudio = function() {
+    if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+    const curObj = petCatalog.find(p => p.id === sv.eqPet) || petCatalog.at(0);
+    document.getElementById('pet-cur-disp').textContent = `現在同行中の相棒: ${curObj.icon} ${curObj.name}（${curObj.desc}）`;
+
+    document.getElementById('pet-list').innerHTML = petCatalog.map(p => {
+      const owned = sv.ownedPets.includes(p.id);
+      const isEq  = sv.eqPet === p.id;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px;border-bottom:1px solid #475569;background:${isEq ? 'rgba(74,222,128,0.16)' : 'transparent'};">` +
+        `<div style="padding-right:6px;"><b style="color:#fde047;font-size:13px;">${p.icon} ${p.name}</b><br><span style="font-size:10px;color:#cbd5e1;">${p.desc}</span></div>` +
+        `<button class="sm" style="background:${isEq ? '#2ecc71' : (owned ? '#38bdf8' : '#f59e0b')};color:#000;margin:0;white-space:nowrap;" onclick="selectOrBuyPet('${p.id}')">${isEq ? '✔同行中' : (owned ? '連れて行く' : `💎${p.cost}`)}</button>` +
+      `</div>`;
+    }).join('');
+    go('s-pets');
+  };
+
+  window.selectOrBuyPet = function(petId) {
+    const p = petCatalog.find(x => x.id === petId);
+    if (!p) return;
+    if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+    if (sv.ownedPets.includes(petId)) {
+      sv.eqPet = petId;
+      save();
+      openPetStudio();
+      return;
+    }
+    if ((sv.bling || 0) < p.cost) {
+      alert(`ジュエルチップが足りません！（必要: 💎${p.cost} / 現在: 💎${sv.bling || 0}）`);
+      return;
+    }
+    sv.bling -= p.cost;
+    sv.ownedPets.push(petId);
+    sv.eqPet = petId;
+    save();
+    openPetStudio();
+    alert(`🐾 新しい相棒ペット「${p.icon} ${p.name}」を仲間にしました！`);
+  };
+
+  // バトル中の相棒ペット位置・能力発動・描画処理
+  window._petPos = { x: 0, y: 0 };
+
+  const _origResetPet = reset;
+  reset = function() {
+    _origResetPet();
+    if (pl) {
+      window._petPos = { x: pl.x - 28, y: pl.y + 24 };
+      if (sv.eqPet === 'fox') pl.s *= 1.08;
+      if (sv.eqPet === 'burger') pl.s *= 1.06;
+    }
+  };
+
+  const _origUpdPet = upd;
+  upd = function() {
+    _origUpdPet();
+    if (!play || over || !pl || pl.dead || !sv.eqPet || sv.eqPet === 'none') return;
+
+    // プレイヤーの少し後ろをなめらかに追従
+    const tx = pl.x - 26;
+    const ty = pl.y + 22 + Math.sin(tmr * 0.15) * 4;
+    window._petPos.x += (tx - window._petPos.x) * 0.18;
+    window._petPos.y += (ty - window._petPos.y) * 0.18;
+
+    const pid = sv.eqPet;
+    // 回復＆補給サポート
+    if ((pid === 'slime' || pid === 'burger') && tmr % 132 === 0 && pl.hp < pl.mhp) {
+      const amt = pid === 'burger' ? 25 : 20;
+      pl.hp = Math.min(pl.mhp, pl.hp + amt);
+      pp.push({ x: window._petPos.x, y: window._petPos.y - 18, t: `+${amt}`, l: 24, c: '#4ade80' });
+    } else if (pid === 'angel' && tmr % 85 === 0) {
+      if (pl.hp < pl.mhp) pl.hp = Math.min(pl.mhp, pl.hp + 30);
+      pl.ul = Math.min(100, (pl.ul || 0) + 4);
+      pp.push({ x: window._petPos.x, y: window._petPos.y - 18, t: '👼癒やし', l: 24, c: '#fde047' });
+    } else if (pid === 'phoenix' && tmr % 100 === 0 && pl.hp < pl.mhp) {
+      pl.hp = Math.min(pl.mhp, pl.hp + 15);
+    }
+
+    // 自動援護射撃（近くの敵へ小さな弾を発射）
+    const shootInterval = pid === 'drone' ? 50 : (pid === 'dragon' ? 66 : (pid === 'phoenix' ? 90 : 0));
+    if (shootInterval > 0 && tmr % shootInterval === 0) {
+      const targetEn = ch.find(e => e && !e.dead && e.tm !== pl.tm && !inB(e) && Math.hypot(e.x - window._petPos.x, e.y - window._petPos.y) < 420);
+      if (targetEn) {
+        const a = Math.atan2(targetEn.y - window._petPos.y, targetEn.x - window._petPos.x);
+        const dmg = pid === 'phoenix' ? 28 : (pid === 'dragon' ? 22 : 18);
+        bl.push({
+          x: window._petPos.x, y: window._petPos.y, sx: window._petPos.x, sy: window._petPos.y,
+          vx: Math.cos(a) * 11, vy: Math.sin(a) * 11,
+          r: 5, d: dmg, sh: pl, isU: false, isH: false,
+          lob: false, prc: false, hel: false, fir: pid !== 'drone', slw: false, stn: false, chn: false, psn: false, splt: false, slash: false, l: 32
+        });
+      }
+    }
+  };
+
+  const _origDrwPet = drw;
+  drw = function() {
+    _origDrwPet();
+    if (!play || over || !pl || pl.dead || !sv.eqPet || sv.eqPet === 'none') return;
+    const petObj = petCatalog.find(p => p.id === sv.eqPet);
+    if (!petObj) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ctx.font = '18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(petObj.icon, window._petPos.x, window._petPos.y);
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // ★ ハンバーガーメニュー（☰）へ「🎨 スキン染色工房」＆「🐾 相棒ペット編成」を追加
+  // -------------------------------------------------------
+  const drawer14 = document.getElementById('bs-drawer');
+  if (drawer14 && !drawer14.innerHTML.includes('openDyeStudio')) {
+    const btns14 =
+      `<button class="sm" style="background:linear-gradient(135deg,#ff9ff3,#a855f7);color:#000;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openDyeStudio()">🎨 スキン染色工房 (自作色)</button>` +
+      `<button class="sm" style="background:linear-gradient(135deg,#4ade80,#06b6d4);color:#000;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openPetStudio()">🐾 相棒ミニペット編成</button>`;
+    if (drawer14.children.item(1)) {
+      drawer14.children.item(1).insertAdjacentHTML('afterend', btns14);
+    }
+  }
+
+  // -------------------------------------------------------
+  // ★ バージョンを v14.2 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v14.2';
+  const v14_2Items = new Array(
+    '🃏【新モード「カード乱闘（3択バフ進化）」】試合開始時と2キルごとに3枚の強化カードが出現！好きな能力を選びながら10キル先取で戦う新モード（公式2分30秒タイマー付）を追加！',
+    '🎨【オリジナルスキン染色工房】メニュー（☰）からメイン色・サブ色・オーラ形状・攻撃アイコンを自由に変更できる「染色カスタムスキン」を追加！',
+    '🐾【相棒ミニペット同行システム】メニュー（☰）から「癒やしスライム」「ミニドラゴン」「メカドローン」「ミニビッグマック君」など全8種のペットを連れて出撃可能に！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v14_2Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🃏 カード乱闘モード・スキン染色工房・相棒ペット実装`,
+      date: 'NEW',
+      items: v14_2Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
