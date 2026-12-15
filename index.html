@@ -23893,6 +23893,72 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v13.7 🍔 マックキル時の共通ULR波動（黒い穴・青いリング）消去パッチ ▼
+// =========================================================
+(function applyUpdateV13_7_CleanMcKillFx() {
+  const mcCharKeys = new Array('mc_bigmac', 'mc_fries', 'mc_shake');
+  const mcSkinKeys = new Array('mc_sk_bigmac', 'mc_sk_fries', 'mc_sk_flurry');
+
+  function isMcSetupClean(c) {
+    if (!c) return false;
+    if (mcCharKeys.includes(c.k)) return true;
+    if (c.sk && mcSkinKeys.includes(c.sk)) return true;
+    return false;
+  }
+
+  // キル直後に生成された共通ULRエフェクト（黒い穴・青いリング・次元消滅K.O.!!）を除去
+  const _origHitCleanMcFx = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    const prevFxLen = Array.isArray(window.lrFx) ? window.lrFx.length : 0;
+
+    _origHitCleanMcFx(att, tgt, raw);
+
+    if (wasAlive && tgt && tgt.dead && isMcSetupClean(att)) {
+      // 1. 共通のULRキル波動（ulr_kill / kill）を削除
+      if (Array.isArray(window.lrFx) && window.lrFx.length > prevFxLen) {
+        for (let i = window.lrFx.length - 1; i >= prevFxLen; i--) {
+          const fx = window.lrFx.at(i);
+          if (fx && (fx.type === 'ulr_kill' || fx.type === 'kill')) {
+            window.lrFx.splice(i, 1);
+          }
+        }
+      }
+      // 2. 「次元消滅K.O.!!」「神罰K.O.!!」のテキストポップアップも削除
+      if (Array.isArray(pp)) {
+        for (let i = pp.length - 1; i >= 0; i--) {
+          const p = pp.at(i);
+          if (p && typeof p.t === 'string' && (p.t.includes('次元消滅') || p.t.includes('神罰K.O.'))) {
+            pp.splice(i, 1);
+          }
+        }
+      }
+    }
+  };
+
+  // バージョンを v13.7 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v13.7';
+  const v13_7Items = new Array(
+    '🧹【マックキル演出の専用化】マクドナルドキャラ・スキンで敵を倒した際、共通のULR波動（黒い穴・青いリング・次元消滅テキスト）を消去し、「🍔 マック最高！」とフード飛び散り演出だけが綺麗に表示されるよう改善！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'FIX', v13_7Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🍔 マックキル演出専用化（ULR波動除去）パッチ`,
+      date: 'NEW',
+      items: v13_7Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
