@@ -22052,6 +22052,708 @@ openEvent = function() {
     window.setGameVersion(newVer, 'NEW', v12_3Items);
   }
 })();
+// =========================================================
+// ▼ v12.4 訓練場カスタムメニュー・リザルト詳細スタッツ・ロビーセリフ実装 ▼
+// =========================================================
+(function applyUpdateV12_4_ThreeFeatures() {
+  // -------------------------------------------------------
+  // ③ 訓練場の「カスタム演習メニュー」（ウルト満タン・HP全快・敵攻撃切替）
+  // -------------------------------------------------------
+  window._trainEnemyAtk = false;
+
+  const trainPanel = document.createElement('div');
+  trainPanel.id = 'train-custom-bar';
+  trainPanel.style.cssText = 'display:none;position:fixed;top:38px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,0.92);border:2px solid #38bdf8;border-radius:10px;padding:4px 8px;z-index:25;gap:5px;flex-wrap:wrap;justify-content:center;pointer-events:auto;';
+  trainPanel.innerHTML =
+    `<button class="sm" style="background:#f59e0b;color:#000;padding:3px 8px;margin:0;font-size:10px;" ontouchstart="event.preventDefault();trainRefillAll()" onclick="trainRefillAll()">⚡ウルト&HC満タン</button>` +
+    `<button class="sm" style="background:#2ecc71;color:#000;padding:3px 8px;margin:0;font-size:10px;" ontouchstart="event.preventDefault();trainHealFull()" onclick="trainHealFull()">❤️HP全回復</button>` +
+    `<button id="btn-train-atk" class="sm" style="background:#475569;color:#fff;padding:3px 8px;margin:0;font-size:10px;" ontouchstart="event.preventDefault();toggleTrainEnemyAtk()" onclick="toggleTrainEnemyAtk()">🤖敵攻撃:OFF</button>` +
+    `<button class="sm" style="background:#a855f7;color:#fff;padding:3px 8px;margin:0;font-size:10px;" ontouchstart="event.preventDefault();trainRespawnDummies()" onclick="trainRespawnDummies()">🔄敵全復活</button>`;
+  document.body.appendChild(trainPanel);
+
+  window.trainRefillAll = function() {
+    if (!pl) return;
+    pl.ul = 100;
+    pl.hc = 100;
+    pl.am = pl.mam;
+    pl.gd = Math.max(pl.gd || 0, 3);
+    spawnPtc(pl.x, pl.y, '#fde047', 16, 6);
+    pp.push({ x: pl.x, y: pl.y - 30, t: '⚡FULL CHARGE!', l: 30, c: '#fde047' });
+  };
+
+  window.trainHealFull = function() {
+    if (!pl) return;
+    pl.hp = pl.mhp;
+    pl.brn = 0; pl.slw = 0; pl.stn = 0; pl.psnT = 0;
+    spawnPtc(pl.x, pl.y, '#2ecc71', 14, 5);
+    pp.push({ x: pl.x, y: pl.y - 30, t: '❤️HP MAX!', l: 30, c: '#2ecc71' });
+  };
+
+  window.toggleTrainEnemyAtk = function() {
+    window._trainEnemyAtk = !window._trainEnemyAtk;
+    const btn = document.getElementById('btn-train-atk');
+    if (btn) {
+      btn.textContent = window._trainEnemyAtk ? '🤖敵攻撃:ON' : '🤖敵攻撃:OFF';
+      btn.style.background = window._trainEnemyAtk ? '#ef4444' : '#475569';
+    }
+    addLog(window._trainEnemyAtk ? '🤖 訓練用ロボの攻撃モードを ON にしました！' : '🛡️ 訓練用ロボの攻撃モードを OFF にしました！');
+  };
+
+  window.trainRespawnDummies = function() {
+    if (!Array.isArray(ch)) return;
+    ch.forEach(c => {
+      if (c && c.tm === 'red') {
+        c.dead = false;
+        c.hp = c.mhp;
+        c.stn = 0; c.slw = 0; c.brn = 0; c.psnT = 0;
+      }
+    });
+    addLog('🔄 すべての訓練用ターゲットを復活させました！');
+  };
+
+  // 訓練場モード中のツールバー表示制御＆敵攻撃OFF時の弾発射抑制
+  const _origUpdTrainMenu = upd;
+  upd = function() {
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const bar = document.getElementById('train-custom-bar');
+    if (bar) {
+      bar.style.display = (play && !over && curMd === 'train') ? 'flex' : 'none';
+    }
+    if (play && !over && curMd === 'train' && !window._trainEnemyAtk && Array.isArray(ch)) {
+      ch.forEach(c => { if (c && c.tm === 'red') c.at = 99; });
+    }
+    _origUpdTrainMenu();
+  };
+
+  const _origGoTrainMenu = go;
+  go = function(id) {
+    if (id !== 'g-scr') {
+      const bar = document.getElementById('train-custom-bar');
+      if (bar) bar.style.display = 'none';
+    }
+    _origGoTrainMenu(id);
+  };
+
+  // -------------------------------------------------------
+  // ⑥ リザルト画面の「📊 詳細スタッツ比較（与ダメ・回復・被ダメ）」
+  // -------------------------------------------------------
+  const _origResetMatchStats = reset;
+  reset = function() {
+    _origResetMatchStats();
+    if (Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (c) {
+          c.matchDmgTaken = 0;
+          c.matchHealing  = 0;
+        }
+      });
+    }
+  };
+
+  const _origHitMatchStats = hit;
+  hit = function(att, tgt, raw) {
+    const prevHp = tgt ? Math.max(0, tgt.hp || 0) : 0;
+    const prevAttHp = att ? Math.max(0, att.hp || 0) : 0;
+    _origHitMatchStats(att, tgt, raw);
+
+    if (tgt && prevHp > (tgt.hp || 0)) {
+      tgt.matchDmgTaken = (tgt.matchDmgTaken || 0) + Math.round(prevHp - Math.max(0, tgt.hp || 0));
+    }
+    if (att && (att.hp || 0) > prevAttHp) {
+      att.matchHealing = (att.matchHealing || 0) + Math.round((att.hp || 0) - prevAttHp);
+    }
+  };
+
+  window.toggleResultDetailStats = function() {
+    const panel = document.getElementById('res-detail-stats-panel');
+    if (!panel) return;
+    panel.style.display = (panel.style.display === 'none' || !panel.style.display) ? 'block' : 'none';
+  };
+
+  const _origEndDetailStats = end;
+  end = function(txt, rank) {
+    _origEndDetailStats(txt, rank);
+    if (!Array.isArray(ch)) return;
+    const list = ch.filter(c => c && !c.isClone);
+    if (list.length === 0) return;
+
+    const maxDmg   = Math.max(1, ...list.map(c => c.dmgDealt || 0));
+    const maxTaken = Math.max(1, ...list.map(c => c.matchDmgTaken || 0));
+    const maxHeal  = Math.max(1, ...list.map(c => c.matchHealing || 0));
+
+    const rowsHtml = list.map(c => {
+      const dmg = Math.round(c.dmgDealt || 0);
+      const tkn = Math.round(c.matchDmgTaken || 0);
+      const hel = Math.round(c.matchHealing || 0);
+      const pDmg = Math.min(100, Math.round((dmg / maxDmg) * 100));
+      const pTkn = Math.min(100, Math.round((tkn / maxTaken) * 100));
+      const pHel = Math.min(100, Math.round((hel / maxHeal) * 100));
+      const col = c.isP ? '#fde047' : (c.tm === 'blue' ? '#38bdf8' : '#ff6b6b');
+
+      return `<div style="padding:4px 0;border-bottom:1px solid #334155;font-size:10px;text-align:left;">` +
+        `<div style="font-weight:bold;color:${col};">${c.nm} (${c.c ? c.c.n : ''})</div>` +
+        `<div style="display:flex;gap:6px;align-items:center;margin-top:2px;">` +
+          `<span style="width:74px;color:#ff9f43;">💥与ダメ:${dmg}</span>` +
+          `<div style="flex:1;background:#0f172a;height:5px;border-radius:3px;"><div style="width:${pDmg}%;height:100%;background:#ff9f43;border-radius:3px;"></div></div>` +
+        `</div>` +
+        `<div style="display:flex;gap:6px;align-items:center;margin-top:1px;">` +
+          `<span style="width:74px;color:#60a5fa;">🛡️被ダメ:${tkn}</span>` +
+          `<div style="flex:1;background:#0f172a;height:5px;border-radius:3px;"><div style="width:${pTkn}%;height:100%;background:#60a5fa;border-radius:3px;"></div></div>` +
+        `</div>` +
+        `<div style="display:flex;gap:6px;align-items:center;margin-top:1px;">` +
+          `<span style="width:74px;color:#4ade80;">💚回復量:${hel}</span>` +
+          `<div style="flex:1;background:#0f172a;height:5px;border-radius:3px;"><div style="width:${pHel}%;height:100%;background:#4ade80;border-radius:3px;"></div></div>` +
+        `</div>` +
+      `</div>`;
+    }).join('');
+
+    if (!msg.innerHTML.includes('res-detail-stats-panel')) {
+      msg.insertAdjacentHTML('beforeend',
+        `<div style="margin-top:6px;">` +
+          `<button class="sm" style="background:#38bdf8;color:#0f172a;padding:4px 12px;font-size:11px;" ontouchstart="event.preventDefault();toggleResultDetailStats()" onclick="toggleResultDetailStats()">📊 詳細スタッツ比較（与ダメ・被ダメ・回復）</button>` +
+          `<div id="res-detail-stats-panel" style="display:none;max-height:150px;overflow-y:auto;background:rgba(15,23,42,0.9);border:1px solid #38bdf8;border-radius:8px;padding:6px;margin-top:4px;">${rowsHtml}</div>` +
+        `</div>`
+      );
+    }
+  };
+
+  // -------------------------------------------------------
+  // ⑩ ロビーの「推しキャラ・セリフ吹き出し＆タップリアクション」
+  // -------------------------------------------------------
+  const roleVoiceLines = {
+    'タンク':         new Array('「俺が前線で全部受け止める！」', '「後ろは任せた、突撃だ！」', '「この装甲は簡単には抜けないぞ！」'),
+    'アタッカー':     new Array('「準備万端！いつでもバトルに行けるぞ！」', '「狙った獲物は逃がさない！」', '「今日の調子は最高だ！」'),
+    'アサシン':       new Array('「影から一瞬で仕留めてみせる…」', '「スピードなら誰にも負けない！」', '「油断した隙を突くのが俺の流儀だ。」'),
+    'マークスマン':   new Array('「遥か彼方からでも正確に撃ち抜く！」', '「照準ロックオン…外さないわ！」', '「距離を取れば私の独壇場よ！」'),
+    'スロワー':       new Array('「壁の後ろに隠れても無駄だぞ〜！」', '「特製ボムのお届けだ！」', '「上からドカンと一発いくよ！」'),
+    'サポート':       new Array('「みんなの傷は私がすぐに癒やすよ！」', '「無理しないで、後ろから支えるからね！」', '「チームワークで絶対に勝とう！」'),
+    'コントローラー': new Array('「戦場の流れはすべて私の思い通り！」', '「近づくなら覚悟しなさい！」', '「このエリアは一歩も通さない！」')
+  };
+
+  window.triggerLobbyCharVoice = function(customLine) {
+    const c = C[ck] || C.bal;
+    const role = typeof getRole === 'function' ? getRole(c) : 'アタッカー';
+    const pool = roleVoiceLines[role] || roleVoiceLines['アタッカー'];
+    const line = customLine || pool.at(Math.floor(Math.random() * pool.length));
+
+    const bubble = document.getElementById('lob-voice-bubble');
+    if (bubble) {
+      bubble.textContent = `💬 ${line}`;
+      bubble.style.transform = 'scale(1.06)';
+      setTimeout(() => { if (bubble) bubble.style.transform = 'scale(1)'; }, 180);
+    }
+    const av = document.getElementById('lob-avatar');
+    if (av) {
+      av.style.transform = 'scale(1.14) rotate(6deg)';
+      setTimeout(() => { if (av) av.style.transform = 'scale(1) rotate(0deg)'; }, 220);
+    }
+  };
+
+  const _origApplyPrefsVoice = applyPrefs;
+  applyPrefs = function() {
+    _origApplyPrefsVoice();
+    const av = document.getElementById('lob-avatar');
+    const centerCard = av ? av.parentElement : null;
+    if (centerCard && !document.getElementById('lob-voice-bubble')) {
+      const bubble = document.createElement('div');
+      bubble.id = 'lob-voice-bubble';
+      bubble.style.cssText = 'background:#fff;color:#0f172a;border:2px solid #000;border-radius:10px;padding:3px 8px;font-size:10px;font-weight:bold;margin-bottom:5px;box-shadow:0 2px 0 #000;transition:transform 0.15s;cursor:pointer;';
+      bubble.textContent = '💬 「今日もバトルで勝利をつかもう！」';
+      bubble.onclick = e => { e.stopPropagation(); triggerLobbyCharVoice(); };
+      centerCard.insertBefore(bubble, centerCard.firstChild);
+
+      // セリフ変更用の小さな「💬話す」ボタンを台座下部に追加
+      const talkBtn = document.createElement('button');
+      talkBtn.className = 'sm';
+      talkBtn.style.cssText = 'background:#fde047;color:#000;padding:2px 10px;margin-top:4px;font-size:10px;';
+      talkBtn.textContent = '💬 キャラと話す';
+      talkBtn.onclick = e => { e.stopPropagation(); triggerLobbyCharVoice(); };
+      centerCard.appendChild(talkBtn);
+    }
+  };
+  applyPrefs();
+
+  // ロビー滞在中は8秒ごとに自動でキャラのセリフが切り替わる
+  if (!window._lobVoiceInterval) {
+    window._lobVoiceInterval = setInterval(() => {
+      const s1 = document.getElementById('s1');
+      if (s1 && s1.classList.contains('on') && !play) {
+        triggerLobbyCharVoice();
+      }
+    }, 8000);
+  }
+
+  // -------------------------------------------------------
+  // ★ バージョンを v12.4 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v12.4';
+  const v12_4Items = new Array(
+    '🎯【訓練場カスタム演習メニュー】訓練場の上部に「⚡ウルト&HC満タン」「❤️HP全回復」「🤖敵攻撃ON/OFF」「🔄敵全復活」ボタンを追加！',
+    '📊【リザルト詳細スタッツ比較】試合終了後のリザルト画面に、全選手の「与ダメージ・受けたダメージ・回復量」をグラフ比較できる詳細パネルを追加！',
+    '💬【ロビーの推しキャラ・セリフ吹き出し】ロビー中央のキャラ台座に役割別のセリフ吹き出し＆「💬キャラと話す」リアクションを追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v12_4Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 訓練場メニュー・リザルト詳細グラフ・ロビーセリフ実装`,
+      date: 'NEW',
+      items: v12_4Items
+    });
+  }
+})();
+// =========================================================
+// ▼ v12.5 特別イベント「🪙1,000コインで別イベント変更」機能 ▼
+// =========================================================
+(function applyUpdateV12_5_EventReroll() {
+  window._customSpecialEventIdx = null;
+
+  // 1. 1,000コインを消費して別の特別イベントへ切り替える処理
+  window.rerollSpecialEventWithCoin = function() {
+    if (!Array.isArray(specialEvents12) || specialEvents12.length <= 1) return;
+    if ((sv.cn || 0) < 1000) {
+      alert(`コインが足りません！（必要: 🪙1,000 / 現在: 🪙${(sv.cn || 0).toLocaleString()}）`);
+      return;
+    }
+
+    const curInfo = getActiveSpecialEvent();
+    const curIdx = curInfo ? curInfo.activeIdx : 0;
+
+    // 現在開催中以外のイベントインデックスからランダムに1つ選出
+    const candidates = specialEvents12.map((_, idx) => idx).filter(idx => idx !== curIdx);
+    const nextIdx = candidates.at(Math.floor(Math.random() * candidates.length));
+
+    sv.cn -= 1000;
+    window._customSpecialEventIdx = nextIdx;
+    save();
+    openEvent();
+
+    const nextEv = specialEvents12.at(nextIdx);
+    alert(`🎉 🪙1,000コインを消費して\n特別イベントを「${nextEv.title}」に変更しました！`);
+  };
+
+  // 2. getActiveSpecialEvent を拡張（1,000コインで変更したイベントを優先反映）
+  const _origGetActiveSpecial = getActiveSpecialEvent;
+  getActiveSpecialEvent = function() {
+    const base = _origGetActiveSpecial();
+    if (window._customSpecialEventIdx !== null && specialEvents12[window._customSpecialEventIdx]) {
+      return {
+        ev: specialEvents12[window._customSpecialEventIdx],
+        remDays: base.remDays,
+        activeIdx: window._customSpecialEventIdx
+      };
+    }
+    return base;
+  };
+
+  // 3. 特別イベントタブの開催中バナー内に「🔄 🪙1,000 で別イベントに変更」ボタンを追加
+  const _origOpenEventRerollBtn = openEvent;
+  openEvent = function() {
+    _origOpenEventRerollBtn();
+    if (window._evTab !== 'special') return;
+
+    const box = document.getElementById('ev-shop');
+    if (!box || box.innerHTML.includes('rerollSpecialEventWithCoin')) return;
+
+    const firstBanner = box.firstElementChild;
+    if (firstBanner) {
+      firstBanner.insertAdjacentHTML('beforeend',
+        `<div style="margin-top:6px;">` +
+          `<button class="sm" style="background:#0f172a;color:#fde047;border:1.5px solid #fde047;padding:5px 12px;font-size:11px;margin:0;" onclick="rerollSpecialEventWithCoin()">🔄 🪙1,000 で別の特別イベントに変更</button>` +
+        `</div>`
+      );
+    }
+  };
+
+  // 4. バージョンを v12.5 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v12.5';
+  const v12_5Items = new Array(
+    '🔄【特別イベント変更機能（🪙1,000）】イベント画面の「⏳ 特別イベント」タブから、1,000コインを使って別の特別イベントへ即座に切り替えられる機能を追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v12_5Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 特別イベントコイン切替機能追加`,
+      date: 'NEW',
+      items: v12_5Items
+    });
+  }
+})();
+// =========================================================
+// ▼ v12.6 新通貨「💚エメラルド」実装（ガチャ超低確率・両替・転生・ブロスタパス拡張＆鍵） ▼
+// =========================================================
+(function applyUpdateV12_6_EmeraldAndPassPlus() {
+  // -------------------------------------------------------
+  // 1. 新通貨「💚エメラルド (sv.emerald)」＆ 鍵アイテムの初期化・UI同期
+  // -------------------------------------------------------
+  function ensureEmeraldStore() {
+    if (!sv || typeof sv !== 'object') return;
+    if (typeof sv.emerald !== 'number' || isNaN(sv.emerald)) sv.emerald = 0;
+    if (typeof sv.keyBrawler !== 'number' || isNaN(sv.keyBrawler)) sv.keyBrawler = 0;
+    if (typeof sv.keySkin    !== 'number' || isNaN(sv.keySkin))    sv.keySkin = 0;
+    if (typeof sv.keyBuffie  !== 'number' || isNaN(sv.keyBuffie))  sv.keyBuffie = 0;
+    if (!sv.passPlus) sv.passPlus = false;
+    if (!sv.psPlusDone || typeof sv.psPlusDone !== 'object') sv.psPlusDone = {};
+  }
+  ensureEmeraldStore();
+
+  function syncEmeraldDisplay() {
+    ensureEmeraldStore();
+    const ppEl = document.getElementById('pp-cnt');
+    if (ppEl && ppEl.parentElement) {
+      let emEl = document.getElementById('real-emerald-cnt');
+      if (!emEl) {
+        const span = document.createElement('span');
+        span.innerHTML = ` ｜ 💚<span id="real-emerald-cnt" style="color:#4ade80;font-weight:bold;">0</span>`;
+        ppEl.parentElement.appendChild(span);
+        emEl = document.getElementById('real-emerald-cnt');
+      }
+      if (emEl) emEl.textContent = (sv.emerald || 0).toLocaleString();
+    }
+  }
+
+  const _origSaveEmerald = save;
+  save = function() {
+    ensureEmeraldStore();
+    _origSaveEmerald();
+    syncEmeraldDisplay();
+  };
+
+  const _origApplyPrefsEmerald = applyPrefs;
+  applyPrefs = function() {
+    ensureEmeraldStore();
+    _origApplyPrefsEmerald();
+    syncEmeraldDisplay();
+  };
+  syncEmeraldDisplay();
+
+  // -------------------------------------------------------
+  // 2. ガチャ（スタードロップ）で 1/1000 で 5エメ、1/10000 で 100エメ排出！
+  // -------------------------------------------------------
+  const _origRewardByRarityEmerald = rewardByRarity;
+  rewardByRarity = function(rarIdx) {
+    ensureEmeraldStore();
+    const baseText = _origRewardByRarityEmerald(rarIdx);
+
+    const roll = Math.random();
+    if (roll < 0.0001) {
+      // 1 / 10,000（0.01%）の奇跡の大当たり：100エメラルド！
+      sv.emerald = (sv.emerald || 0) + 100;
+      return `${baseText}<br><span style="color:#4ade80;font-size:15px;font-weight:bold;">💚【奇跡 1/10000 大当たり!!】エメラルド +100個 獲得！！</span>`;
+    } else if (roll < 0.0011) {
+      // 1 / 1,000（0.1%）の大当たり：5エメラルド！
+      sv.emerald = (sv.emerald || 0) + 5;
+      return `${baseText}<br><span style="color:#4ade80;font-size:14px;font-weight:bold;">💚【超幸運 1/1000 当選!!】エメラルド +5個 獲得！！</span>`;
+    }
+    return baseText;
+  };
+
+  // -------------------------------------------------------
+  // 3. ショップの「💱 コイン 10,000 → 1エメラルド」両替所
+  // -------------------------------------------------------
+  window.exchangeCoinToEmerald = function(count) {
+    ensureEmeraldStore();
+    const times = count || 1;
+    const costCn = times * 10000;
+    if ((sv.cn || 0) < costCn) {
+      alert(`コインが足りません！（必要: 🪙${costCn.toLocaleString()} / 現在: 🪙${(sv.cn || 0).toLocaleString()}）`);
+      return;
+    }
+    sv.cn -= costCn;
+    sv.emerald = (sv.emerald || 0) + times;
+    save();
+    openShop();
+    alert(`💚 両替完了！\n🪙${costCn.toLocaleString()}コイン → 💚${times}エメラルド に交換しました！`);
+  };
+
+  const _origOpenShopEmerald = openShop;
+  openShop = function() {
+    ensureEmeraldStore();
+    _origOpenShopEmerald();
+
+    const shCnEl = document.getElementById('sh-cn');
+    if (shCnEl && shCnEl.parentElement && !shCnEl.parentElement.innerHTML.includes('sh-real-em')) {
+      shCnEl.parentElement.innerHTML += ` ｜ 💚エメラルド: <b id="sh-real-em" style="color:#4ade80;">${sv.emerald || 0}</b>`;
+    } else {
+      const sEm = document.getElementById('sh-real-em');
+      if (sEm) sEm.textContent = sv.emerald || 0;
+    }
+
+    const sShop = document.getElementById('s-shop');
+    const tabBar = document.getElementById('shop-cat-tabs');
+    if (!sShop) return;
+
+    let exBox = document.getElementById('shop-emerald-exchange');
+    if (!exBox) {
+      exBox = document.createElement('div');
+      exBox.id = 'shop-emerald-exchange';
+      exBox.style.cssText = 'width:100%;background:linear-gradient(135deg,rgba(16,185,129,0.25),rgba(15,23,42,0.9));border:2px solid #4ade80;border-radius:10px;padding:7px;margin-bottom:6px;text-align:center;flex-shrink:0;';
+      if (tabBar) tabBar.parentElement.insertBefore(exBox, tabBar);
+    }
+
+    exBox.innerHTML =
+      `<div style="font-size:12px;font-weight:bold;color:#4ade80;margin-bottom:4px;">💚 エメラルド両替所（所持: 💚${(sv.emerald || 0).toLocaleString()} ｜ ガチャ排出率: 1/1000で5💚 / 1/10000で100💚）</div>` +
+      `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">` +
+        `<button class="sm" style="background:#4ade80;color:#0f172a;margin:0;padding:5px 12px;font-weight:bold;" onclick="exchangeCoinToEmerald(1)">💱 🪙10,000 → 💚1エメラルド</button>` +
+        `<button class="sm" style="background:#10b981;color:#0f172a;margin:0;padding:5px 12px;font-weight:bold;" onclick="exchangeCoinToEmerald(10)">💱 🪙100,000 → 💚10エメラルド</button>` +
+      `</div>`;
+  };
+
+  // -------------------------------------------------------
+  // 4. エメラルドでキャラクター転生（🌟転生★：💚5エメラルド消費）
+  // -------------------------------------------------------
+  prestigeChar = function() {
+    ensureEmeraldStore();
+    if (getLv(ck) < 11) return;
+    const reqEm = 5;
+    if ((sv.emerald || 0) < reqEm) {
+      alert(`転生には 💚${reqEm}エメラルド が必要です！（現在: 💚${sv.emerald || 0}）\n※ショップの両替所（🪙10,000→💚1）やガチャの超低確率ドロップで入手できます！`);
+      return;
+    }
+    if (!confirm(`${C[ck].n} を転生(★+${getPrst(ck) + 1})しますか？\n💚${reqEm}エメラルドを消費し、Lvは1に戻りますが全ステータスが永久に+8%強化されます！`)) return;
+    sv.emerald -= reqEm;
+    sv.lv[ck] = 1;
+    if (!sv.prst) sv.prst = {};
+    sv.prst[ck] = getPrst(ck) + 1;
+    save();
+    uiChar();
+    alert(`🌟「${C[ck].n}」が転生★${sv.prst[ck]} に進化しました！（全ステータス永久+8%UP！）`);
+  };
+
+  const _origUiCharEmeraldPrestige = uiChar;
+  uiChar = function() {
+    _origUiCharEmeraldPrestige();
+    const det = document.getElementById('det');
+    if (det && det.innerHTML.includes('prestigeChar()')) {
+      det.innerHTML = det.innerHTML.replace(/\(🪙500 \/ 永続\+8%\)/g, '(💚5エメラルド / 永続+8%)');
+    }
+  };
+
+  // -------------------------------------------------------
+  // 5. ブロスタパス拡張「👑 ブロスタパス・プラス（鍵＆限定報酬トラック）」
+  // -------------------------------------------------------
+  window.buyBrawlPassPlus = function() {
+    ensureEmeraldStore();
+    if (sv.passPlus) {
+      alert('すでに「👑 ブロスタパス・プラス」を購入済みです！');
+      return;
+    }
+    const priceEm = 30;
+    if ((sv.emerald || 0) < priceEm) {
+      alert(`ブロスタパス・プラスの購入には 💚${priceEm}エメラルド が必要です！（現在: 💚${sv.emerald || 0}）`);
+      return;
+    }
+    if (!confirm(`💚${priceEm}エメラルド を消費して【👑 ブロスタパス・プラス】を解放しますか？\n・全50ティアの追加プレミアム報酬（各種🔑鍵・エメラルド・大量ジュエル）が解放！\n・パスXP獲得量が永久1.3倍にアップ！`)) return;
+
+    sv.emerald -= priceEm;
+    sv.passPlus = true;
+    save();
+    openPass();
+    alert('👑【ブロスタパス・プラス】を購入しました！\n各ティアのプレミアム報酬と「🔑鍵交換所」が解放されました！');
+  };
+
+  // 獲得した鍵（🔑ブロウラーキー・🔑スキンキー・🔑バフィーキー）を使う処理
+  window.usePassKey = function(keyType) {
+    ensureEmeraldStore();
+    if (keyType === 'brawler') {
+      if ((sv.keyBrawler || 0) <= 0) { alert('🔑 ブロウラーキーを持っていません！'); return; }
+      const got = unlockRandomChar(true);
+      if (!got) {
+        sv.keyBrawler--;
+        sv.emerald += 5;
+        save(); openPass();
+        alert('全キャラ所持済みのため、代わりに 💚5エメラルド を獲得しました！');
+        return;
+      }
+      sv.keyBrawler--;
+      ck = got;
+      save(); openPass();
+      alert(`🔑 ブロウラーキーを使用！\n新ブロウラー「${C[got].n}」を確定解放しました！`);
+    } else if (keyType === 'skin') {
+      if ((sv.keySkin || 0) <= 0) { alert('🔑 スキンキーを持っていません！'); return; }
+      const pool = Object.keys(skins).filter(k => !sv.sk.includes(k) && (skins[k].rar === 'ULR' || skins[k].rar === 'LR') && !skins[k].isEvent && k !== 'banana');
+      if (pool.length === 0) {
+        sv.keySkin--;
+        sv.bling = (sv.bling || 0) + 3000;
+        save(); openPass();
+        alert('対象スキン全所持済みのため、💎3,000ジュエルチップを獲得しました！');
+        return;
+      }
+      sv.keySkin--;
+      const pick = pool.at(Math.floor(Math.random() * pool.length));
+      sv.sk.push(pick);
+      if (skins[pick].target && sv.unlocked.includes(skins[pick].target)) ck = skins[pick].target;
+      skk = pick;
+      save(); openPass();
+      alert(`🔑 スキンキーを使用！\n超レアスキン「${skins[pick].n}」を確定解放＆装備しました！`);
+    } else if (keyType === 'buffie') {
+      if ((sv.keyBuffie || 0) <= 0) { alert('🔑 バフィーキーを持っていません！'); return; }
+      if (!sv.bfyOwn) sv.bfyOwn = {};
+      if (!sv.bfyEq) sv.bfyEq = {};
+      const types = new Array('gad', 'star', 'hyper');
+      const allC = Object.keys(C).filter(k => !new Array('suramaru_god', 'banana_god', 'suramaru_bat').includes(k) && !k.startsWith('cus_'));
+      const cands = new Array();
+      allC.forEach(cKey => {
+        const m = sv.bfyOwn[cKey] || {};
+        types.forEach(t => { if (!m[t]) cands.push({ cKey, t }); });
+      });
+      if (cands.length === 0) {
+        sv.keyBuffie--;
+        sv.emerald += 5;
+        save(); openPass();
+        alert('全バフィー所持済みのため、💚5エメラルドを獲得しました！');
+        return;
+      }
+      sv.keyBuffie--;
+      const pick = cands.at(Math.floor(Math.random() * cands.length));
+      if (!sv.bfyOwn[pick.cKey]) sv.bfyOwn[pick.cKey] = {};
+      sv.bfyOwn[pick.cKey][pick.t] = true;
+      sv.bfyEq[pick.cKey] = pick.t;
+      save(); openPass();
+      alert(`🔑 バフィーキーを使用！\n「${C[pick.cKey].n}」のバフィーを獲得＆装備しました！`);
+    }
+  };
+
+  function getPassPlusTierReward(tier) {
+    if (tier === 50) return { label: '🔑スキンキー×1 ＋ 🔑ブロウラーキー×1 ＋ 💚10', fn: () => { sv.keySkin++; sv.keyBrawler++; sv.emerald += 10; } };
+    if (tier % 10 === 0) return { label: '🔑スキンキー×1 ＋ 💎500', fn: () => { sv.keySkin++; sv.bling = (sv.bling || 0) + 500; } };
+    if (tier % 7 === 0)  return { label: '🔑ブロウラーキー×1 ＋ 💠200', fn: () => { sv.keyBrawler++; sv.cred = (sv.cred || 0) + 200; } };
+    if (tier % 5 === 0)  return { label: '🔑バフィーキー×1 ＋ 💚2', fn: () => { sv.keyBuffie++; sv.emerald += 2; } };
+    if (tier % 3 === 0)  return { label: '💚エメラルド +1 ＋ 💎300', fn: () => { sv.emerald += 1; sv.bling = (sv.bling || 0) + 300; } };
+    return { label: '🪙コイン +500 ＋ ⚡PP +200', fn: () => { sv.cn = (sv.cn || 0) + 500; sv.pp = (sv.pp || 0) + 200; } };
+  }
+
+  window.claimPassPlusTier = function(tier) {
+    ensureEmeraldStore();
+    if (!sv.passPlus) {
+      alert('このプレミアム報酬は「👑 ブロスタパス・プラス（💚30エメラルド）」購入後に受け取れます！');
+      return;
+    }
+    const xp = sv.psXp || 0;
+    if (xp < (tier - 1) * 300) return;
+    if (sv.psPlusDone[tier]) return;
+
+    const rew = getPassPlusTierReward(tier);
+    sv.psPlusDone[tier] = true;
+    rew.fn();
+    save();
+    openPass();
+    alert(`👑 ブロスタパス・プラス Tier ${tier} 報酬を受け取りました！\n${rew.label}`);
+  };
+
+  // パスプラス購入者はバトル勝利時のパスXPに+30%ボーナス
+  const _origEndPassPlusXp = end;
+  end = function(txt, rank) {
+    const prevXp = sv.psXp || 0;
+    _origEndPassPlusXp(txt, rank);
+    if (sv.passPlus && (sv.psXp || 0) > prevXp) {
+      const extraXp = Math.round(((sv.psXp || 0) - prevXp) * 0.3);
+      sv.psXp += extraXp;
+      save();
+    }
+  };
+
+  // ブロスタパス画面（openPass）に「👑 パスプラス購入・鍵使用バー・各ティア追加鍵報酬」を描画
+  const _origOpenPassPlus = openPass;
+  openPass = function() {
+    ensureEmeraldStore();
+    _origOpenPassPlus();
+
+    const plEl = document.getElementById('pass-list');
+    if (!plEl) return;
+
+    // 1. 上部に「ブロスタパス・プラス購入 ＆ 所持🔑鍵ボックス」を追加
+    const headerCard = document.createElement('div');
+    headerCard.style.cssText = 'background:linear-gradient(135deg,#065f46,#1e1b4b);border:2.5px solid #4ade80;border-radius:10px;padding:8px;margin-bottom:8px;text-align:center;';
+    headerCard.innerHTML =
+      `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">` +
+        `<div style="text-align:left;">` +
+          `<b style="color:#4ade80;font-size:13px;">👑 ブロスタパス・プラス（拡張パス）</b><br>` +
+          `<span style="font-size:10px;color:#e2e8f0;">全ティアで追加の「🔑鍵（キャラ・スキン・バフィー確定）」＆💚エメラルド獲得＋XP1.3倍！</span>` +
+        `</div>` +
+        (sv.passPlus
+          ? `<span style="background:#4ade80;color:#000;font-weight:bold;padding:4px 10px;border-radius:8px;font-size:11px;">✔ パスプラス解放済</span>`
+          : `<button class="btn" style="padding:6px 14px;font-size:12px;margin:0;" onclick="buyBrawlPassPlus()">👑 購入する (💚30エメラルド)</button>`) +
+      `</div>` +
+      `<div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,0.2);padding-top:6px;">` +
+        `<button class="sm" style="background:#38bdf8;color:#000;margin:0;padding:4px 8px;font-size:10px;" onclick="usePassKey('brawler')">🔑ブロウラー鍵: ${sv.keyBrawler || 0}個 (使う)</button>` +
+        `<button class="sm" style="background:#f472b6;color:#000;margin:0;padding:4px 8px;font-size:10px;" onclick="usePassKey('skin')">🔑スキン鍵: ${sv.keySkin || 0}個 (使う)</button>` +
+        `<button class="sm" style="background:#c084fc;color:#000;margin:0;padding:4px 8px;font-size:10px;" onclick="usePassKey('buffie')">🔑バフィー鍵: ${sv.keyBuffie || 0}個 (使う)</button>` +
+      `</div>`;
+    plEl.insertBefore(headerCard, plEl.firstChild);
+
+    // 2. 各ティア行の右側に「👑 パスプラス追加報酬ボタン」を並べて表示
+    const xp = sv.psXp || 0;
+    Array.from(plEl.children).forEach((row, idx) => {
+      if (idx <= 1) return; // headerCard と 無限ボーナスカードはスキップ
+      const tierNum = idx - 1;
+      if (tierNum < 1 || tierNum > 50) return;
+
+      const rew = getPassPlusTierReward(tierNum);
+      const unlocked = xp >= (tierNum - 1) * 300;
+      const claimed = !!sv.psPlusDone[tierNum];
+
+      const infoDiv = row.firstElementChild;
+      if (infoDiv) {
+        infoDiv.insertAdjacentHTML('beforeend',
+          `<div style="font-size:10px;color:#4ade80;margin-top:2px;">👑 [パスプラス限定] ${rew.label}</div>`
+        );
+      }
+
+      const plusBtn = document.createElement('button');
+      plusBtn.className = 'sm';
+      plusBtn.style.marginLeft = '4px';
+      plusBtn.style.whiteSpace = 'nowrap';
+      plusBtn.style.background = !sv.passPlus ? '#1e293b' : (claimed ? '#576574' : (unlocked ? '#4ade80' : '#334155'));
+      plusBtn.style.color = (sv.passPlus && unlocked && !claimed) ? '#000' : '#fff';
+      plusBtn.textContent = !sv.passPlus ? '🔒パスプラス' : (claimed ? '✔プラス済' : (unlocked ? '👑受取!' : '🔒未到達'));
+      plusBtn.onclick = () => claimPassPlusTier(tierNum);
+      row.appendChild(plusBtn);
+    });
+  };
+
+  // -------------------------------------------------------
+  // ★ バージョンを v12.6 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v12.6';
+  const v12_6Items = new Array(
+    '💚【新通貨「エメラルド」追加】ガチャから「1/1000で💚5エメラルド」「1/10000で💚100エメラルド」の超低確率大当たり排出を追加！',
+    '💱【コイン→エメラルド両替所】ショップ上部に「🪙10,000コイン → 💚1エメラルド」の両替機能を追加！',
+    '🌟【エメラルド転生】Lv.11キャラの転生を「💚5エメラルド」で実行できるよう変更！',
+    '👑【ブロスタパス拡張（パスプラス＆鍵報酬）】💚30エメラルドで「ブロスタパス・プラス」を購入可能に！全ティアに「🔑ブロウラー鍵」「🔑スキン鍵」「🔑バフィー鍵」などのプレミアム報酬を追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v12_6Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 新通貨エメラルド＆ブロスタパス拡張（鍵報酬）アップデート`,
+      date: 'NEW',
+      items: v12_6Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
