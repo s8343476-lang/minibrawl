@@ -22945,6 +22945,131 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v12.9 コイン・通貨の大量保有時バグ（桁あふれ・精度落ち・UI潰れ）完全修正 ▼
+// =========================================================
+(function applyUpdateV12_9_CurrencyOverflowFix() {
+  const MAX_SAFE_CURRENCY = 9000000000000000; // JavaScript安全整数上限（9000兆）
+
+  // 1. 大きな数値を「万 / 億 / 兆 / 京」で見やすく短縮フォーマットする関数
+  window.formatBrawlNum = function(num) {
+    const n = Math.floor(Number(num) || 0);
+    if (!isFinite(n) || isNaN(n)) return '0';
+    if (n >= 10000000000000000) return (n / 10000000000000000).toFixed(1).replace(/\.0$/, '') + '京';
+    if (n >= 1000000000000)     return (n / 1000000000000).toFixed(1).replace(/\.0$/, '') + '兆';
+    if (n >= 100000000)         return (n / 100000000).toFixed(1).replace(/\.0$/, '') + '億';
+    if (n >= 100000)            return (n / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+    return n.toLocaleString();
+  };
+
+  // 2. 数値のオーバーフロー（Infinity / NaN / 安全整数超過）を自動修復するガード
+  function clampAllCurrencies() {
+    if (!sv || typeof sv !== 'object') return;
+    new Array('cn', 'pp', 'cred', 'bling', 'emerald', 't', 'rkPt', 'psXp', 'evPt').forEach(k => {
+      let v = Number(sv[k]);
+      if (!isFinite(v) || isNaN(v) || v < 0) v = 0;
+      if (v > MAX_SAFE_CURRENCY) v = MAX_SAFE_CURRENCY;
+      sv[k] = Math.floor(v);
+    });
+  }
+
+  // 3. ロビー・ショップ・キャラ画面・ガチャ画面の通貨表示をすべて安全な短縮表記へ同期
+  function syncFormattedCurrencyUI() {
+    clampAllCurrencies();
+
+    const mapIds = new Array(
+      new Array('tt', sv.t),
+      new Array('cn', sv.cn),
+      new Array('pp-cnt', sv.pp),
+      new Array('cred-cnt', sv.cred),
+      new Array('top-emld-cnt', sv.bling),
+      new Array('real-emerald-cnt', sv.emerald),
+      new Array('sh-cn', sv.cn),
+      new Array('sh-pp', sv.pp),
+      new Array('sh-real-em', sv.emerald),
+      new Array('c3-cn', sv.cn),
+      new Array('c3-pp', sv.pp),
+      new Array('g-cn', sv.cn),
+      new Array('g-pp', sv.pp)
+    );
+
+    mapIds.forEach(pair => {
+      const el = document.getElementById(pair.at(0));
+      if (el) el.textContent = window.formatBrawlNum(pair.at(1));
+    });
+
+    const miniEl = document.getElementById('bs-cred-mini');
+    if (miniEl) miniEl.textContent = `💠${window.formatBrawlNum(sv.cred)}`;
+  }
+
+  const _origSaveFmt = save;
+  save = function() {
+    clampAllCurrencies();
+    _origSaveFmt();
+    syncFormattedCurrencyUI();
+  };
+
+  const _origApplyPrefsFmt = applyPrefs;
+  applyPrefs = function() {
+    clampAllCurrencies();
+    _origApplyPrefsFmt();
+    syncFormattedCurrencyUI();
+  };
+
+  const _origOpenShopFmt = openShop;
+  openShop = function() {
+    clampAllCurrencies();
+    _origOpenShopFmt();
+    syncFormattedCurrencyUI();
+  };
+
+  const _origUiCharFmt = uiChar;
+  uiChar = function() {
+    clampAllCurrencies();
+    _origUiCharFmt();
+    syncFormattedCurrencyUI();
+  };
+
+  // 4. ロビー上部バーの通貨が多くてもレイアウトが崩れないようCSS調整
+  const fmtStyle = document.createElement('style');
+  fmtStyle.textContent = `
+    #s1 > div:first-child > div:first-child {
+      flex-wrap: wrap !important;
+      max-width: 100% !important;
+      line-height: 1.35 !important;
+    }
+    #tt, #cn, #pp-cnt, #cred-cnt, #top-emld-cnt, #real-emerald-cnt {
+      white-space: nowrap !important;
+    }
+  `;
+  document.head.appendChild(fmtStyle);
+
+  // 即時反映
+  syncFormattedCurrencyUI();
+
+  // 5. バージョンを v12.9 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v12.9';
+  const v12_9Items = new Array(
+    '🛠️【大量通貨の桁あふれ＆精度バグ修正】コインやジュエルチップ・PPなどが大量にあるときに表示が潰れたり計算が狂う不具合を修正し、10万以上は「万・億・兆」でスッキリ表示するよう改善！',
+    '🛡️【通貨上限セーフティガード】数値が計算限界を超えて無限大（Infinity）やエラーになるのを防ぐ保護処理を追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', v12_9Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 大量通貨の桁あふれ・表示崩れ完全修正版`,
+      date: 'NEW',
+      items: v12_9Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
