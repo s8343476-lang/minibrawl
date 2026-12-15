@@ -24173,6 +24173,64 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v14.0 🍔 マックコラボキャラバランス調整（ビッグマック＆シェイク大幅強化・ポテト据え置き） ▼
+// =========================================================
+(function applyUpdateV14_0_BuffMcBigMacAndShake() {
+  // 1. 🍔 ビッグマック・キングを大幅強化
+  if (C.mc_bigmac) {
+    Object.assign(C.mc_bigmac, {
+      hp: 450,
+      s: 4.2,
+      d: 70,
+      r: 52,
+      p: 1,
+      b: 1,
+      am: 4,
+      rs: 1.45,
+      ds: '【ULR超強化】HP450・攻撃46・速度4.2・弾倉4発！巨大バーガー衝撃波/スマイル無敵聖域'
+    });
+  }
+
+  // 2. 🥤 マックシェイク・クイーンを大幅強化（4連凍結弾・高火力・高耐久化）
+  if (C.mc_shake) {
+    Object.assign(C.mc_shake, {
+      hp: 260,
+      s: 4.5,
+      d: 34,
+      r: 64,
+      p: 4,
+      sp: 0.12,
+      b: 1,
+      am: 6,
+      rs: 1.5,
+      ds: '【ULR超強化】HP260・4連シェイク凍結弾（攻34×4）・速度4.5・射程64！/全体大回復'
+    });
+  }
+
+  // 3. バージョンを v14.0 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v14.0';
+  const v14_0Items = new Array(
+    '🍔【ビッグマック・キング大幅強化】HP（340→450）・攻撃力（34→46）・移動速度（3.8→4.2）・弾倉4発＆リロード1.45倍に超強化！',
+    '🥤【マックシェイク・クイーン大幅強化】HP（205→260）・攻撃力（26→34）・同時弾数（3連→4連）・移動速度4.5・射程64に超強化！（※ポテト神は据え置き）'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUFF', v14_0Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🍔 ビッグマック＆マックシェイク大幅強化アップデート`,
+      date: 'NEW',
+      items: v14_0Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
