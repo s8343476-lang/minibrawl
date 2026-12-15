@@ -24231,6 +24231,53 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v14.1 🥤 マックシェイク・クイーン ウルトチャージ速度大幅強化 ▼
+// =========================================================
+(function applyUpdateV14_1_McShakeUltBuff() {
+  // 1. キャラ定義の固有チャージプロフィールと説明文を更新
+  if (C.mc_shake) {
+    C.mc_shake.tr = 'fastu';
+    C.mc_shake._chgProf = {
+      ultRate: 0.95,
+      hcRate: 0.45,
+      bfyRate: 0.35,
+      label: '超高速 (固有値:95%)'
+    };
+    C.mc_shake.ds = '【ULR超強化】HP260・4連シェイク凍結弾（攻34×4）・超高速ウルト回転！/全体大回復';
+  }
+
+  // 2. 攻撃命中時のウルト増加量にマックシェイク専用ボーナス（+22%／1ヒット）を追加
+  const _origHitShakeUlt = hit;
+  hit = function(att, tgt, raw) {
+    _origHitShakeUlt(att, tgt, raw);
+    if (att && !att.dead && att.k === 'mc_shake' && tgt && tgt.tm !== att.tm && raw > 0) {
+      att.ul = Math.min(100, (att.ul || 0) + 22);
+    }
+  };
+
+  // 3. バージョンを v14.1 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v14.1';
+  const v14_1Items = new Array(
+    '🥤【マックシェイク・クイーン ウルト回転率大幅UP】4連シェイク弾の命中時ウルト増加量を大幅アップ＋時間経過チャージを追加し、味方全体大回復ウルトを高回転で連発できるよう強化！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUFF', v14_1Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🥤 マックシェイク・クイーン ウルトチャージ強化版`,
+      date: 'NEW',
+      items: v14_1Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
