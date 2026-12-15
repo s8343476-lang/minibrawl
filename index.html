@@ -24892,6 +24892,105 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v14.4 👑 あいことば「suramaru666」全アイコン・ピンズ・ペット・バフィー完全コンプ拡張 ▼
+// =========================================================
+(function applyUpdateV14_4_Suramaru666FullComp() {
+  const _origRedeem666 = redeemCode;
+  redeemCode = function() {
+    const inp = document.getElementById('gift-code');
+    const code = (inp && inp.value || '').trim().toLowerCase();
+
+    if (code === 'suramaru666') {
+      // 1. 既存の全キャラ・全スキン・全称号解放を実行
+      _origRedeem666();
+
+      // 2. 全プロフィールアイコンを完全解放
+      if (!Array.isArray(sv.unlockedIcons)) sv.unlockedIcons = new Array();
+      const extraIcons = new Array(
+        '🏆王者', '☄️流星', '🪐銀河', '🌌創世', '💀死神', '⚡HC極', '🔴伝説',
+        '🍔王', '🍟神', '🥤姫', '🍦極', '🍗覇', '🥡M'
+      );
+      extraIcons.forEach(ic => { if (!sv.unlockedIcons.includes(ic)) sv.unlockedIcons.push(ic); });
+
+      Object.keys(C).forEach(ckey => {
+        if (C[ckey]) {
+          const iconEm = typeof getCharMasteryIcon === 'function' ? getCharMasteryIcon(ckey) : '🎖️';
+          const badgeStr = `${iconEm}${C[ckey].n.slice(0, 2)}`;
+          if (!sv.unlockedIcons.includes(iconEm)) sv.unlockedIcons.push(iconEm);
+          if (!sv.unlockedIcons.includes(badgeStr)) sv.unlockedIcons.push(badgeStr);
+        }
+      });
+
+      // 3. 全エモートピンズを完全解放
+      if (!Array.isArray(sv.pins)) sv.pins = new Array('👍', '😡', '😭', '👑');
+      if (typeof allPinsPool !== 'undefined' && Array.isArray(allPinsPool)) {
+        allPinsPool.forEach(p => { if (!sv.pins.includes(p)) sv.pins.push(p); });
+      }
+      new Array('🍔', '🍟', '🥤', '🍦', '🍗', '🥡', '🏆', '🔥').forEach(p => {
+        if (!sv.pins.includes(p)) sv.pins.push(p);
+      });
+
+      // 4. 全相棒ミニペット（通常＋マック限定）を完全解放
+      if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+      const allPetIds = new Array(
+        'none', 'slime', 'dragon', 'drone', 'fox', 'burger', 'phoenix', 'angel',
+        'mc_pet_fries', 'mc_pet_shake', 'mc_pet_flurry'
+      );
+      allPetIds.forEach(pid => { if (!sv.ownedPets.includes(pid)) sv.ownedPets.push(pid); });
+
+      // 5. 全キャラクターのバフィー3種（ガジェ・スタパ・ハイパー）を完全解放
+      if (!sv.bfyOwn || typeof sv.bfyOwn !== 'object') sv.bfyOwn = {};
+      if (!sv.bfyEq  || typeof sv.bfyEq  !== 'object') sv.bfyEq  = {};
+      Object.keys(C).forEach(ckey => {
+        if (!sv.bfyOwn[ckey]) sv.bfyOwn[ckey] = {};
+        sv.bfyOwn[ckey].gad = true;
+        sv.bfyOwn[ckey].star = true;
+        sv.bfyOwn[ckey].hyper = true;
+        if (!sv.bfyEq[ckey]) sv.bfyEq[ckey] = 'hyper';
+      });
+
+      // 6. 全ニックネーム文字色（黄金・シアン・ルビー・翡翠・虹色）を解放
+      sv.ownedNameCols = new Array('def', 'gold', 'cyan', 'ruby', 'emerald', 'rainbow');
+
+      save();
+      openShop();
+      alert(
+        '👑【究極コンプリートコード suramaru666 完了！】👑\n' +
+        '・全キャラクター（コラボ・合体・隠しキャラ含む）\n' +
+        '・全スキン（ULR/LR/UR/SR/R/コラボ/汎用すべて）\n' +
+        '・全称号＆全プロフィールアイコン＆全ピンズ\n' +
+        '・全相棒ペット（マック限定含む）＆全キャラバフィー3種\n' +
+        'をすべて獲得しました！！'
+      );
+      return;
+    }
+
+    _origRedeem666();
+  };
+
+  // バージョンを v14.4 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v14.4';
+  const v14_4Items = new Array(
+    '👑【あいことば「suramaru666」完全コンプ対応】従来の全キャラ・全スキン・全称号に加え、全プロフィールアイコン・全エモートピンズ・全相棒ペット・全キャラバフィー3種・全ニックネームカラーも一括解放されるよう強化！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v14_4Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 👑 あいことば「???」全アイコン・全コレクション解放対応`,
+      date: 'NEW',
+      items: v14_4Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
