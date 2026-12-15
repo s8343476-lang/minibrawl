@@ -24697,6 +24697,201 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v14.3 🍔 マクドナルドコラボ専用ペット3種追加 ＆ イベント交換所対応 ▼
+// =========================================================
+(function applyUpdateV14_3_McExclusivePets() {
+  const mcExclusivePets = new Array(
+    {
+      id: 'mc_pet_fries',
+      icon: '🍟',
+      name: '🍟 ポテトボーイ (マック限定)',
+      costPt: 80,
+      desc: '【マック限定】2秒ごとに近くの敵へ黄金ポテト弾（威力24）を発射＆移動速度+5%UP'
+    },
+    {
+      id: 'mc_pet_shake',
+      icon: '🥤',
+      name: '🥤 シェイクちゃん (マック限定)',
+      costPt: 80,
+      desc: '【マック限定】3秒ごとに敵を減速させる冷気弾（威力20）発射＆HP+15回復'
+    },
+    {
+      id: 'mc_pet_flurry',
+      icon: '🍦',
+      name: '🍦 マックフルーリー精霊 (マック限定)',
+      costPt: 110,
+      desc: '【マック限定】2.5秒ごとにHP+35大回復＆ウルトゲージ+6%チャージ'
+    }
+  );
+
+  // 1. イベントptでマック専用ペットを獲得＆同行セットする関数
+  window.claimMcExclusivePet = function(petId) {
+    const pet = mcExclusivePets.find(x => x.id === petId);
+    if (!pet) return;
+    if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+
+    if (sv.ownedPets.includes(petId)) {
+      sv.eqPet = petId;
+      save();
+      openEvent();
+      alert(`🐾 マック限定ペット「${pet.name}」を同行セットしました！`);
+      return;
+    }
+
+    if ((sv.evPt || 0) < pet.costPt) {
+      alert(`イベントptが足りません！（必要: ${pet.costPt} pt / 現在: ${sv.evPt || 0} pt）`);
+      return;
+    }
+
+    sv.evPt -= pet.costPt;
+    sv.ownedPets.push(petId);
+    sv.eqPet = petId;
+    save();
+    openEvent();
+    alert(`🍔 ${pet.costPt} pt を消費して\nマック限定ペット「${pet.name}」を獲得＆同行セットしました！`);
+  };
+
+  // 2. バトル開始時の速度ボーナス＆バトル中の専用ペット能力・描画
+  const _origResetMcPets = reset;
+  reset = function() {
+    _origResetMcPets();
+    if (pl && sv.eqPet === 'mc_pet_fries') {
+      pl.s *= 1.05;
+    }
+  };
+
+  const _origUpdMcPets = upd;
+  upd = function() {
+    _origUpdMcPets();
+    if (!play || over || !pl || pl.dead || !sv.eqPet) return;
+    const pid = sv.eqPet;
+    if (!pid.startsWith('mc_pet_')) return;
+
+    if (!window._petPos) window._petPos = { x: pl.x - 26, y: pl.y + 22 };
+    const tx = pl.x - 26;
+    const ty = pl.y + 22 + Math.sin(tmr * 0.15) * 4;
+    window._petPos.x += (tx - window._petPos.x) * 0.18;
+    window._petPos.y += (ty - window._petPos.y) * 0.18;
+
+    if (pid === 'mc_pet_fries' && tmr % 66 === 0) {
+      const targetEn = ch.find(e => e && !e.dead && e.tm !== pl.tm && !inB(e) && Math.hypot(e.x - window._petPos.x, e.y - window._petPos.y) < 440);
+      if (targetEn) {
+        const a = Math.atan2(targetEn.y - window._petPos.y, targetEn.x - window._petPos.x);
+        bl.push({
+          x: window._petPos.x, y: window._petPos.y, sx: window._petPos.x, sy: window._petPos.y,
+          vx: Math.cos(a) * 12, vy: Math.sin(a) * 12,
+          r: 6, d: 24, sh: pl, isU: false, isH: false,
+          lob: false, prc: false, hel: false, fir: false, slw: false, stn: false, chn: false, psn: false, splt: false, slash: false, l: 34
+        });
+      }
+    } else if (pid === 'mc_pet_shake' && tmr % 99 === 0) {
+      if (pl.hp < pl.mhp) pl.hp = Math.min(pl.mhp, pl.hp + 15);
+      const targetEn = ch.find(e => e && !e.dead && e.tm !== pl.tm && !inB(e) && Math.hypot(e.x - window._petPos.x, e.y - window._petPos.y) < 440);
+      if (targetEn) {
+        const a = Math.atan2(targetEn.y - window._petPos.y, targetEn.x - window._petPos.x);
+        bl.push({
+          x: window._petPos.x, y: window._petPos.y, sx: window._petPos.x, sy: window._petPos.y,
+          vx: Math.cos(a) * 11, vy: Math.sin(a) * 11,
+          r: 6, d: 20, sh: pl, isU: false, isH: false,
+          lob: false, prc: false, hel: false, fir: false, slw: true, stn: false, chn: false, psn: false, splt: false, slash: false, l: 34
+        });
+      }
+    } else if (pid === 'mc_pet_flurry' && tmr % 82 === 0) {
+      if (pl.hp < pl.mhp) pl.hp = Math.min(pl.mhp, pl.hp + 35);
+      pl.ul = Math.min(100, (pl.ul || 0) + 6);
+      pp.push({ x: window._petPos.x, y: window._petPos.y - 18, t: '🍦+35 & ⚡+6%', l: 24, c: '#ff9ff3' });
+    }
+  };
+
+  const _origDrwMcPets = drw;
+  drw = function() {
+    _origDrwMcPets();
+    if (!play || over || !pl || pl.dead || !sv.eqPet || !sv.eqPet.startsWith('mc_pet_')) return;
+    const pet = mcExclusivePets.find(x => x.id === sv.eqPet);
+    if (!pet || !window._petPos) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ctx.font = '19px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pet.icon, window._petPos.x, window._petPos.y);
+    ctx.restore();
+  };
+
+  // 3. ペット編成画面（openPetStudio）にも獲得済みのマック専用ペットを表示
+  const _origOpenPetStudioMc = openPetStudio;
+  openPetStudio = function() {
+    _origOpenPetStudioMc();
+    if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+
+    const curMc = mcExclusivePets.find(x => x.id === sv.eqPet);
+    if (curMc) {
+      const disp = document.getElementById('pet-cur-disp');
+      if (disp) disp.textContent = `現在同行中の相棒: ${curMc.name}（${curMc.desc}）`;
+    }
+
+    const listEl = document.getElementById('pet-list');
+    if (listEl) {
+      const mcRows = mcExclusivePets.map(p => {
+        const owned = sv.ownedPets.includes(p.id);
+        const isEq  = sv.eqPet === p.id;
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px;border-bottom:1px solid #f59e0b;background:${isEq ? 'rgba(245,158,11,0.22)' : 'rgba(245,158,11,0.08)'};">` +
+          `<div style="padding-right:6px;"><b style="color:#fde047;font-size:13px;">${p.name}</b><br><span style="font-size:10px;color:#cbd5e1;">${p.desc}</span></div>` +
+          (owned
+            ? `<button class="sm" style="background:${isEq ? '#2ecc71' : '#f59e0b'};color:#000;margin:0;white-space:nowrap;" onclick="sv.eqPet='${p.id}';save();openPetStudio();">${isEq ? '✔同行中' : '連れて行く'}</button>`
+            : `<button class="sm" style="background:#334155;color:#fde047;margin:0;white-space:nowrap;" onclick="window._evTab='mcdonalds';openEvent();">🍔イベントへ</button>`) +
+        `</div>`;
+      }).join('');
+      listEl.insertAdjacentHTML('afterbegin', mcRows);
+    }
+  };
+
+  // 4. イベント画面の「🍔 マクドナルドコラボ」交換所に専用ペット3種を追加
+  const _origOpenEventMcPets = openEvent;
+  openEvent = function() {
+    _origOpenEventMcPets();
+    if (window._evTab !== 'mcdonalds') return;
+    const box = document.getElementById('ev-shop');
+    if (!box || box.innerHTML.includes('claimMcExclusivePet')) return;
+
+    let petSection = `<h4>🐾 マクドナルドコラボ専用ペット（イベントpt交換限定！）</h4>`;
+    mcExclusivePets.forEach(p => {
+      const owned = Array.isArray(sv.ownedPets) && sv.ownedPets.includes(p.id);
+      const isEq  = sv.eqPet === p.id;
+      petSection +=
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px;margin-bottom:5px;border:2px solid #4ade80;border-radius:8px;background:rgba(74,222,128,0.14);">` +
+          `<div style="padding-right:6px;"><b style="color:#4ade80;font-size:12px;">${p.name}</b><br><span style="font-size:10px;color:#e2e8f0;">${p.desc}</span></div>` +
+          `<button class="sm" style="background:${isEq ? '#2ecc71' : (owned ? '#38bdf8' : '#4ade80')};color:#000;padding:6px 10px;white-space:nowrap;" onclick="claimMcExclusivePet('${p.id}')">${isEq ? '✔同行中' : (owned ? '連れて行く' : `${p.costPt} pt`)}</button>` +
+        `</div>`;
+    });
+
+    box.insertAdjacentHTML('beforeend', petSection);
+  };
+
+  // 5. バージョンを v14.3 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v14.3';
+  const v14_3Items = new Array(
+    '🐾【マクドナルドコラボ専用ペット3種追加】イベント画面の「🍔 マクドナルドコラボ」交換所に「🍟ポテトボーイ」「🥤シェイクちゃん」「🍦マックフルーリー精霊」を追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'COLLAB', v14_3Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🍔 マクドナルドコラボ専用ペット3種追加アップデート`,
+      date: 'NEW',
+      items: v14_3Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
