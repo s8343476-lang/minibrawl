@@ -23959,6 +23959,133 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v13.8 🍔 マックキル演出超軽量化 ＆ 訓練場ボタン統合・帰還修正版 ▼
+// =========================================================
+(function applyUpdateV13_8_Complete() {
+  // -------------------------------------------------------
+  // 1. マックキル飛び散り演出（🍔🍟🥤）の超軽量化（見た目そのまま・カクつき防止）
+  // -------------------------------------------------------
+  const _origHitMcCap = hit;
+  hit = function(att, tgt, raw) {
+    _origHitMcCap(att, tgt, raw);
+    if (Array.isArray(window._mcKillDropItems) && window._mcKillDropItems.length > 24) {
+      window._mcKillDropItems.splice(0, window._mcKillDropItems.length - 24);
+    }
+  };
+
+  const _origDrwLightMc = drw;
+  drw = function() {
+    const items = window._mcKillDropItems;
+    window._mcKillDropItems = null;
+    _origDrwLightMc();
+    window._mcKillDropItems = items;
+
+    if (!play || !Array.isArray(items) || items.length === 0) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ctx.font = '22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      it.x += it.vx;
+      it.y += it.vy;
+      it.vy += 0.22;
+      it.vx *= 0.96;
+      it.rot += it.vrot;
+      it.l--;
+
+      if (it.l <= 0) {
+        items.splice(i, 1);
+        continue;
+      }
+
+      ctx.globalAlpha = it.l < 15 ? (it.l / 15) : 1;
+      ctx.setTransform(
+        Math.cos(it.rot), Math.sin(it.rot),
+        -Math.sin(it.rot), Math.cos(it.rot),
+        it.x - cam.x, it.y - cam.y
+      );
+      ctx.fillText(it.icon, 0, 0);
+    }
+
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // 2. 訓練場（練習場）のボタン統合・被り完全解消 ＆ 安全帰還関数
+  // -------------------------------------------------------
+  window.exitTrainSafe = function() {
+    window._padEditMode = false;
+    window._trialBuffie = null;
+    if (window._backupCk) { ck = window._backupCk; window._backupCk = null; }
+    if (window._backupSkk) { skk = window._backupSkk; window._backupSkk = null; }
+    const bar = document.getElementById('train-custom-bar');
+    if (bar) bar.style.display = 'none';
+    play = false;
+    over = false;
+    go('s1');
+  };
+
+  const trainBar = document.getElementById('train-custom-bar');
+  if (trainBar) {
+    trainBar.style.top = '48px';
+    trainBar.style.maxWidth = '95vw';
+    trainBar.style.padding = '5px 8px';
+    trainBar.style.gap = '6px';
+    trainBar.style.zIndex = '50';
+
+    trainBar.innerHTML =
+      `<button class="sm" style="background:#f59e0b;color:#000;padding:4px 8px;margin:0;font-size:10px;font-weight:bold;" ontouchstart="event.preventDefault();trainRefillAll()" onclick="trainRefillAll()">⚡ウルト&HC満タン</button>` +
+      `<button class="sm" style="background:#2ecc71;color:#000;padding:4px 8px;margin:0;font-size:10px;font-weight:bold;" ontouchstart="event.preventDefault();trainHealFull()" onclick="trainHealFull()">❤️HP全回復</button>` +
+      `<button id="btn-train-atk" class="sm" style="background:${window._trainEnemyAtk ? '#ef4444' : '#475569'};color:#fff;padding:4px 8px;margin:0;font-size:10px;font-weight:bold;" ontouchstart="event.preventDefault();toggleTrainEnemyAtk()" onclick="toggleTrainEnemyAtk()">${window._trainEnemyAtk ? '🤖敵攻撃:ON' : '🤖敵攻撃:OFF'}</button>` +
+      `<button class="sm" style="background:#a855f7;color:#fff;padding:4px 8px;margin:0;font-size:10px;font-weight:bold;" ontouchstart="event.preventDefault();trainRespawnDummies()" onclick="trainRespawnDummies()">🔄敵復活</button>` +
+      `<button class="sm" style="background:#0abde3;color:#000;padding:4px 8px;margin:0;font-size:10px;font-weight:bold;" ontouchstart="event.preventDefault();togglePadEdit()" onclick="togglePadEdit()">🎛️配置変更</button>` +
+      `<button class="sm" style="background:#ef4444;color:#fff;padding:4px 10px;margin:0;font-size:10px;font-weight:bold;" ontouchstart="event.preventDefault();exitTrainSafe()" onclick="exitTrainSafe()">🚪ロビーへ戻る</button>`;
+  }
+
+  const _origUpdTrainClean = upd;
+  upd = function() {
+    _origUpdTrainClean();
+    if (!play || over) return;
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'train') {
+      const stEl = document.getElementById('st');
+      if (stEl && stEl.innerHTML.includes('button')) {
+        stEl.textContent = '🎯 訓練場モード';
+      }
+    }
+  };
+
+  // -------------------------------------------------------
+  // ★ バージョンを v13.8 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v13.8';
+  const v13_8Items = new Array(
+    '⚡【マックキル演出の超軽量化】🍔・🍟・🥤の飛び散り見た目はそのままに描画処理を最適化し、連続キル時も重くならないよう改善！',
+    '🛠️【訓練場ボタン統合＆被り解消】訓練場の操作ボタン（ウルト満タン・HP回復・敵攻撃切替・配置変更・🚪ロビーへ戻る）を1本のバーに綺麗に整理し、重なりを完全に解消！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'FIX', v13_8Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🍔 マックキル軽量化＆訓練場ボタン整理統合版`,
+      date: 'NEW',
+      items: v13_8Items
+    });
+  }
+})();
+
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
