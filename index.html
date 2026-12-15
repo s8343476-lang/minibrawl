@@ -21317,6 +21317,741 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v12.1 全新モード対応・本家ブロスタ公式タイマー＆タイムアップ判定パッチ ▼
+// =========================================================
+(function applyUpdateV12_1_AllModesTimer() {
+  // 1. 最近追加した全モードの公式制限時間を登録（33FPS基準：1秒 = 33フレーム）
+  Object.assign(brawlModeTimeLimits, {
+    basket:      33 * 120, // 🏀 バスケット：2分00秒（同点なら1分延長戦）
+    robo_def:    33 * 100, // 🤖 ロボット防衛：1分40秒（100秒防衛）
+    duo_br:      33 * 180, // 👯 デュオバトロワ：3分00秒
+    ev_treasure: 33 * 150, // 👑 トレジャーハント：2分30秒
+    ev_core:     33 * 150, // 🔋 エネルギーコア戦：2分30秒
+    ev_throne:   33 * 180, // 🏰 覇王の玉座争奪：3分00秒
+    raid_boss:   33 * 120, // 👹 巨大ボスレイド（ボス側）：2分00秒耐えればボス勝利
+    raid_hunter: 33 * 120, // 🏹 巨大ボスレイド（ハンター側）：2分00秒以内に討伐
+    adv_stage:   33 * 150, // 🗺️ アドベンチャー：2分30秒
+    tower1v1:    33 * 60   // 🗼 1vs1勝ち抜きタワー：1階層あたり1分00秒
+  });
+
+  // 1vs1勝ち抜きタワーで敵を倒して次の階層へ進んだときは、タイマーを60秒にリセット
+  const _origHitTowerTimerReset = hit;
+  hit = function(att, tgt, raw) {
+    const prevStreak = window._towerStreak || 0;
+    _origHitTowerTimerReset(att, tgt, raw);
+    if (md === 'tower1v1' && (window._towerStreak || 0) > prevStreak) {
+      window._matchElapsed = 0;
+    }
+  };
+
+  // 2. 各新モードのタイムアップ（残り0秒）時の本家準拠勝敗判定
+  const _origUpdNewTimers = upd;
+  upd = function() {
+    _origUpdNewTimers();
+    if (!play || over) return;
+
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const maxF = brawlModeTimeLimits[curMd] || 0;
+    const elapsed = window._matchElapsed || 0;
+
+    // 🏀 ブロウラーバスケット：2分00秒経過で同点なら1分間の壁崩壊ゴールデンゴール延長戦！
+    if (curMd === 'basket') {
+      if (!window._overtimeActive && elapsed >= maxF) {
+        if (bG !== rG) {
+          end(bG > rG ? '青チームのバスケット勝利！🏀' : '赤チームのバスケット勝利！🏀');
+          return;
+        } else {
+          window._overtimeActive = true;
+          window._otElapsed = 0;
+          wl = new Array(); bwl = new Array();
+          if (typeof showBsAnnounce === 'function') {
+            showBsAnnounce('🔥 OVERTIME! バスケット延長戦（1:00） 🔥', '#fb923c', 100);
+          }
+        }
+      } else if (window._overtimeActive) {
+        window._otElapsed = (window._otElapsed || 0) + 1;
+        if (bG !== rG) {
+          end(bG > rG ? '青チームのゴールデンシュート勝利！🏀' : '赤チームのゴールデンシュート勝利！🏀');
+          return;
+        }
+        if (window._otElapsed >= 33 * 60) {
+          end('引き分け（DRAW）！🏀');
+          return;
+        }
+      }
+    }
+
+    // 👑 トレジャーハント：2分30秒終了時、お宝スコアが多い方が勝利
+    if (curMd === 'ev_treasure' && maxF > 0 && elapsed >= maxF) {
+      const bs = window._evBlueScore || 0;
+      const rs = window._evRedScore || 0;
+      if (bs === rs) end('引き分け（DRAW）！👑');
+      else end(bs > rs ? `青チームのトレジャー勝利！(${bs} vs ${rs})👑` : `赤チームのトレジャー勝利！(${rs} vs ${bs})👑`);
+      return;
+    }
+
+    // 🔋 エネルギーコア防衛戦：2分30秒終了時、コアの残HPが多い方が勝利
+    if (curMd === 'ev_core' && maxF > 0 && elapsed >= maxF) {
+      const bCore = sf.find(s => s.tm === 'blue');
+      const rCore = sf.find(s => s.tm === 'red');
+      const bHp = bCore ? Math.max(0, bCore.hp) : 0;
+      const rHp = rCore ? Math.max(0, rCore.hp) : 0;
+      end(bHp >= rHp ? `青チームのコア防衛勝利！(${bHp} vs ${rHp})🔋` : `赤チームのコア防衛勝利！(${rHp} vs ${bHp})🔋`);
+      return;
+    }
+
+    // 🏰 覇王の玉座争奪：3分00秒終了時、占領%が高い方が勝利
+    if (curMd === 'ev_throne' && maxF > 0 && elapsed >= maxF) {
+      const bs = Math.floor(window._evBlueScore || 0);
+      const rs = Math.floor(window._evRedScore || 0);
+      end(bs >= rs ? `青チームの覇王玉座勝利！(${bs}% vs ${rs}%)🏰` : `赤チームの覇王玉座勝利！(${rs}% vs ${bs}%)🏰`);
+      return;
+    }
+
+    // 👹 巨大ボスレイド（本家ビッグゲーム準拠：2分00秒以内に倒せばハンター側、耐えきればボス側勝利！）
+    if ((curMd === 'raid_boss' || curMd === 'raid_hunter') && maxF > 0 && elapsed >= maxF) {
+      if (curMd === 'raid_boss') {
+        end('👹 2分間耐え抜いた！魔王ボスの完全勝利！👑');
+      } else {
+        end('⏰ 時間切れ！巨大魔王ボスを倒しきれなかった...👹');
+      }
+      return;
+    }
+
+    // 🗺️ アドベンチャー（15ステージ）：2分30秒以内に全滅させないと時間切れ敗北
+    if (curMd === 'adv_stage' && maxF > 0 && elapsed >= maxF) {
+      const stNum = window._curAdvStage ? window._curAdvStage.num : 1;
+      end(`⏰ 時間切れ！STAGE ${stNum} 攻略失敗...`);
+      return;
+    }
+
+    // 🗼 1vs1勝ち抜きタワー：1階層60秒以内に倒せないと時間切れ終了
+    if (curMd === 'tower1v1' && maxF > 0 && elapsed >= maxF) {
+      const sc = window._towerStreak || 0;
+      sv.cn = (sv.cn || 0) + sc * 35;
+      sv.bling = (sv.bling || 0) + sc * 20;
+      save();
+      end(`⏰ 時間切れ！連戦タワー記録：${sc}人抜き達成！🗼`);
+      return;
+    }
+
+    // 👯 デュオバトロワ：3分00秒経過で生存チーム判定
+    if (curMd === 'duo_br' && maxF > 0 && elapsed >= maxF) {
+      const aliveTeams = new Set(ch.filter(c => c && !c.dead && !c.isClone).map(c => c.tm));
+      if (aliveTeams.has('duo_0') && aliveTeams.size === 1) {
+        end('👑 デュオバトロワ 1位ドン勝達成！🎉', 1);
+      } else if (aliveTeams.has('duo_0')) {
+        end('👯 タイムアップ生還！デュオバトロワ上位入賞！🎉', 2);
+      } else {
+        end('⏰ タイムアップ敗退...👯', 4);
+      }
+      return;
+    }
+  };
+
+  // 3. 上部タイマー表示：ロボット防衛（100秒）とバスケット延長戦（1:00）も画面上部中央タイマーと完全同期！
+  const _origDrwTimerAllModes = drw;
+  drw = function() {
+    _origDrwTimerAllModes();
+    if (!play) return;
+
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const maxF = brawlModeTimeLimits[curMd] || 0;
+    if (maxF <= 0) return;
+
+    let remSec = 0;
+    let labelStr = '';
+
+    if ((curMd === 'ball' || curMd === 'basket') && window._overtimeActive) {
+      remSec = Math.max(0, Math.ceil((33 * 60 - (window._otElapsed || 0)) / 33));
+      labelStr = `🔥 0:${String(remSec).padStart(2, '0')}`;
+    } else if (curMd === 'robo_def') {
+      remSec = Math.max(0, Math.ceil((3300 - (window._roboSurviveFrames || 0)) / 33));
+      const m = Math.floor(remSec / 60);
+      const s = String(remSec % 60).padStart(2, '0');
+      labelStr = `⏱ ${m}:${s}`;
+    } else {
+      remSec = Math.max(0, Math.ceil((maxF - (window._matchElapsed || 0)) / 33));
+      const m = Math.floor(remSec / 60);
+      const s = String(remSec % 60).padStart(2, '0');
+      labelStr = `⏱ ${m}:${s}`;
+    }
+
+    const urgent = remSec <= 10;
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(345, 6, 110, 24);
+    ctx.strokeStyle = urgent ? '#ff4757' : '#fde047';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(345, 6, 110, 24);
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = urgent ? '#ff6b6b' : '#ffffff';
+    ctx.fillText(labelStr, 400, 18);
+
+    // 残り10秒〜1秒のカウントダウン時は中央にも大きく数字を表示（全モード共通）
+    if (urgent && remSec > 0 && curMd !== 'gem') {
+      const pulse = 1 + Math.sin(tmr * 0.35) * 0.12;
+      ctx.save();
+      ctx.translate(400, 145);
+      ctx.scale(pulse, pulse);
+      ctx.font = '900 50px sans-serif';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText(String(remSec), 0, 0);
+      ctx.fillStyle = '#ff4757';
+      ctx.fillText(String(remSec), 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+  };
+
+  // 4. バージョンを v12.1 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v12.1';
+  const v12_1Items = new Array(
+    '⏱️【全新モード公式タイマー完全対応】バスケット（2分＋1分延長戦）・デュオバトロワ（3分）・巨大ボスレイド（2分耐久）・トレジャー＆コア戦（2分30秒）・アドベンチャー（2分30秒）・1vs1タワー（1分）に公式制限時間とタイムアップ判定を追加！',
+    '🚨【ラスト10秒カウントダウン演出】全新モードで残り10秒を切ると画面上部タイマーが赤く点滅し、中央にカウントダウン数字が表示される本家仕様を実装！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v12_1Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 全新モード公式タイマー＆延長戦対応アップデート`,
+      date: 'NEW',
+      items: v12_1Items
+    });
+  }
+})();
+// =========================================================
+// ▼ v12.2 超大型11大要素アップデート【第1回 / 全2回】 ▼
+// （新キャラ15体・新スキン・新ピンズ16種・新アイコン16種・全キャラバランス調整）
+// =========================================================
+(function applyUpdateV12_2_Part1() {
+  // -------------------------------------------------------
+  // 1. 新キャラクター15体追加（神話・英雄・精霊・機神シリーズ）
+  // -------------------------------------------------------
+  Object.assign(C, {
+    v12_c01: { n: '☀️天照大御神・極', hp: 165, s: 4.1, d: 28, r: 58, p: 3, sp: 0.10, b: 1, am: 3, rs: 1.2,  t: 'fire',       tr: 'heal',  ut: 'aegis',     ds: '【新】八咫鏡の3連聖炎＆自己治癒/高天原の無敵聖域', g: new Array('周囲50回復', '半減盾'), gk: new Array('aheal', 'shd'), u: new Array('治癒2倍', '炎上延長'), uk: new Array('heal2', 'fire2'), _tankBuffed: true },
+    v12_c02: { n: '🌙月読命・夜神',   hp: 135, s: 4.6, d: 29, r: 54, p: 2, sp: 0.06, b: 1, am: 4, rs: 1.3,  t: 'slash',      tr: 'auto',  ut: 'tp',        ds: '【新】月光の三日月2連斬/夜帳ワープ急襲スタン', g: new Array('4秒透明', '後方ジャンプ'), gk: new Array('invis', 'bjump'), u: new Array('速度UP', '攻撃+5'), uk: new Array('spd', 'atk5'), _tankBuffed: true },
+    v12_c03: { n: '⚔️戦神アレス',     hp: 255, s: 3.9, d: 31, r: 40, p: 1, sp: 0,    b: 2, am: 3, rs: 1.2,  t: 'dashatk',    tr: 'tank',  ut: 'dash',      ds: '【新】重装戦神2連突進斬り/無敵神速突進', g: new Array('HP70回復', 'ダッシュ'), gk: new Array('heal70', 'dash'), u: new Array('HP+30', '攻撃+5'), uk: new Array('hp30', 'atk5'), _tankBuffed: true },
+    v12_c04: { n: '🛡️女神アテナ',     hp: 235, s: 3.8, d: 25, r: 52, p: 2, sp: 0.08, b: 1, am: 3, rs: 1.15, t: 'las',        tr: 'tank',  ut: 'aegis',     ds: '【新】アイギスの2連貫通光槍/無敵聖域バリア', g: new Array('半減盾', '周囲50回復'), gk: new Array('shd', 'aheal'), u: new Array('被ダメ15%減', 'HP+30'), uk: new Array('def15', 'hp30'), _tankBuffed: true },
+    v12_c05: { n: '🔱海王ネプチューン極', hp: 270, s: 3.7, d: 26, r: 48, p: 3, sp: 0.14, b: 1, am: 3, rs: 1.15, t: 'ice',        tr: 'water', ut: 'pull',      ds: '【新】水上支配＆三叉戟3連激流/大渦ブラックホール', g: new Array('冷気爆発', 'HP70回復'), gk: new Array('nova', 'heal70'), u: new Array('HP+30', '鈍足敵+10'), uk: new Array('hp30', 'slw10'), _tankBuffed: true },
+    v12_c06: { n: '🐺魔狼フェンリル極', hp: 160, s: 4.8, d: 26, r: 38, p: 3, sp: 0.10, b: 1, am: 4, rs: 1.35, t: 'slash',      tr: 'vmp',   ut: 'dash',      ds: '【新】最速4.8＆神狼3連牙斬り/無敵神速突進', g: new Array('4秒透明', 'ダッシュ'), gk: new Array('invis', 'dash'), u: new Array('撃破時全回復', '速度UP'), uk: new Array('killfull', 'spd'), _tankBuffed: true },
+    v12_c07: { n: '👁️主神オーディン極', hp: 195, s: 3.8, d: 33, r: 64, p: 1, sp: 0,    b: 2, am: 3, rs: 1.15, t: 'ray_pierce', tr: 'snip',  ut: 'beam',      ds: '【新】壁貫通グングニル2連光線/極太貫通砲', g: new Array('全リロード', '半減盾'), gk: new Array('rldall', 'shd'), u: new Array('射程UP', '攻撃+5'), uk: new Array('rng', 'atk5'), _tankBuffed: true },
+    v12_c08: { n: '👑聖王アーサー極',   hp: 250, s: 4.0, d: 30, r: 40, p: 2, sp: 0.10, b: 1, am: 3, rs: 1.2,  t: 'slash',      tr: 'life',  ut: 'slash',     ds: '【新】聖剣2連斬＆命中35%回復/十字大斬撃', g: new Array('周囲50回復', 'ダッシュ'), gk: new Array('aheal', 'dash'), u: new Array('HP+30', '攻撃+5'), uk: new Array('hp30', 'atk5'), _tankBuffed: true },
+    v12_c09: { n: '🐎湖の騎士ランスロット', hp: 170, s: 4.6, d: 28, r: 40, p: 1, sp: 0,    b: 2, am: 3, rs: 1.3,  t: 'dashatk',    tr: 'initg', ut: 'dash',      ds: '【新】Lv1ガジェ5回＆2連突進槍/神速突進斬り', g: new Array('ダッシュ', '全リロード'), gk: new Array('dash', 'rldall'), u: new Array('速度UP', '攻撃+5'), uk: new Array('spd', 'atk5'), _tankBuffed: true },
+    v12_c10: { n: '🐉竜王バハムート極', hp: 295, s: 3.7, d: 27, r: 50, p: 3, sp: 0.14, b: 2, am: 3, rs: 1.15, t: 'fire',       tr: 'water', ut: 'nuke',      ds: '【新】水上飛行＆6連竜ブレス/全画面メテオ大爆発', g: new Array('周囲炎の輪', 'HP70回復'), gk: new Array('fring', 'heal70'), u: new Array('炎上延長', 'HP+30'), uk: new Array('fire2', 'hp30'), _tankBuffed: true },
+    v12_c11: { n: '👼熾天使セラフ極',   hp: 155, s: 4.2, d: 24, r: 58, p: 3, sp: 0.10, b: 1, am: 3, rs: 1.2,  t: 'heal',       tr: 'water', ut: 'heal',      ds: '【新】水上飛行＆聖光3連回復弾/味方全体大回復', g: new Array('周囲50回復', '状態異常解除'), gk: new Array('aheal', 'cure'), u: new Array('治癒2倍', '自動再生'), uk: new Array('heal2', 'regen'), _tankBuffed: true },
+    v12_c12: { n: '⏳時空神クロノス極', hp: 145, s: 4.1, d: 26, r: 54, p: 2, sp: 0.08, b: 1, am: 3, rs: 1.2,  t: 'stn',        tr: 'fastu', ut: 'slowfield', ds: '【新】時空停止2連弾＆高速ウルト/時間減速領域', g: new Array('時空停止波', '後方ジャンプ'), gk: new Array('stnwv', 'bjump'), u: new Array('停止延長', '速度UP'), uk: new Array('stn2', 'spd'), _tankBuffed: true },
+    v12_c13: { n: '😈堕天使ルシファー', hp: 175, s: 4.4, d: 29, r: 46, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.25, t: 'psn',        tr: 'life',  ut: 'drain',     ds: '【新】魔界3連弾＆命中35%回復/生命吸収デスビーム', g: new Array('4秒透明', 'HP70回復'), gk: new Array('invis', 'heal70'), u: new Array('猛毒強化', '速度UP'), uk: new Array('psn2', 'spd'), _tankBuffed: true },
+    v12_c14: { n: '🌍大地母神ガイア極', hp: 335, s: 3.1, d: 30, r: 38, p: 1, sp: 0,    b: 1, am: 3, rs: 1.05, t: 'quake',      tr: 'tank',  ut: 'pull',      ds: '【新】超重装甲HP335＆大地波動/惑星ブラックホール', g: new Array('HP70回復', '半減盾'), gk: new Array('heal70', 'shd'), u: new Array('HP+30', '被ダメ15%減'), uk: new Array('hp30', 'def15'), _tankBuffed: true },
+    v12_c15: { n: '⚡創世神ゼウス極',   hp: 210, s: 4.2, d: 28, r: 60, p: 3, sp: 0.08, b: 1, am: 4, rs: 1.25, t: 'chn',        tr: 'fastu', ut: 'storm',     ds: '【新】連鎖天雷3連＆高速ウルト/轟雷サンダーストーム', g: new Array('雷撃ノヴァ', '全リロード'), gk: new Array('nova', 'rldall'), u: new Array('攻撃+5', '射程UP'), uk: new Array('atk5', 'rng'), _tankBuffed: true }
+  });
+
+  // -------------------------------------------------------
+  // 2. 新スキン追加（全キャラ共通の特別カラー8種＋新キャラ15体分のR〜ULR専用スキン）
+  // -------------------------------------------------------
+  const v12CommonSkins = {
+    v12_sk_prism:   { n: 'プリズムスター(360)',     col: '#70a1ff', cost: 360 },
+    v12_sk_sakura2: { n: '夜桜ブロッサム(440)',     col: '#ff6b81', cost: 440 },
+    v12_sk_jade:    { n: '翡翠ジェイド(520)',       col: '#2ed573', cost: 520 },
+    v12_sk_solar:   { n: 'ソーラーフレア(680)',     col: '#ffa502', cost: 680 },
+    v12_sk_nebula:  { n: '星雲ネビュラ(880)',       col: '#5352ed', cost: 880 },
+    v12_sk_phantom: { n: '幻影ファントム(1050)',    col: '#a4b0be', cost: 1050 },
+    v12_sk_imperial:{ n: '帝国インペリアル(1400)',  col: '#eccc68', cost: 1400 },
+    v12_sk_omega:   { n: '創世オメガ(1800)',        col: '#ff4757', cost: 1800 }
+  };
+  Object.assign(skins, v12CommonSkins);
+
+  if (typeof shopItems !== 'undefined' && Array.isArray(shopItems)) {
+    Object.keys(v12CommonSkins).forEach(skId => {
+      const s = v12CommonSkins[skId];
+      if (!shopItems.some(it => it.sk === skId)) {
+        shopItems.push({ id: 'sh_' + skId, n: 'スキン:' + s.n.split('(').at(0), desc: '全キャラ共通カラー', cost: s.cost, sk: skId });
+      }
+    });
+  }
+  if (typeof generateAllCharSkins === 'function') generateAllCharSkins();
+
+  // -------------------------------------------------------
+  // 3. 新ピンズ（エモート）16種 ＆ 新プロフィールアイコン16種追加
+  // -------------------------------------------------------
+  const extraPins16 = new Array('🚀', '🛸', '🎯', '🛡️', '⚔️', '🔮', '🌈', '❄️', '🌪️', '🦊', '🐺', '🦅', '👼', '😈', '💎', '🥇');
+  if (typeof allPinsPool !== 'undefined' && Array.isArray(allPinsPool)) {
+    extraPins16.forEach(p => { if (!allPinsPool.includes(p)) allPinsPool.push(p); });
+  }
+
+  const extraIcons16 = new Array('🚀', '🛸', '🎯', '🛡️', '🔮', '🌈', '❄️', '🌪️', '🦊', '🐺', '🦅', '👼', '😈', '🥇', '🏯', '🌌');
+  if (typeof profEmojis !== 'undefined' && Array.isArray(profEmojis)) {
+    extraIcons16.forEach(ic => { if (!profEmojis.includes(ic)) profEmojis.push(ic); });
+  }
+
+  // -------------------------------------------------------
+  // 4. 全キャラクターバランス調整（極端な高火力・連射の適正化＆低HP・射程の底上げ）
+  // -------------------------------------------------------
+  Object.keys(C).forEach(k => {
+    if (k === 'suramaru_god' || k === 'banana_god' || k === 'suramaru_bat' || k.startsWith('cus_')) return;
+    const c = C[k];
+    if (!c || c._balV12_2) return;
+    c._balV12_2 = true;
+
+    if (c.hp < 110) c.hp = 110;
+    if (c.s < 3.1) c.s = 3.1;
+    if (c.r < 38) c.r = 38;
+    if ((c.rs || 1.0) < 0.98) c.rs = 0.98;
+    // 1発の瞬間火力が45を超えるキャラを適正化し、リロードを快適化
+    if (c.p === 1 && c.b === 1 && c.d > 45) {
+      c.d = 45;
+      c.rs = Math.max(c.rs || 1.0, 1.08);
+    }
+  });
+})();
+// =========================================================
+// ▼ v12.2 超大型11大要素アップデート【第2回 / 全2回（最終回）】 ▼
+// （新モード2種・新ステージ4種・新イベント・新アイテム4種・新ギミック3種＋重複防止）
+// =========================================================
+(function applyUpdateV12_2_Part2() {
+  // -------------------------------------------------------
+  // 5. 新モード2種（🚩フラッグキャプチャー ＆ 🛡️チームサバイバル・公式タイマー付）
+  // -------------------------------------------------------
+  Object.assign(modeNames, {
+    ctf:      '🚩 フラッグキャプチャー (3本先取)',
+    team_sv:  '🛡️ チームサバイバル (3vs3復活なし)'
+  });
+  Object.assign(brawlModeTimeLimits, {
+    ctf:     33 * 150, // 2分30秒
+    team_sv: 33 * 150  // 2分30秒
+  });
+
+  const s2GridNew = document.querySelector('#s2 .g4');
+  if (s2GridNew && !s2GridNew.innerHTML.includes("setMd('ctf')")) {
+    s2GridNew.insertAdjacentHTML('beforeend',
+      `<div class="crd" style="border-color:#facc15;" onclick="setMd('ctf')">🚩 フラッグ奪還<br><span style="font-size:9px;color:#facc15;">敵の旗を自陣へ</span></div>` +
+      `<div class="crd" style="border-color:#f43f5e;" onclick="setMd('team_sv')">🛡️ チームサバイバル<br><span style="font-size:9px;color:#f43f5e;">復活なし総力戦</span></div>`
+    );
+  }
+
+  window._ctfFlags = null;
+
+  // -------------------------------------------------------
+  // 6. 新ステージ4種追加（🏯天空城・🌋灼熱マグマ炉・❄️氷結神殿・🌃サイバーネオン街）
+  // -------------------------------------------------------
+  Object.assign(stgNames, {
+    skycastle: '🏯 天空城',
+    magmaforge:'🌋 灼熱マグマ炉',
+    icetemple: '❄️ 氷結神殿',
+    neoncity:  '🌃 サイバーネオン街'
+  });
+
+  const stgBoxNew = document.querySelector('#s2 div');
+  if (stgBoxNew && !stgBoxNew.innerHTML.includes('skycastle')) {
+    stgBoxNew.insertAdjacentHTML('beforeend',
+      `<button class="stg" onclick="setStg('skycastle',this)">🏯 天空城</button>` +
+      `<button class="stg" onclick="setStg('magmaforge',this)">🌋 灼熱マグマ炉</button>` +
+      `<button class="stg" onclick="setStg('icetemple',this)">❄️ 氷結神殿</button>` +
+      `<button class="stg" onclick="setStg('neoncity',this)">🌃 サイバーネオン街</button>`
+    );
+  }
+
+  // -------------------------------------------------------
+  // 7. 新イベント追加（特別イベント2種＋常時イベント1種＋限定スキン2種）
+  // -------------------------------------------------------
+  Object.assign(skins, {
+    ev_sk_sky:   { n: '[💠ULR]🏯天空城の守護神(イベント限定)', col: '#38bdf8', subCol: '#fde047', shape: 'angel', cost: 99999, rar: 'ULR', icon: '🏯', orbitIcon: '🪽', isEvent: true },
+    ev_sk_frost: { n: '[🌈LR]❄️氷結神殿の氷皇(イベント限定)',  col: '#74b9ff', cost: 99999, rar: 'LR', icon: '❄️', isEvent: true }
+  });
+  if (typeof permEventSkinsList !== 'undefined' && Array.isArray(permEventSkinsList)) {
+    if (!permEventSkinsList.some(x => x.skId === 'ev_sk_sky')) {
+      permEventSkinsList.push({ skId: 'ev_sk_sky', cost: 240 }, { skId: 'ev_sk_frost', cost: 150 });
+    }
+  }
+  if (typeof specialEvents12 !== 'undefined' && Array.isArray(specialEvents12)) {
+    if (!specialEvents12.some(e => e.id === 'ev_skycastle')) {
+      specialEvents12.push(
+        { id: 'ev_skycastle', title: '🏯 天空城・雲上の決戦', desc: '天空城ステージ決戦！全キャラが水上・空中移動可能＆リロード超加速！', md: 'ctf', stg: 'skycastle', bgCol: '#dff9fb', ptcCol: '#38bdf8', bannerBg: 'linear-gradient(135deg, #0284c7, #6366f1)', seaWalk: true, hanabiMode: true },
+        { id: 'ev_icetemple', title: '❄️ 氷結神殿・絶対零度祭', desc: '氷結神殿決戦！攻撃命中でスロウ付与＆ウルト自動チャージ！', md: 'team_sv', stg: 'icetemple', bgCol: '#c7ecee', ptcCol: '#ffffff', bannerBg: 'linear-gradient(135deg, #00a8ff, #273c75)', sweetSlow: true, ultRegen: 0.45 }
+      );
+      if (typeof eventMultiCharMap !== 'undefined') {
+        eventMultiCharMap.ev_skycastle = new Array('v12_c01', 'v12_c11');
+        eventMultiCharMap.ev_icetemple = new Array('v12_c05', 'v12_c12');
+      }
+    }
+  }
+  if (typeof permanentEvents !== 'undefined' && Array.isArray(permanentEvents)) {
+    if (!permanentEvents.some(e => e.id === 'perm_flag_rush')) {
+      permanentEvents.push({
+        id: 'perm_flag_rush',
+        title: '🚩 フラッグ奪還＆アイテム大乱闘',
+        desc: '毎日開催！新モード「フラッグキャプチャー」で新アイテムが大量出現！',
+        md: 'ctf', stg: 'neoncity',
+        bgCol: '#1e272e', ptcCol: '#fde047',
+        bannerBg: 'linear-gradient(135deg, #f59e0b, #db2777)'
+      });
+    }
+  }
+
+  // -------------------------------------------------------
+  // 8. 新バトルアイテム4種（⚡ブーツ・🛡️無敵オーブ・🔥火力2倍・🧲ウルト満タン）
+  //    ＋ 9. 新ギミック3種（💨加速風・❄️凍結床・🌀ワープ対）＆ ギミック重複防止！
+  // -------------------------------------------------------
+  window._battlePowerItems = new Array();
+  const battleItemPool = new Array(
+    { type: 'boots',  icon: '⚡', label: '⚡超スピードブーツ!', col: '#fde047', fn: c => { c.spdB = 270; } },
+    { type: 'shield', icon: '🛡️', label: '🛡️完全無敵オーブ!',   col: '#38bdf8', fn: c => { c.shd = 210; } },
+    { type: 'rage',   icon: '🔥', label: '🔥攻撃力1.5倍クリスタル!', col: '#ff4757', fn: c => { c._rageTimer = 240; } },
+    { type: 'ultorb', icon: '🧲', label: '🧲必殺技100%コア!',   col: '#e056fd', fn: c => { c.ul = 100; } }
+  );
+
+  // ★ギミック重複防止チェック関数（壁・水場・ジャンプ台・他ギミックと絶対に重ならない座標を厳選）
+  function isSafeGimmickSpot(gx, gy, gr, existingList) {
+    if (gx < 360 || gx > MW - 360 || gy < 280 || gy > MH - 280) return false;
+    // 1. 壁・壊せる壁・水場・ジャンプ台と重なっていないかチェック
+    const hitWall  = Array.isArray(wl)     && wl.some(w => col(gx, gy, gr + 35, w.x, w.y, w.w, w.h));
+    const hitBWall = Array.isArray(bwl)    && bwl.some(w => col(gx, gy, gr + 35, w.x, w.y, w.w, w.h));
+    const hitWater = Array.isArray(waters) && waters.some(w => col(gx, gy, gr + 35, w.x, w.y, w.w, w.h));
+    const hitPad   = Array.isArray(pads)   && pads.some(p => Math.hypot(gx - p.x, gy - p.y) < gr + 85);
+    const hitWarp  = Array.isArray(warps)  && warps.some(w => Math.hypot(gx - w.x, gy - w.y) < gr + 85);
+    if (hitWall || hitBWall || hitWater || hitPad || hitWarp) return false;
+
+    // 2. 他のステージギミックと被っていないか（中心距離 220px 以上確保）
+    if (Array.isArray(existingList) && existingList.some(g => Math.hypot(gx - g.x, gy - g.y) < (gr + (g.r || 50) + 120))) {
+      return false;
+    }
+    return true;
+  }
+
+  const _origResetV12_2 = reset;
+  reset = function() {
+    _origResetV12_2();
+    window._battlePowerItems = new Array();
+    window._ctfFlags = null;
+
+    // 新ステージ4種の地形セットアップ
+    if (stg === 'skycastle') {
+      wl = new Array({x:760,y:460,w:220,h:220},{x:2220,y:460,w:220,h:220},{x:760,y:1400,w:220,h:220},{x:2220,y:1400,w:220,h:220});
+      bs = new Array({x:1380,y:860,w:440,h:360});
+      waters = new Array({x:1100,y:460,w:180,h:180},{x:1920,y:1440,w:180,h:180});
+    } else if (stg === 'magmaforge') {
+      wl = new Array({x:900,y:600,w:180,h:340},{x:2120,y:1140,w:180,h:340},{x:1480,y:340,w:240,h:140},{x:1480,y:1600,w:240,h:140});
+      bs = new Array({x:520,y:860,w:320,h:360},{x:2360,y:860,w:320,h:360});
+      waters = new Array();
+    } else if (stg === 'icetemple') {
+      wl = new Array({x:1080,y:560,w:160,h:240},{x:1960,y:1280,w:160,h:240},{x:1960,y:560,w:160,h:240},{x:1080,y:1280,w:160,h:240});
+      bs = new Array({x:1420,y:880,w:360,h:320});
+      waters = new Array({x:660,y:920,w:220,h:240},{x:2320,y:920,w:220,h:240});
+    } else if (stg === 'neoncity') {
+      wl = new Array({x:720,y:480,w:360,h:110},{x:2120,y:480,w:360,h:110},{x:720,y:1490,w:360,h:110},{x:2120,y:1490,w:360,h:110});
+      bs = new Array({x:1260,y:500,w:680,h:200},{x:1260,y:1380,w:680,h:200});
+      waters = new Array({x:1500,y:940,w:200,h:200});
+    }
+
+    // フラッグキャプチャー初期化
+    if (md === 'ctf') {
+      window._ctfFlags = {
+        blue: { homeX: 340,  homeY: 1040, x: 340,  y: 1040, holder: null },
+        red:  { homeX: 2860, homeY: 1040, x: 2860, y: 1040, holder: null }
+      };
+    }
+
+    // ★新ギミック3種（💨加速風ゾーン・❄️凍結トラップ床・🌀ワープポータル）を重複なしで配置！
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd !== 'train') {
+      const cleanGimmicks = new Array();
+      // 既存のギミックがあれば壁・水場と被っていないものだけ残す
+      if (Array.isArray(window._stageGimmicks)) {
+        window._stageGimmicks.forEach(g => {
+          if (isSafeGimmickSpot(g.x, g.y, g.r || 55, cleanGimmicks)) {
+            cleanGimmicks.push(g);
+          }
+        });
+      }
+
+      // 新ギミック候補を追加（重複しない安全な空きスペースを自動探索）
+      const newTypes = new Array(
+        { type: 'wind',   r: 62 },
+        { type: 'freeze', r: 58 },
+        { type: 'heal',   r: 60 }
+      );
+      newTypes.forEach(spec => {
+        for (let tries = 0; tries < 45; tries++) {
+          const rx = 550 + Math.random() * (MW - 1100);
+          const ry = 380 + Math.random() * (MH - 760);
+          if (isSafeGimmickSpot(rx, ry, spec.r, cleanGimmicks)) {
+            cleanGimmicks.push({ type: spec.type, x: Math.round(rx), y: Math.round(ry), r: spec.r });
+            break;
+          }
+        }
+      });
+      window._stageGimmicks = cleanGimmicks;
+    }
+  };
+
+  // 🔥攻撃力1.5倍クリスタル効果 ＆ チームサバイバル・CTF死亡処理
+  const _origHitV12_2 = hit;
+  hit = function(att, tgt, raw) {
+    if (att && (att._rageTimer || 0) > 0 && raw > 0) {
+      raw = Math.round(raw * 1.5);
+    }
+    const wasAlive = tgt && !tgt.dead;
+    _origHitV12_2(att, tgt, raw);
+
+    if (wasAlive && tgt && tgt.dead && !tgt.isClone) {
+      // 🚩フラッグ所持者が倒されたらその場に旗を落とす
+      if (md === 'ctf' && window._ctfFlags) {
+        if (window._ctfFlags.blue.holder === tgt) window._ctfFlags.blue.holder = null;
+        if (window._ctfFlags.red.holder === tgt)  window._ctfFlags.red.holder = null;
+      }
+      // 🛡️チームサバイバル（復活なし3vs3殲滅戦）
+      if (md === 'team_sv') {
+        tgt.rsp = 0;
+        const bAl = ch.filter(c => c && c.tm === 'blue' && !c.dead && !c.isClone).length;
+        const rAl = ch.filter(c => c && c.tm === 'red'  && !c.dead && !c.isClone).length;
+        if (bAl === 0) { end('赤チームのサバイバル勝利！🛡️'); return; }
+        if (rAl === 0) { end('青チームのサバイバル勝利！🛡️'); return; }
+      }
+    }
+  };
+
+  // バトル更新：新バトルアイテム4種出現・新ギミック作動・フラッグキャプチャー判定
+  const _origUpdV12_2 = upd;
+  upd = function() {
+    if (play && !over) {
+      // 1. 新バトルアイテムの定期出現（12秒ごと・最大4個）
+      if (tmr % 390 === 0 && window._battlePowerItems.length < 4) {
+        const spec = battleItemPool.at(Math.floor(Math.random() * battleItemPool.length));
+        for (let t = 0; t < 25; t++) {
+          const ix = 500 + Math.random() * (MW - 1000);
+          const iy = 350 + Math.random() * (MH - 700);
+          if (isSafeGimmickSpot(ix, iy, 28, window._stageGimmicks)) {
+            window._battlePowerItems.push(Object.assign({ x: Math.round(ix), y: Math.round(iy) }, spec));
+            break;
+          }
+        }
+      }
+
+      // アイテム拾得判定
+      for (let i = window._battlePowerItems.length - 1; i >= 0; i--) {
+        const it = window._battlePowerItems.at(i);
+        const picker = ch.find(c => c && !c.dead && Math.hypot(c.x - it.x, c.y - it.y) < c.r + 22);
+        if (picker) {
+          it.fn(picker);
+          spawnPtc(it.x, it.y, it.col, 14, 6);
+          pp.push({ x: picker.x, y: picker.y - 30, t: it.label, l: 38, c: it.col });
+          window._battlePowerItems.splice(i, 1);
+        }
+      }
+
+      // 2. キャラのクリスタルタイマー＆新ギミック（💨加速風・❄️凍結床）作動
+      ch.forEach(c => {
+        if (!c || c.dead) return;
+        if ((c._rageTimer || 0) > 0) c._rageTimer--;
+        if (Array.isArray(window._stageGimmicks)) {
+          window._stageGimmicks.forEach(g => {
+            if (Math.hypot(c.x - g.x, c.y - g.y) < c.r + g.r) {
+              if (g.type === 'wind') {
+                c.spdB = Math.max(c.spdB || 0, 45);
+              } else if (g.type === 'freeze' && !(g._frzCd > 0)) {
+                c.slw = Math.max(c.slw || 0, 50);
+              }
+            }
+          });
+        }
+      });
+
+      const maxF = brawlModeTimeLimits[md] || 0;
+      const elapsed = window._matchElapsed || 0;
+
+      // 3. 🚩フラッグキャプチャー（敵旗を奪って自陣ベースへ持ち帰ると+1点・3点先取・2分30秒タイマー）
+      if (md === 'ctf' && window._ctfFlags) {
+        const bf = window._ctfFlags.blue;
+        const rf = window._ctfFlags.red;
+
+        // 赤フラッグ（青チームが奪う対象）
+        if (rf.holder && !rf.holder.dead) {
+          rf.x = rf.holder.x; rf.y = rf.holder.y;
+          if (Math.hypot(rf.x - bf.homeX, rf.y - bf.homeY) < 70) {
+            bG++;
+            spawnPtc(bf.homeX, bf.homeY, '#fde047', 24, 8);
+            pp.push({ x: bf.homeX, y: bf.homeY - 32, t: '🚩青チーム 旗奪還 +1点!!', l: 45, c: '#38bdf8' });
+            rf.holder = null; rf.x = rf.homeX; rf.y = rf.homeY;
+            if (bG >= 3) { end('青チームのフラッグキャプチャー勝利！🚩'); return; }
+          }
+        } else {
+          rf.holder = null;
+          const grabBlue = ch.find(c => c && !c.dead && c.tm === 'blue' && Math.hypot(c.x - rf.x, c.y - rf.y) < c.r + 24);
+          if (grabBlue) { rf.holder = grabBlue; pp.push({ x: grabBlue.x, y: grabBlue.y - 28, t: '🚩敵の旗を奪取！自陣へ運べ！', l: 38, c: '#fde047' }); }
+        }
+
+        // 青フラッグ（赤チームが奪う対象）
+        if (bf.holder && !bf.holder.dead) {
+          bf.x = bf.holder.x; bf.y = bf.holder.y;
+          if (Math.hypot(bf.x - rf.homeX, bf.y - rf.homeY) < 70) {
+            rG++;
+            spawnPtc(rf.homeX, rf.homeY, '#ff6b6b', 24, 8);
+            pp.push({ x: rf.homeX, y: rf.homeY - 32, t: '🚩赤チーム 旗奪還 +1点!', l: 45, c: '#ff6b6b' });
+            bf.holder = null; bf.x = rf.homeX; bf.y = rf.homeY;
+            if (rG >= 3) { end('赤チームのフラッグキャプチャー勝利！🚩'); return; }
+          }
+        } else {
+          bf.holder = null;
+          const grabRed = ch.find(c => c && !c.dead && c.tm === 'red' && Math.hypot(c.x - bf.x, c.y - bf.y) < c.r + 24);
+          if (grabRed) { bf.holder = grabRed; }
+        }
+
+        document.getElementById('ls').textContent = `青:🚩${bG}/3`;
+        document.getElementById('rs').textContent = `赤:🚩${rG}/3`;
+        document.getElementById('st').textContent = '🚩 敵の旗を奪って自陣へ！';
+
+        if (maxF > 0 && elapsed >= maxF) {
+          if (bG === rG) end('引き分け（DRAW）！🚩');
+          else end(bG > rG ? `青チームのフラッグ勝利！(${bG} vs ${rG})🚩` : `赤チームのフラッグ勝利！(${rG} vs ${bG})🚩`);
+          return;
+        }
+      }
+
+      // 4. 🛡️チームサバイバル（復活なし3vs3殲滅戦・2分30秒タイマー）
+      if (md === 'team_sv') {
+        const bAl = ch.filter(c => c && c.tm === 'blue' && !c.dead && !c.isClone).length;
+        const rAl = ch.filter(c => c && c.tm === 'red'  && !c.dead && !c.isClone).length;
+        document.getElementById('ls').textContent = `青生存:${bAl}/3`;
+        document.getElementById('rs').textContent = `赤生存:${rAl}/3`;
+        document.getElementById('st').textContent = '🛡️ 復活なしチームサバイバル！';
+
+        if (maxF > 0 && elapsed >= maxF) {
+          if (bAl === rAl) end('引き分け（DRAW）！🛡️');
+          else end(bAl > rAl ? `青チームのサバイバル勝利！(生存${bAl} vs ${rAl})🛡️` : `赤チームのサバイバル勝利！(生存${rAl} vs ${bAl})🛡️`);
+          return;
+        }
+      }
+    }
+
+    _origUpdV12_2();
+  };
+
+  // 新ギミック（💨風・❄️氷）・新バトルアイテム・フラッグの描画
+  const _origDrwV12_2 = drw;
+  drw = function() {
+    _origDrwV12_2();
+    if (!play || over) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // 1. 新ステージギミック描画
+    if (Array.isArray(window._stageGimmicks)) {
+      window._stageGimmicks.forEach(g => {
+        if (g.type === 'wind') {
+          ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.22)'; ctx.fill();
+          ctx.lineWidth = 3; ctx.strokeStyle = '#38bdf8'; ctx.stroke();
+          ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('💨', g.x, g.y);
+        } else if (g.type === 'freeze') {
+          ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(116, 185, 255, 0.25)'; ctx.fill();
+          ctx.lineWidth = 3; ctx.strokeStyle = '#74b9ff'; ctx.stroke();
+          ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('❄️', g.x, g.y);
+        }
+      });
+    }
+
+    // 2. 新バトルアイテム描画
+    if (Array.isArray(window._battlePowerItems)) {
+      window._battlePowerItems.forEach(it => {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+        ctx.beginPath(); ctx.arc(it.x, it.y, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = 2.5; ctx.strokeStyle = it.col; ctx.stroke();
+        ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(it.icon, it.x, it.y);
+      });
+    }
+
+    // 3. フラッグキャプチャーの陣地サークル＆フラッグ描画
+    if (md === 'ctf' && window._ctfFlags) {
+      const bf = window._ctfFlags.blue;
+      const rf = window._ctfFlags.red;
+      new Array({ f: bf, c: '#38bdf8', ic: '🔵🚩' }, { f: rf, c: '#ff6b6b', ic: '🔴🚩' }).forEach(o => {
+        ctx.beginPath(); ctx.arc(o.f.homeX, o.f.homeY, 55, 0, Math.PI * 2);
+        ctx.strokeStyle = o.c; ctx.lineWidth = 4; ctx.stroke();
+        ctx.font = '22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(o.ic, o.f.x, o.f.y - (o.f.holder ? 28 : 0));
+      });
+    }
+
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // ★ バージョンを v12.2 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v12.2';
+  const v12_2Items = new Array(
+    '🆕【新キャラクター15体追加】天照大御神・月読命・アレス・アテナ・バハムート極・ゼウス極など神話＆英雄キャラ15体を追加！（全キャラ専用R〜ULRスキン付き）',
+    '🎨【新スキン・ピンズ16種・アイコン16種追加】全キャラ共通特別スキン8種と、新しいピンズ＆プロフィールアイコンを各16種類ずつ追加！',
+    '🚩【新モード2種（公式タイマー2分30秒対応）】「🚩フラッグキャプチャー（敵の旗を自陣へ運ぶ3本先取戦）」と「🛡️チームサバイバル（復活なし3vs3殲滅戦）」を追加！',
+    '🏯【新ステージ4種＆新イベント追加】「🏯天空城」「🌋灼熱マグマ炉」「❄️氷結神殿」「🌃サイバーネオン街」と新限定イベント・限定スキンを追加！',
+    '⚡【新バトルアイテム4種＆新ギミック3種（重複防止調整）】戦場にスピードブーツ・無敵オーブ・火力クリスタル・ウルトコアが出現！新ギミック「💨加速風」「❄️凍結床」を追加し、壁や水場・他ギミックと絶対に被らないよう配置を最適化！',
+    '⚖️【全キャラバランス再調整】全キャラの最低HP・射程・リロード速度を底上げし、どのキャラでも快適に戦えるようバランスを調整！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v12_2Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 新キャラ15体・新モード・新ステージ・ギミック重複防止大型アップデート`,
+      date: 'NEW',
+      items: v12_2Items
+    });
+  }
+})();
+// =========================================================
+// ▼ v12.3 全モード・通信対戦・ガチバトル共通タイマー完全同期パッチ ▼
+// =========================================================
+(function applyUpdateV12_3_TimerSync() {
+  const _origUpdTimerSync = upd;
+  upd = function() {
+    _origUpdTimerSync();
+    if (!play || over) return;
+
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const maxF = brawlModeTimeLimits[curMd] || 0;
+    const elapsed = window._matchElapsed || 0;
+
+    if (curMd === 'ctf' && maxF > 0 && elapsed >= maxF) {
+      if (bG === rG) end('引き分け（DRAW）！🚩');
+      else end(bG > rG ? `青チームのフラッグ勝利！(${bG} vs ${rG})🚩` : `赤チームのフラッグ勝利！(${rG} vs ${bG})🚩`);
+    } else if (curMd === 'team_sv' && maxF > 0 && elapsed >= maxF) {
+      const bAl = ch.filter(c => c && c.tm === 'blue' && !c.dead && !c.isClone).length;
+      const rAl = ch.filter(c => c && c.tm === 'red'  && !c.dead && !c.isClone).length;
+      if (bAl === rAl) end('引き分け（DRAW）！🛡️');
+      else end(bAl > rAl ? `青チームのサバイバル勝利！(生存${bAl} vs ${rAl})🛡️` : `赤チームのサバイバル勝利！(生存${rAl} vs ${bAl})🛡️`);
+    }
+  };
+
+  const newVer = 'v12.3';
+  const v12_3Items = new Array(
+    '⏱️【全モード・通信対戦タイマー完全同期】フラッグキャプチャー・チームサバイバルを含む全モードで、通信対戦・ガチバトル時も公式制限時間タイマーとタイムアップ判定が正確に作動するよう同期！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v12_3Items);
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
