@@ -23070,6 +23070,348 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v13.0 🍔 マクドナルド・コラボ大型アップデート（イベント・キャラ・スキン・モード・ピンズ・アイコン・称号） ▼
+// =========================================================
+(function applyUpdateV13_0_McDonaldsCollab() {
+  // -------------------------------------------------------
+  // 1. マクドナルド・コラボ限定キャラクター3体追加
+  // -------------------------------------------------------
+  Object.assign(C, {
+    mc_bigmac: {
+      n: '🍔ビッグマック・キング', hp: 310, s: 3.7, d: 30, r: 42, p: 1, sp: 0, b: 1, am: 3, rs: 1.15,
+      t: 'quake', tr: 'tank', ut: 'aegis', evIcon: '🍔', evCol: '#f59e0b',
+      isEventChar: true, isMcCollab: true, _tankBuffed: true, _balV12_2: true,
+      ds: '【マック限定】HP310＆特製バーガー衝撃波/スマイル無敵聖域＆全体回復',
+      g: new Array('HP70回復', '半減盾'), gk: new Array('heal70', 'shd'),
+      u: new Array('HP+30', '攻撃+5'), uk: new Array('hp30', 'atk5')
+    },
+    mc_fries: {
+      n: '🍟マックフライ・ポテト神', hp: 175, s: 4.7, d: 15, r: 54, p: 2, sp: 0.08, b: 3, am: 4, rs: 1.4,
+      t: 'norm', tr: 'fastu', ut: 'rapid', evIcon: '🍟', evCol: '#fde047',
+      isEventChar: true, isMcCollab: true, _tankBuffed: true, _balV12_2: true,
+      ds: '【マック限定】揚げたてポテト6連射＆超高速ウルト/無限ポテト連射',
+      g: new Array('全リロード', 'ダッシュ'), gk: new Array('rldall', 'dash'),
+      u: new Array('速度UP', '攻撃+5'), uk: new Array('spd', 'atk5')
+    },
+    mc_shake: {
+      n: '🥤マックシェイク・クイーン', hp: 185, s: 4.1, d: 24, r: 56, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.2,
+      t: 'ice', tr: 'heal', ut: 'heal', evIcon: '🥤', evCol: '#ff6b81',
+      isEventChar: true, isMcCollab: true, _tankBuffed: true, _balV12_2: true,
+      ds: '【マック限定】超冷たいシェイク3連凍結弾＆自己治癒/全体大回復',
+      g: new Array('周囲50回復', '冷気爆発'), gk: new Array('aheal', 'nova'),
+      u: new Array('治癒2倍', '鈍足敵+10'), uk: new Array('heal2', 'slw10')
+    }
+  });
+
+  // -------------------------------------------------------
+  // 2. マクドナルド・コラボ限定スキン3種追加（全キャラ装備可能）
+  // -------------------------------------------------------
+  Object.assign(skins, {
+    mc_sk_bigmac:  { n: '[💠ULR]🍔黄金のビッグマック皇帝', col: '#f59e0b', subCol: '#ef4444', shape: 'crown',    cost: 99999, rar: 'ULR', icon: '🍔', orbitIcon: '🍟', isEvent: true },
+    mc_sk_fries:   { n: '[💠ULR]🍟爆速ポテト・マスター',   col: '#fde047', subCol: '#dc2626', shape: 'shuriken', cost: 99999, rar: 'ULR', icon: '🍟', orbitIcon: '🥤', isEvent: true },
+    mc_sk_flurry:  { n: '[🌈LR]🍦プレミアム・マックフルーリー', col: '#ff9ff3', cost: 99999, rar: 'LR', icon: '🍦', isEvent: true }
+  });
+
+  // -------------------------------------------------------
+  // 3. コラボ限定ピンズ6種 ＆ 限定アイコン6種 ＆ 限定称号4種
+  // -------------------------------------------------------
+  const mcPins = new Array('🍔', '🍟', '🥤', '🍦', '🍗', '🥡');
+  if (typeof allPinsPool !== 'undefined' && Array.isArray(allPinsPool)) {
+    mcPins.forEach(p => { if (!allPinsPool.includes(p)) allPinsPool.push(p); });
+  }
+
+  const mcIcons = new Array('🍔王', '🍟神', '🥤姫', '🍦極', '🍗覇', '🥡M');
+  if (typeof profEmojis !== 'undefined' && Array.isArray(profEmojis)) {
+    new Array('🍔', '🍟', '🥤', '🍦', '🍗', '🥡').forEach(ic => {
+      if (!profEmojis.includes(ic)) profEmojis.push(ic);
+    });
+  }
+
+  const mcTitles = new Array('ハンバーガー王', 'ポテトLサイズ神', 'スマイル0円', 'マックの覇者');
+
+  // -------------------------------------------------------
+  // 4. コラボ専用新モード「🍔 ハンバーガー・デリバリー大作戦」（2分30秒タイマー付）
+  // -------------------------------------------------------
+  Object.assign(modeNames, {
+    mc_delivery: '🍔【コラボ】ハンバーガー配達戦 (5個先取)'
+  });
+  Object.assign(brawlModeTimeLimits, {
+    mc_delivery: 33 * 150 // 公式制限時間：2分30秒
+  });
+
+  // モード選択画面（#s2 .g4）にもカードを追加
+  const s2GridMc = document.querySelector('#s2 .g4');
+  if (s2GridMc && !s2GridMc.innerHTML.includes("setMd('mc_delivery')")) {
+    s2GridMc.insertAdjacentHTML('beforeend',
+      `<div class="crd" style="border-color:#f59e0b;background:linear-gradient(180deg,#7f1d1d,#1e293b) !important;" onclick="setMd('mc_delivery')">🍔 バーガー配達戦<br><span style="font-size:9px;color:#fde047;">5個お届けで勝利</span></div>`
+    );
+  }
+
+  window._mcBurgers = new Array();
+
+  const _origResetMc = reset;
+  reset = function() {
+    _origResetMc();
+    window._mcBurgers = new Array();
+    if (md === 'mc_delivery') {
+      // 中央キッチンにハンバーガーを2個初期配置
+      window._mcBurgers.push({ x: 1600, y: 920, holder: null }, { x: 1600, y: 1160, holder: null });
+    }
+  };
+
+  const _origHitMc = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitMc(att, tgt, raw);
+    if (wasAlive && tgt && tgt.dead && md === 'mc_delivery' && Array.isArray(window._mcBurgers)) {
+      window._mcBurgers.forEach(b => {
+        if (b.holder === tgt) b.holder = null;
+      });
+    }
+  };
+
+  const _origUpdMc = upd;
+  upd = function() {
+    if (play && !over && md === 'mc_delivery') {
+      // 中央キッチンにハンバーガーが2個未満なら補充
+      if (tmr % 120 === 0 && window._mcBurgers.length < 3) {
+        window._mcBurgers.push({
+          x: 1520 + Math.random() * 160,
+          y: 900 + Math.random() * 280,
+          holder: null
+        });
+      }
+
+      const blueGoalX = 320, blueGoalY = 1040;
+      const redGoalX  = 2880, redGoalY = 1040;
+
+      for (let i = window._mcBurgers.length - 1; i >= 0; i--) {
+        const bg = window._mcBurgers.at(i);
+        if (bg.holder && !bg.holder.dead) {
+          bg.x = bg.holder.x;
+          bg.y = bg.holder.y;
+
+          // 青チームが自陣レジカウンター（左）へ配達完了
+          if (bg.holder.tm === 'blue' && Math.hypot(bg.x - blueGoalX, bg.y - blueGoalY) < 75) {
+            bG++;
+            spawnPtc(blueGoalX, blueGoalY, '#fde047', 22, 8);
+            pp.push({ x: blueGoalX, y: blueGoalY - 30, t: '🍔青チーム 配達完了 +1個!!', l: 42, c: '#fde047' });
+            window._mcBurgers.splice(i, 1);
+            if (bG >= 5) { end('青チームのハンバーガー配達勝利！🍔'); return; }
+          }
+          // 赤チームが自陣レジカウンター（右）へ配達完了
+          else if (bg.holder.tm === 'red' && Math.hypot(bg.x - redGoalX, bg.y - redGoalY) < 75) {
+            rG++;
+            spawnPtc(redGoalX, redGoalY, '#ff6b6b', 22, 8);
+            pp.push({ x: redGoalX, y: redGoalY - 30, t: '🍔赤チーム 配達完了 +1個!', l: 42, c: '#ff6b6b' });
+            window._mcBurgers.splice(i, 1);
+            if (rG >= 5) { end('赤チームのハンバーガー配達勝利！🍔'); return; }
+          }
+        } else {
+          bg.holder = null;
+          const picker = ch.find(c => c && !c.dead && Math.hypot(c.x - bg.x, c.y - bg.y) < c.r + 24);
+          if (picker) {
+            bg.holder = picker;
+            pp.push({ x: picker.x, y: picker.y - 28, t: '🍔バーガーGET！自陣レジへ運べ！', l: 36, c: '#fde047' });
+          }
+        }
+      }
+
+      document.getElementById('ls').textContent = `青:🍔${bG}/5`;
+      document.getElementById('rs').textContent = `赤:🍔${rG}/5`;
+      document.getElementById('st').textContent = '🍔 中央のバーガーを自陣へ運べ！';
+
+      const maxF = brawlModeTimeLimits.mc_delivery || (33 * 150);
+      if ((window._matchElapsed || 0) >= maxF) {
+        if (bG === rG) end('引き分け（DRAW）！🍔');
+        else end(bG > rG ? `青チームのバーガー配達勝利！(${bG} vs ${rG})🍔` : `赤チームのバーガー配達勝利！(${rG} vs ${bG})🍔`);
+        return;
+      }
+    }
+    _origUpdMc();
+  };
+
+  const _origDrwMc = drw;
+  drw = function() {
+    _origDrwMc();
+    if (!play || over || md !== 'mc_delivery') return;
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // 青・赤のレジカウンター（配達ゴール地点）描画
+    new Array({ x: 320, y: 1040, c: '#38bdf8', label: '🔵青レジ' }, { x: 2880, y: 1040, c: '#ff6b6b', label: '🔴赤レジ' }).forEach(g => {
+      ctx.beginPath(); ctx.arc(g.x, g.y, 65, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.16)'; ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = g.c; ctx.stroke();
+      ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fde047';
+      ctx.fillText(g.label, g.x, g.y + 42);
+    });
+
+    // ハンバーガー描画
+    if (Array.isArray(window._mcBurgers)) {
+      ctx.font = '24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      window._mcBurgers.forEach(bg => {
+        ctx.fillText('🍔', bg.x, bg.y - (bg.holder ? 28 : 0));
+      });
+    }
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // 5. イベント画面に「🍔 マクドナルドコラボ」専用タブ＆交換所を追加
+  // -------------------------------------------------------
+  window.launchMcCollabBattle = function() {
+    window._activeEvent = { id: 'ev_mcdonalds', title: '🍔 マクドナルド・コラボフェス', ptcCol: '#fde047', ultRegen: 0.4, hanabiMode: true };
+    window._activeEventKind = 'collab';
+    window._evItems = new Array();
+    md = 'mc_delivery';
+    stg = 'neonpark';
+    go('g-scr'); play = true; reset();
+
+    const mcKeys = new Array('mc_bigmac', 'mc_fries', 'mc_shake');
+    ch.forEach((c, idx) => {
+      if (c && c.tm === 'red') {
+        const rk = mcKeys.at(idx % mcKeys.length);
+        const ref = C[rk];
+        if (ref) {
+          const mul = c.mul || 1;
+          c.k = rk; c.c = ref; c.nm = ref.n; c.col = ref.evCol || '#ef4444';
+          c.mhp = Math.round(ref.hp * mul); c.hp = c.mhp;
+          c.s = ref.s * 0.94; c.mam = ref.am || 3; c.am = c.mam; c.rs = ref.rs || 1.0;
+        }
+      }
+    });
+  };
+
+  window.claimMcBundlePack = function(type) {
+    if (type === 'pins') {
+      if ((sv.evPt || 0) < 60) { alert('イベントptが足りません！（必要: 60 pt）'); return; }
+      sv.evPt -= 60;
+      if (!sv.pins) sv.pins = new Array('👍', '😡', '😭', '👑');
+      mcPins.forEach(p => { if (!sv.pins.includes(p)) sv.pins.push(p); });
+      save(); openEvent();
+      alert('😀 マクドナルド限定ピンズ6種（🍔🍟🥤🍦🍗🥡）をすべて獲得しました！');
+    } else if (type === 'icons') {
+      if ((sv.evPt || 0) < 60) { alert('イベントptが足りません！（必要: 60 pt）'); return; }
+      sv.evPt -= 60;
+      if (!sv.unlockedIcons) sv.unlockedIcons = new Array();
+      mcIcons.forEach(ic => { if (!sv.unlockedIcons.includes(ic)) sv.unlockedIcons.push(ic); });
+      sv.photo = mcIcons.at(0);
+      save(); openEvent();
+      alert('🖼️ マクドナルド限定アイコン6種をすべて解放＆装備しました！');
+    } else if (type === 'titles') {
+      if ((sv.evPt || 0) < 50) { alert('イベントptが足りません！（必要: 50 pt）'); return; }
+      sv.evPt -= 50;
+      if (!sv.ttl) sv.ttl = new Array('新人ブロウラー');
+      mcTitles.forEach(t => { if (!sv.ttl.includes(t)) sv.ttl.push(t); });
+      sv.curTtl = mcTitles.at(0);
+      save(); openEvent();
+      alert('🏷️ マクドナルド限定称号4種（【ハンバーガー王】【ポテトLサイズ神】【スマイル0円】【マックの覇者】）をすべて獲得しました！');
+    }
+  };
+
+  const _origOpenEventMc = openEvent;
+  openEvent = function() {
+    _origOpenEventMc();
+    const banner = document.getElementById('ev-banner');
+    const box = document.getElementById('ev-shop');
+    if (!banner || !box) return;
+
+    const tabRow = banner.firstElementChild;
+    if (tabRow && !tabRow.innerHTML.includes('mcdonalds')) {
+      const mcBtn = document.createElement('button');
+      mcBtn.className = 'sm';
+      mcBtn.style.cssText = `background:${window._evTab === 'mcdonalds' ? '#f59e0b;color:#000' : '#b91c1c;color:#fde047'};margin:0;padding:6px 10px;font-weight:bold;`;
+      mcBtn.textContent = '🍔 マクドナルドコラボ';
+      mcBtn.onclick = () => {
+        window._evTab = 'mcdonalds';
+        openEvent();
+      };
+      tabRow.insertBefore(mcBtn, tabRow.firstElementChild);
+    }
+
+    if (window._evTab === 'mcdonalds') {
+      let html =
+        `<div style="background:linear-gradient(135deg,#dc2626,#f59e0b);padding:10px;border-radius:10px;border:2.5px solid #fde047;margin-bottom:8px;text-align:center;">` +
+          `<div style="font-size:17px;font-weight:bold;color:#fde047;text-shadow:2px 2px 0 #000;">🍔 マクドナルド・スペシャルコラボ開催中！ 🍟</div>` +
+          `<div style="font-size:11px;color:#fff;margin:4px 0;">限定モード「ハンバーガー配達戦」でイベントptを貯めて、マック限定キャラ・スキン・ピンズ・アイコン・称号をコンプリートしよう！</div>` +
+          `<button class="btn" style="padding:7px 22px;font-size:15px;margin-top:4px;" onclick="launchMcCollabBattle()">🍔 コラボバトルに出撃！(勝利+50pt)</button>` +
+        `</div>` +
+        `<h4>🍔 マクドナルド限定キャラクター（各 90 pt）</h4>`;
+
+      new Array('mc_bigmac', 'mc_fries', 'mc_shake').forEach(k => {
+        const c = C[k];
+        const owned = sv.unlocked && sv.unlocked.includes(k);
+        html +=
+          `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px;margin-bottom:5px;border:2px solid #f59e0b;border-radius:8px;background:rgba(245,158,11,0.16);">` +
+            `<div style="padding-right:6px;"><b style="color:#fde047;font-size:12px;">${c.n}</b><br><span style="font-size:10px;color:#e2e8f0;">${c.ds}</span></div>` +
+            `<button class="sm" style="background:${owned ? '#2ecc71' : '#f59e0b'};color:#000;padding:6px 10px;white-space:nowrap;" onclick="claimCollabChar('${k}')">${owned ? '✔解放済(使う)' : '90 pt'}</button>` +
+          `</div>`;
+      });
+
+      html += `<h4>🎨 マクドナルド限定スキン（全キャラ装備OK）</h4>`;
+      new Array({ id: 'mc_sk_bigmac', cost: 150 }, { id: 'mc_sk_fries', cost: 150 }, { id: 'mc_sk_flurry', cost: 110 }).forEach(it => {
+        const s = skins[it.id];
+        const owned = sv.sk && sv.sk.includes(it.id);
+        html +=
+          `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px;margin-bottom:5px;border:2px solid #00f2fe;border-radius:8px;background:rgba(0,242,254,0.12);">` +
+            `<div style="padding-right:6px;"><b style="color:#00f2fe;font-size:12px;">${s.n}</b></div>` +
+            `<button class="sm" style="background:${owned ? '#2ecc71' : '#00f2fe'};color:#000;padding:6px 10px;white-space:nowrap;" onclick="claimPermEventSkin('${it.id}',${it.cost})">${owned ? '✔装備する' : `${it.cost} pt`}</button>` +
+          `</div>`;
+      });
+
+      const hasPins   = mcPins.every(p => (sv.pins || new Array()).includes(p));
+      const hasIcons  = mcIcons.every(ic => (sv.unlockedIcons || new Array()).includes(ic));
+      const hasTitles = mcTitles.every(t => (sv.ttl || new Array()).includes(t));
+
+      html +=
+        `<h4>🎁 限定ピンズ・アイコン・称号セット</h4>` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #475569;">` +
+          `<div><b style="color:#fde047;font-size:12px;">😀 マック限定ピンズ6種セット（🍔🍟🥤🍦🍗🥡）</b></div>` +
+          `<button class="sm" style="background:${hasPins ? '#576574' : '#fde047'};color:${hasPins ? '#fff' : '#000'};" onclick="claimMcBundlePack('pins')">${hasPins ? '✔獲得済' : '60 pt'}</button>` +
+        `</div>` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #475569;">` +
+          `<div><b style="color:#38bdf8;font-size:12px;">🖼️ マック限定プロフィールアイコン6種セット</b></div>` +
+          `<button class="sm" style="background:${hasIcons ? '#576574' : '#38bdf8'};color:${hasIcons ? '#fff' : '#000'};" onclick="claimMcBundlePack('icons')">${hasIcons ? '✔獲得済' : '60 pt'}</button>` +
+        `</div>` +
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #475569;">` +
+          `<div><b style="color:#4ade80;font-size:12px;">🏷️ マック限定称号4種（【ハンバーガー王】【スマイル0円】他）</b></div>` +
+          `<button class="sm" style="background:${hasTitles ? '#576574' : '#4ade80'};color:${hasTitles ? '#fff' : '#000'};" onclick="claimMcBundlePack('titles')">${hasTitles ? '✔獲得済' : '50 pt'}</button>` +
+        `</div>`;
+
+      box.innerHTML = html;
+    }
+  };
+
+  // -------------------------------------------------------
+  // ★ バージョンを v13.0 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v13.0';
+  const v13_0Items = new Array(
+    '🍔【マクドナルド・スペシャルコラボ開催】イベント画面に「🍔 マクドナルドコラボ」専用タブを追加！',
+    '🍟【コラボ限定キャラ3体】「🍔ビッグマック・キング」「🍟マックフライ・ポテト神」「🥤マックシェイク・クイーン」が登場！',
+    '🎨【コラボ限定ULR/LRスキン3種】「🍔黄金のビッグマック皇帝」「🍟爆速ポテト・マスター」「🍦プレミアム・マックフルーリー」を追加！',
+    '🎮【新モード「ハンバーガー配達戦」】中央キッチンのハンバーガーを自陣レジへ運ぶ5個先取バトル（公式2分30秒タイマー付）を実装！',
+    '🎁【コラボ限定ピンズ6種・アイコン6種・称号4種】🍔🍟🥤🍦🍗🥡ピンズと【スマイル0円】【ハンバーガー王】などの限定称号を追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'COLLAB', v13_0Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🍔 マクドナルド・スペシャルコラボ大型アップデート`,
+      date: 'NEW',
+      items: v13_0Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
