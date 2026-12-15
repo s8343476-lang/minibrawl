@@ -23714,6 +23714,75 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v13.5 スピードアップ挙動の自然な倍率調整 ＆ 加速エフェクト可視化 ▼
+// =========================================================
+(function applyUpdateV13_5_SpeedBalanceFix() {
+  // 1. 勝手に踏んで突然加速する「💨加速風ギミック」のランダム自動配置を除外
+  const _origResetNoAutoWind = reset;
+  reset = function() {
+    _origResetNoAutoWind();
+    if (Array.isArray(window._stageGimmicks)) {
+      window._stageGimmicks = window._stageGimmicks.filter(g => g && g.type !== 'wind');
+    }
+  };
+
+  // 2. スピードバフ（spdB > 0）時の急激な1.55倍加速を、自然な「1.25倍」に緩和
+  const _origMvSpeedFix = mv;
+  mv = function(c, dx, dy) {
+    if (c && (c.spdB || 0) > 0) {
+      // 元の mv() 内で 1.55倍 になる分を補正して、ちょうど 1.25倍 の自然な加速にする
+      const ratio = 1.25 / 1.55;
+      _origMvSpeedFix(c, dx * ratio, dy * ratio);
+      return;
+    }
+    _origMvSpeedFix(c, dx, dy);
+  };
+
+  // 3. スピードアップ発動中（spdB > 0）は足元に水色の風リングを表示して分かりやすくする
+  const _origDrwSpeedAura = drw;
+  drw = function() {
+    _origDrwSpeedAura();
+    if (!play || over || !Array.isArray(ch)) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ch.forEach(c => {
+      if (!c || c.dead || (c.spdB || 0) <= 0) return;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash(new Array(6, 5));
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash(new Array());
+    });
+    ctx.restore();
+  };
+
+  // 4. バージョンを v13.5 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v13.5';
+  const v13_5Items = new Array(
+    '⚖️【スピードアップ挙動＆倍率の調整】加速バフ（spdB）の急激な1.55倍加速を自然な1.25倍に調整し、ランダム配置の加速風ギミックを削除！',
+    '💨【加速状態リング表示】スピードアップ発動中はキャラの足元に水色の風リングが表示され、加速中か一目で分かるよう改善！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BALANCE', v13_5Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} スピードアップ挙動・倍率バランス調整版`,
+      date: 'NEW',
+      items: v13_5Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
