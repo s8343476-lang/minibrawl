@@ -24085,7 +24085,94 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v13.9 🍔 マックキル演出超軽量化（🍔・🍟・🥤をその場に置いて消える仕様） ▼
+// =========================================================
+(function applyUpdateV13_9_StaticMcDrop() {
+  const mcCharKeys = new Array('mc_bigmac', 'mc_fries', 'mc_shake');
+  const mcSkinKeys = new Array('mc_sk_bigmac', 'mc_sk_fries', 'mc_sk_flurry');
 
+  function isMcSetupStatic(c) {
+    if (!c) return false;
+    if (mcCharKeys.includes(c.k)) return true;
+    if (c.sk && mcSkinKeys.includes(c.sk)) return true;
+    return false;
+  }
+
+  // 1. キル時は「🍔・🍟・🥤」の3つを倒した相手の場所にそのまま置くだけ（計算ゼロ）
+  const _origHitStaticMc = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitStaticMc(att, tgt, raw);
+
+    if (wasAlive && tgt && tgt.dead && isMcSetupStatic(att)) {
+      // 重い飛び散り配列を即座に空にし、固定の3点（🍔・🍟・🥤）だけ配置する
+      window._mcKillDropItems = new Array();
+      if (!Array.isArray(window._mcStaticDrops)) window._mcStaticDrops = new Array();
+
+      // 最大15個（5キル分）までに制限してメモリ負荷を完全防止
+      if (window._mcStaticDrops.length > 12) {
+        window._mcStaticDrops.splice(0, window._mcStaticDrops.length - 12);
+      }
+
+      window._mcStaticDrops.push(
+        { x: tgt.x - 18, y: tgt.y - 6,  icon: '🍔', l: 40 },
+        { x: tgt.x + 18, y: tgt.y - 6,  icon: '🍟', l: 40 },
+        { x: tgt.x,      y: tgt.y + 14, icon: '🥤', l: 40 }
+      );
+    }
+  };
+
+  // 2. 置かれた「🍔・🍟・🥤」を移動・回転なしで描画し、時間経過でそのまま消す
+  const _origDrwStaticMc = drw;
+  drw = function() {
+    window._mcKillDropItems = null; // 旧飛び散り描画を完全無効化
+    _origDrwStaticMc();
+
+    const list = window._mcStaticDrops;
+    if (!play || !Array.isArray(list) || list.length === 0) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ctx.font = '22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = list.length - 1; i >= 0; i--) {
+      const it = list[i];
+      it.l--;
+      if (it.l <= 0) {
+        list.splice(i, 1);
+        continue;
+      }
+      ctx.fillText(it.icon, it.x, it.y);
+    }
+
+    ctx.restore();
+  };
+
+  // 3. バージョンを v13.9 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v13.9';
+  const v13_9Items = new Array(
+    '⚡【マックキル演出の極限軽量化】回転・飛び散り計算を廃止し、倒した相手の場所に「🍔・🍟・🥤」の3つが置かれてそのまま消える超軽量演出に変更！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'LIGHT', v13_9Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🍔 マックキル演出超軽量化（その場配置仕様）`,
+      date: 'NEW',
+      items: v13_9Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
