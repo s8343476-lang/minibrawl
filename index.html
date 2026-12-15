@@ -23412,6 +23412,308 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v13.3 マクドナルド限定キャラ解放コストを 120 pt へ変更 ▼
+// =========================================================
+(function applyUpdateV13_3_McCost120() {
+  // 1. 実際の消費pt判定を 120 pt に変更
+  const _origClaimCollab120 = claimCollabChar;
+  claimCollabChar = function(cKey) {
+    const chObj = C[cKey];
+    if (!chObj) return;
+
+    if (chObj.isMcCollab || String(cKey).startsWith('mc_')) {
+      if (!sv.unlocked) sv.unlocked = new Array('bal', 'shg', 'snp');
+      if (sv.unlocked.includes(cKey)) {
+        ck = cKey; skk = 'def'; gi = 0; si = 0;
+        save(); openEvent();
+        alert(`✨ マクドナルド限定キャラ「${chObj.n}」をセットしました！`);
+        return;
+      }
+      if ((sv.evPt || 0) < 120) {
+        alert(`イベントptが足りません！（必要: 120 pt / 現在: ${sv.evPt || 0} pt）`);
+        return;
+      }
+      sv.evPt -= 120;
+      sv.unlocked.push(cKey);
+      ck = cKey; skk = 'def'; gi = 0; si = 0;
+      save(); openEvent();
+      alert(`🍔 120 pt を消費して\nマクドナルド限定キャラ「${chObj.n}」を獲得＆セットしました！`);
+      return;
+    }
+
+    _origClaimCollab120(cKey);
+  };
+
+  // 2. イベント画面のボタン表記（各 90 pt → 各 120 pt）も自動で同期更新
+  const _origOpenEvent120 = openEvent;
+  openEvent = function() {
+    _origOpenEvent120();
+    if (window._evTab !== 'mcdonalds') return;
+    const box = document.getElementById('ev-shop');
+    if (box) {
+      box.innerHTML = box.innerHTML
+        .replace(/（各 90 pt）/g, '（各 120 pt）')
+        .replace(/>90 pt<\/button>/g, '>120 pt</button>');
+    }
+  };
+
+  // 3. バージョンを v13.3 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v13.3';
+  const v13_3Items = new Array(
+    '🍔【マック限定キャラ交換pt変更】マクドナルド限定キャラ3体の解放必要ポイントを「120 pt」へ変更しました！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v13_3Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} マック限定キャラ解放pt（120pt）調整版`,
+      date: 'NEW',
+      items: v13_3Items
+    });
+  }
+})();
+// =========================================================
+// ▼ v13.4 🍔 マクドナルド限定キャラ3体「標準ULR専用モデル＆豪華演出」作り込み ▼
+// =========================================================
+(function applyUpdateV13_4_McCharsUlrCraft() {
+  // 1. マック限定キャラ3体の性能・ULR専用カスタムモデル定義を強化
+  if (C.mc_bigmac) {
+    Object.assign(C.mc_bigmac, {
+      n: '🍔ビッグマック・キング',
+      hp: 340, s: 3.8, d: 34, r: 44, p: 1, sp: 0, b: 1, am: 3, rs: 1.2,
+      t: 'quake', tr: 'tank', ut: 'aegis', evIcon: '🍔', evCol: '#f59e0b',
+      ds: '【ULR標準】3層ビッグマック専用モデル！巨大バーガー衝撃波/スマイル無敵聖域',
+      ulrModel: 'mc_model_bigmac'
+    });
+  }
+  if (C.mc_fries) {
+    Object.assign(C.mc_fries, {
+      n: '🍟マックフライ・ポテト神',
+      hp: 195, s: 4.8, d: 17, r: 56, p: 2, sp: 0.08, b: 3, am: 4, rs: 1.45,
+      t: 'norm', tr: 'fastu', ut: 'rapid', evIcon: '🍟', evCol: '#fde047',
+      ds: '【ULR標準】赤ケース＆黄金ポテト専用モデル！ポテト6連射/無限ポテト連射',
+      ulrModel: 'mc_model_fries'
+    });
+  }
+  if (C.mc_shake) {
+    Object.assign(C.mc_shake, {
+      n: '🥤マックシェイク・クイーン',
+      hp: 205, s: 4.2, d: 26, r: 58, p: 3, sp: 0.12, b: 1, am: 3, rs: 1.25,
+      t: 'ice', tr: 'heal', ut: 'heal', evIcon: '🥤', evCol: '#ff6b81',
+      ds: '【ULR標準】ストロー付きシェイク専用モデル！冷気3連弾/全体大回復',
+      ulrModel: 'mc_model_shake'
+    });
+  }
+
+  // 2. スキン未変更（標準）でも最初からULR扱いにする
+  const _origGetEffSkinMc = getEffectiveSkin;
+  getEffectiveSkin = function(c) {
+    if (c && (!c.sk || c.sk === 'def')) {
+      if (c.k === 'mc_bigmac') {
+        return { n: '[💠ULR]🍔ビッグマック・キング', col: '#f59e0b', subCol: '#ef4444', rar: 'ULR', icon: '🍔', orbitIcon: '🍟', customModel: 'mc_model_bigmac' };
+      }
+      if (c.k === 'mc_fries') {
+        return { n: '[💠ULR]🍟マックフライ・ポテト神', col: '#fde047', subCol: '#dc2626', rar: 'ULR', icon: '🍟', orbitIcon: '🥤', customModel: 'mc_model_fries' };
+      }
+      if (c.k === 'mc_shake') {
+        return { n: '[💠ULR]🥤マックシェイク・クイーン', col: '#ff6b81', subCol: '#ffffff', rar: 'ULR', icon: '🥤', orbitIcon: '🍦', customModel: 'mc_model_shake' };
+      }
+    }
+    return _origGetEffSkinMc(c);
+  };
+
+  // 3. マック限定キャラ3体の専用ULRカスタムグラフィック描画（本体・公転アイコン・オーラ）
+  const _origDrwMcUlrModels = drw;
+  drw = function() {
+    _origDrwMcUlrModels();
+    if (!play || over || !Array.isArray(ch)) return;
+
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    ch.forEach(c => {
+      if (!c || c.dead) return;
+      if (c.k !== 'mc_bigmac' && c.k !== 'mc_fries' && c.k !== 'mc_shake') return;
+      if (c.sk && c.sk !== 'def') return;
+
+      const al = (curMd === 'royale' || curMd === 'color_br' || curMd === 'duo_br' || curMd === 'duel') ? c.isP : (pl ? c.tm === pl.tm : c.tm === 'blue');
+      if (!al && inB(c) && !(pl && (hasGr(pl, 'vis') || pl.visT > 0))) return;
+
+      const rot = (tmr * 0.06) % (Math.PI * 2);
+      const pulse = Math.sin(tmr * 0.16) * 2.5;
+      const r = c.r || 18;
+
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      if (inB(c) || c.inv > 0) ctx.globalAlpha = 0.5;
+
+      // 外周のULR二重発光オーラ
+      ctx.strokeStyle = c.k === 'mc_bigmac' ? '#f59e0b' : (c.k === 'mc_fries' ? '#ef4444' : '#ff9ff3');
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(0, 0, r + 9 + pulse, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, r + 14 - pulse, 0, Math.PI * 2); ctx.stroke();
+
+      if (c.k === 'mc_bigmac') {
+        // ▼ 🍔 ビッグマック・キング専用モデル（3層バーガー＋黄金王冠）
+        // 下バンズ
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath(); ctx.ellipse(0, r * 0.55, r * 0.95, r * 0.35, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.stroke();
+        // ビーフパティ＆チーズ
+        ctx.fillStyle = '#5c2d16';
+        ctx.fillRect(-r * 0.92, r * 0.15, r * 1.84, r * 0.32);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.moveTo(-r * 0.95, r * 0.15); ctx.lineTo(0, r * 0.48); ctx.lineTo(r * 0.95, r * 0.15); ctx.fill();
+        // レタス＆中バンズ
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(-r * 0.96, -r * 0.08, r * 1.92, r * 0.22);
+        // 上バンズ（ドーム型＋ゴマ粒）
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(0, -r * 0.08, r * 0.95, Math.PI, 0); ctx.fill();
+        ctx.strokeStyle = '#111'; ctx.lineWidth = 2.2; ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        new Array([-7, -7], [0, -10], [7, -7], [-4, -4], [4, -4]).forEach(pt => {
+          ctx.fillRect(pt.at(0), pt.at(1), 2.5, 1.5);
+        });
+        // 頭上の黄金王冠
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(-9, -r - 2); ctx.lineTo(-11, -r - 12); ctx.lineTo(-4, -r - 6);
+        ctx.lineTo(0, -r - 14); ctx.lineTo(4, -r - 6); ctx.lineTo(11, -r - 12); ctx.lineTo(9, -r - 2);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        // 公転アイコン
+        ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        new Array('🍔', '🍟', '👑').forEach((ic, idx) => {
+          const a = rot + (Math.PI * 2 / 3) * idx;
+          ctx.fillText(ic, Math.cos(a) * (r + 18), Math.sin(a) * (r + 18));
+        });
+
+      } else if (c.k === 'mc_fries') {
+        // ▼ 🍟 マックフライ・ポテト神専用モデル（飛び出す黄金ポテト＋赤ケース）
+        // 黄金のフライドポテト7本
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 1.5;
+        for (let f = -3; f <= 3; f++) {
+          const h = r * (0.95 + (Math.abs(f) % 2) * 0.22);
+          ctx.save();
+          ctx.rotate(f * 0.11);
+          ctx.fillRect(f * 3.5 - 2, -h, 4, h * 0.9);
+          ctx.strokeRect(f * 3.5 - 2, -h, 4, h * 0.9);
+          ctx.restore();
+        }
+        // 赤いポテトケース本体
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#111';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.85, -r * 0.15);
+        ctx.lineTo(r * 0.85, -r * 0.15);
+        ctx.lineTo(r * 0.65, r * 0.85);
+        ctx.lineTo(-r * 0.65, r * 0.85);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // 黄金のMアーチロゴ風ライン
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-6, r * 0.55); ctx.quadraticCurveTo(-3, r * 0.05, 0, r * 0.45);
+        ctx.quadraticCurveTo(3, r * 0.05, 6, r * 0.55);
+        ctx.stroke();
+
+        ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        new Array('🍟', '⚡', '🔥').forEach((ic, idx) => {
+          const a = -rot * 1.3 + (Math.PI * 2 / 3) * idx;
+          ctx.fillText(ic, Math.cos(a) * (r + 18), Math.sin(a) * (r + 18));
+        });
+
+      } else if (c.k === 'mc_shake') {
+        // ▼ 🥤 マックシェイク・クイーン専用モデル（シェイクカップ＋ストロー＋氷翼）
+        // ストロー（赤白）
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.moveTo(2, -r * 0.4); ctx.lineTo(9, -r - 11); ctx.stroke();
+        // カップ本体
+        ctx.fillStyle = '#fbcfe8';
+        ctx.strokeStyle = '#111'; ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.72, -r * 0.35);
+        ctx.lineTo(r * 0.72, -r * 0.35);
+        ctx.lineTo(r * 0.52, r * 0.85);
+        ctx.lineTo(-r * 0.52, r * 0.85);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // ドーム型のフタ＆ホイップクリーム
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(0, -r * 0.35, r * 0.74, Math.PI, 0); ctx.fill(); ctx.stroke();
+
+        ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        new Array('🥤', '❄️', '🍦').forEach((ic, idx) => {
+          const a = rot * 1.1 + (Math.PI * 2 / 3) * idx;
+          ctx.fillText(ic, Math.cos(a) * (r + 18), Math.sin(a) * (r + 18));
+        });
+      }
+
+      ctx.restore();
+    });
+
+    ctx.restore();
+  };
+
+  // 4. キル＆復活時の専用マックULR演出
+  const _origHitMcUlrFx = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitMcUlrFx(att, tgt, raw);
+    if (wasAlive && tgt && tgt.dead && att) {
+      if (att.k === 'mc_bigmac') {
+        spawnPtc(tgt.x, tgt.y, '#f59e0b', 28, 10);
+        pp.push({ x: tgt.x, y: tgt.y - 38, t: '🍔BIG MAC K.O.!!', l: 50, c: '#fde047' });
+      } else if (att.k === 'mc_fries') {
+        spawnPtc(tgt.x, tgt.y, '#fde047', 28, 10);
+        pp.push({ x: tgt.x, y: tgt.y - 38, t: '🍟POTATO SPLASH K.O.!!', l: 50, c: '#fde047' });
+      } else if (att.k === 'mc_shake') {
+        spawnPtc(tgt.x, tgt.y, '#ff9ff3', 28, 10);
+        pp.push({ x: tgt.x, y: tgt.y - 38, t: '🥤SHAKE FREEZE K.O.!!', l: 50, c: '#ff9ff3' });
+      }
+    }
+  };
+
+  // 5. バージョンを v13.4 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v13.4';
+  const v13_4Items = new Array(
+    '💠【マック限定キャラ3体のULR専用モデル実装】スキンなし（標準）でも最初からULR仕様の専用グラフィックで登場！',
+    '🍔【ビッグマック・キング専用モデル】3層ハンバーガー＋黄金王冠＋公転エフェクト＆BIG MAC K.O.演出を追加！',
+    '🍟【マックフライ・ポテト神専用モデル】赤ケースから飛び出す7本の黄金ポテト専用モデル＆POTATO SPLASH演出を追加！',
+    '🥤【マックシェイク・クイーン専用モデル】ストロー＆ホイップドーム付きシェイクカップ専用モデル＆SHAKE FREEZE演出を追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'ULR CRAFT', v13_4Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🍔 マック限定キャラ3体・専用ULRモデル完全実装`,
+      date: 'NEW',
+      items: v13_4Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
