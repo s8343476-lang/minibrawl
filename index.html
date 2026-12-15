@@ -22754,6 +22754,111 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v12.7 あいことば「suramaru」でエメ10,000追加 ＆ チャット機能削除 ▼
+// =========================================================
+(function applyUpdateV12_7_SuramaruEmeraldAndNoChat() {
+  // -------------------------------------------------------
+  // 1. あいことば「suramaru」で 💚エメラルド +10,000 を獲得できるように拡張
+  // -------------------------------------------------------
+  const _origRedeemSuramaruEm = redeemCode;
+  redeemCode = function() {
+    const inp = document.getElementById('gift-code');
+    const code = (inp && inp.value || '').trim().toLowerCase();
+
+    if (code === 'suramaru') {
+      if (!sv.codes) sv.codes = {};
+      if (typeof sv.emerald !== 'number' || isNaN(sv.emerald)) sv.emerald = 0;
+
+      // すでに旧版で suramaru を使っていても、エメラルド10,000分は1回受け取れるようにする
+      if (sv.codes['suramaru_em10000']) {
+        alert('このコード（エメラルド10,000特典含む）は既に使用済みです！');
+        return;
+      }
+
+      const firstTimeAll = !sv.codes['suramaru'];
+      sv.codes['suramaru'] = true;
+      sv.codes['suramaru_em10000'] = true;
+
+      if (firstTimeAll) {
+        sv.cn = (sv.cn || 0) + 8770000000000000;
+        sv.pp = (sv.pp || 0) + 200000;
+      }
+      sv.emerald += 10000;
+
+      inp.value = '';
+      save();
+      openShop();
+      alert(
+        firstTimeAll
+          ? '🎉 ギフトコード成功！\n💚 エメラルド +10,000\n🪙 コイン +8,770,000,000,000,000\n⚡ パワーポイント +200,000 を獲得しました！'
+          : '🎉 ギフトコード追加特典！\n💚 エメラルド +10,000 を獲得しました！'
+      );
+      return;
+    }
+
+    _origRedeemSuramaruEm();
+  };
+
+  // -------------------------------------------------------
+  // 2. バトル画面＆通信部屋のチャット機能をすべて非表示・消去
+  // -------------------------------------------------------
+  const noChatStyle = document.createElement('style');
+  noChatStyle.textContent = `
+    #chat-toggle, #pins, #rm-chat-log {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+  `;
+  document.head.appendChild(noChatStyle);
+
+  const chatToggleBtn = document.getElementById('chat-toggle');
+  if (chatToggleBtn) chatToggleBtn.remove();
+
+  const pinsPanel = document.getElementById('pins');
+  if (pinsPanel) pinsPanel.remove();
+
+  // 通信部屋（#s-room）のチャットログと定型文ボタン行を削除
+  const rmChatLog = document.getElementById('rm-chat-log');
+  if (rmChatLog) {
+    const nextRow = rmChatLog.nextElementSibling;
+    if (nextRow && nextRow.innerHTML && nextRow.innerHTML.includes('sendRoomChat')) {
+      nextRow.remove();
+    }
+    rmChatLog.remove();
+  }
+
+  // チャット送信関数も無効化
+  chat = function() {};
+  sendRoomChat = function() {};
+  togglePins = function() {};
+
+  // -------------------------------------------------------
+  // ★ バージョンを v12.7 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v12.7';
+  const v12_7Items = new Array(
+    '💚【あいことば「suramaru」特典拡張】ショップであいことば「suramaru」を入力すると、💚エメラルド +10,000 がもらえるように追加！',
+    '🧹【画面スッキリ化（チャット非表示）】バトル画面および通信待機部屋のチャット機能を削除し、プレイ画面を見やすく整理！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v12_7Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} あいことばエメラルド追加＆チャット非表示アップデート`,
+      date: 'NEW',
+      items: v12_7Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
