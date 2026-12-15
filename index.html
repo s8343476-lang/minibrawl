@@ -22859,6 +22859,92 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v12.8 ブロスタパス「毎月1日シーズンリセット（Tier 1へ戻る）」機能 ▼
+// =========================================================
+(function applyUpdateV12_8_MonthlyPassReset() {
+  // 1. 現在の年月キー（例: "2026-12"）と、次の月（1日）までの残り日数を取得
+  function getCurrentPassMonthKey() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function getDaysUntilNextPassSeason() {
+    const now = new Date();
+    const nextMonth1st = new Date(now.getFullYear(), now.getMonth() + 1, 1, 0, 0, 0);
+    const diffMs = Math.max(0, nextMonth1st - now);
+    return Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+  }
+
+  // 2. 月が変わっていたらブロスタパスを Tier 1（0 XP）へ自動リセットする処理
+  window.checkAndResetMonthlyPass = function(notifyUser = false) {
+    if (!sv || typeof sv !== 'object') return false;
+    const curMonthKey = getCurrentPassMonthKey();
+
+    // 初回記録がない場合は現在の年月を記録して維持
+    if (!sv.passSeasonMonth) {
+      sv.passSeasonMonth = curMonthKey;
+      return false;
+    }
+
+    // 月が変わっていた場合（毎月1日リセット）
+    if (sv.passSeasonMonth !== curMonthKey) {
+      sv.passSeasonMonth = curMonthKey;
+      sv.psXp = 0;
+      sv.psDone = {};
+      sv.psBonusClaimed = 0;
+      sv.passPlus = false;
+      sv.psPlusDone = {};
+      save();
+      if (notifyUser) {
+        alert(`🎫【新シーズン開幕！】\n月が替わったため、ブロスタパスが「Tier 1（0 XP）」にリセットされました！\n今月もバトルやミッションでXPを貯めて全50ティアの報酬をゲットしよう！`);
+      }
+      return true;
+    }
+    return false;
+  };
+
+  // 起動時に自動チェックを実行
+  window.checkAndResetMonthlyPass(false);
+
+  // 3. ブロスタパス画面（openPass）を開いた際にも月替わりチェック＆残り日数を表示
+  const _origOpenPassMonthly = openPass;
+  openPass = function() {
+    window.checkAndResetMonthlyPass(true);
+    _origOpenPassMonthly();
+
+    const remDays = getDaysUntilNextPassSeason();
+    const infoEl = document.getElementById('ps-info');
+    if (infoEl && !infoEl.innerHTML.includes('リセットまであと')) {
+      infoEl.insertAdjacentHTML('beforeend',
+        ` <span style="background:#0f172a;color:#fde047;border:1px solid #fde047;padding:2px 8px;border-radius:6px;font-size:11px;margin-left:4px;">⏳ リセットまであと <b>${remDays}日</b> (毎月1日更新)</span>`
+      );
+    }
+  };
+
+  // 4. バージョンを v12.8 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v12.8';
+  const v12_8Items = new Array(
+    '🗓️【ブロスタパス毎月1日シーズンリセット】1ヶ月に1回（毎月1日）にブロスタパスが自動で Tier 1（0 XP）へリセットされ、毎月新しく全50ティア＆パスプラス報酬を獲得できるように更新！',
+    '⏳【シーズン残り日数表示】ブロスタパス画面の上部に「次のリセットまでの残り日数」を表示！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v12_8Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} ブロスタパス毎月1日シーズンリセット対応`,
+      date: 'NEW',
+      items: v12_8Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
