@@ -24991,6 +24991,146 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v14.5 本家ブロスタ式「1モードにつき本日の1ステージ（毎日0:00更新）」 ▼
+// =========================================================
+(function applyUpdateV14_5_DailyStagePerMode() {
+  // 1. 日付文字列から決定論的ハッシュを作り、全モードに「本日の1ステージ」を割り当てる
+  function getTodayDateKey() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+
+  function hashStr(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h);
+  }
+
+  window.getDailyStageForMode = function(modeKey) {
+    // 訓練場や特殊モードは固定/専用ステージを優先
+    if (modeKey === 'train') return 'arena';
+    if (modeKey === 'online') return stg || 'arena';
+
+    const stgPool = Object.keys(stgNames).filter(k => k !== 'custom_map');
+    if (stgPool.length === 0) return 'arena';
+
+    const dayKey = getTodayDateKey();
+    const idx = hashStr(`${dayKey}::${modeKey}`) % stgPool.length;
+    return stgPool.at(idx) || 'arena';
+  };
+
+  function getNextStageResetCountdown() {
+    const now = new Date();
+    const nextMid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+    const diff = Math.max(0, nextMid - now);
+    const hrs = Math.floor(diff / (1000 * 60 * 60));
+    const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    return `${hrs}時間${mins}分`;
+  }
+
+  // 2. モード選択画面（#s2）の手動ステージ選択ボタンを非表示にし、「本日のステージ一覧＆更新タイマー」へ刷新
+  function refreshDailyStageModeScreen() {
+    const s2 = document.getElementById('s2');
+    if (!s2) return;
+
+    const h3 = s2.querySelector('h3');
+    if (h3) {
+      h3.innerHTML = `🗺️ モード選択（1モード1ステージ・毎日0:00更新） <span style="font-size:11px;color:#38bdf8;">⏳あと${getNextStageResetCountdown()}</span>`;
+    }
+
+    // 上部の手動ステージボタン群を隠す（カスタムマップ作成済みの場合だけ選択ボタンを残す）
+    const topStgDiv = s2.children.item(1);
+    if (topStgDiv && topStgDiv.tagName === 'DIV' && !topStgDiv.classList.contains('g4')) {
+      topStgDiv.style.display = 'none';
+    }
+
+    // 各モードカードに「📍 本日: ステージ名」を表示し、ホバー/選択時にプレビューも連動
+    const g4 = s2.querySelector('.g4');
+    if (g4) {
+      Array.from(g4.children).forEach(card => {
+        const oc = card.getAttribute('onclick') || '';
+        const m = oc.match(/setMd\('([^']+)'\)/);
+        if (!m || !m[1]) return;
+        const mKey = m[1];
+        if (mKey === 'online' || mKey === 'train') return;
+
+        const todayStgKey = window.getDailyStageForMode(mKey);
+        const todayStgName = stgNames[todayStgKey] || todayStgKey;
+
+        let badge = card.querySelector('.daily-stg-tag');
+        if (!badge) {
+          badge = document.createElement('div');
+          badge.className = 'daily-stg-tag';
+          badge.style.cssText = 'font-size:9px;color:#1dd1a1;margin-top:2px;font-weight:bold;';
+          card.appendChild(badge);
+        }
+        badge.textContent = `📍本日: ${todayStgName}`;
+      });
+    }
+
+    // 現在選択中のモードに対応する本日のステージへ自動同期
+    if (md && md !== 'online' && stg !== 'custom_map') {
+      stg = window.getDailyStageForMode(md);
+    }
+  }
+
+  // 3. モードを選んだ瞬間に、そのモード専用の「本日のステージ」を自動セット！
+  const _origSetMdDailyStg = setMd;
+  setMd = function(m) {
+    if (m && m !== 'online') {
+      stg = window.getDailyStageForMode(m);
+    }
+    _origSetMdDailyStg(m);
+  };
+
+  // バトル開始時・リセット時にも必ず「本日のステージ」を適用（特別イベント中はイベント指定ステージを優先）
+  const _origResetDailyStg = reset;
+  reset = function() {
+    if (!window._activeEvent && md !== 'online' && md !== 'ranked' && md !== 'adv_stage' && stg !== 'custom_map') {
+      stg = window.getDailyStageForMode(md);
+    }
+    _origResetDailyStg();
+  };
+
+  // モード選択画面（s2）を開いた時に最新の日替わりステージ情報を描画
+  const _origGoDailyStg = go;
+  go = function(id) {
+    if (id === 's2') refreshDailyStageModeScreen();
+    _origGoDailyStg(id);
+  };
+
+  // 起動時にも現在の選択モードのステージを本日のものに同期
+  if (md && md !== 'online' && stg !== 'custom_map') {
+    stg = window.getDailyStageForMode(md);
+  }
+  save();
+
+  // 4. バージョンを v14.5 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v14.5';
+  const v14_5Items = new Array(
+    '🗺️【1モード1ステージ・毎日0:00自動更新】本家ブロスタと同じく、各モードごとに「本日の専用ステージ」が1つ割り当てられ、毎日0:00にランダムで自動切替されるよう変更！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v14_5Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🗺️ 1モード1ステージ（毎日0:00自動更新）アップデート`,
+      date: 'NEW',
+      items: v14_5Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
