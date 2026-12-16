@@ -26714,6 +26714,355 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v15.3 🎨 オリジナル「スキン・キャラ・アイコン」作成＆あいことば化＆ショップ出品 ▼
+// =========================================================
+(function applyUpdateV15_3_CreatorStudio() {
+  // 1. セーブデータ内の自作スキン・自作アイコン・自作配布物の復元
+  function restoreGmCreatedAssets() {
+    if (!sv || typeof sv !== 'object') return;
+    if (!sv.gmCustomSkins || typeof sv.gmCustomSkins !== 'object') sv.gmCustomSkins = {};
+    if (!sv.gmCustomIcons || !Array.isArray(sv.gmCustomIcons)) sv.gmCustomIcons = new Array();
+    if (!Array.isArray(sv.customShopItems)) sv.customShopItems = new Array();
+    if (!sv.customCodes || typeof sv.customCodes !== 'object') sv.customCodes = {};
+
+    // 自作スキンを skins 辞書へ復元
+    Object.keys(sv.gmCustomSkins).forEach(skId => {
+      const s = sv.gmCustomSkins[skId];
+      if (s) skins[skId] = Object.assign({}, s);
+    });
+
+    // 自作アイコンを unlockedIcons へ復元
+    if (!Array.isArray(sv.unlockedIcons)) sv.unlockedIcons = new Array();
+    sv.gmCustomIcons.forEach(ic => {
+      if (ic && !sv.unlockedIcons.includes(ic)) sv.unlockedIcons.push(ic);
+    });
+  }
+  restoreGmCreatedAssets();
+
+  // 2. 自作アイテム（スキン・キャラ・アイコン）の受け取り・購入共通処理
+  function grantGmAssetReward(assetType, assetId) {
+    restoreGmCreatedAssets();
+    if (assetType === 'skin') {
+      if (!Array.isArray(sv.sk)) sv.sk = new Array('def');
+      if (!sv.sk.includes(assetId)) sv.sk.push(assetId);
+      if (skins[assetId] && skins[assetId].target && Array.isArray(sv.unlocked) && sv.unlocked.includes(skins[assetId].target)) {
+        ck = skins[assetId].target;
+      }
+      skk = assetId;
+      return `🎨 限定スキン「${skins[assetId] ? skins[assetId].n : assetId}」を獲得＆装備しました！`;
+    } else if (assetType === 'char') {
+      if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+      if (!sv.unlocked.includes(assetId)) sv.unlocked.push(assetId);
+      ck = assetId;
+      skk = 'def';
+      return `👊 限定キャラ「${C[assetId] ? C[assetId].n : assetId}」を獲得＆装備しました！`;
+    } else if (assetType === 'icon') {
+      if (!Array.isArray(sv.unlockedIcons)) sv.unlockedIcons = new Array();
+      if (!sv.unlockedIcons.includes(assetId)) sv.unlockedIcons.push(assetId);
+      sv.photo = assetId;
+      return `🖼️ 限定アイコン「${assetId}」を獲得＆装備しました！`;
+    }
+    return 'アイテムを獲得しました！';
+  }
+
+  // 3. 自作あいことば・自作ショップ商品の拡張フック（スキン・キャラ・アイコン報酬＆エメ価格対応）
+  const _origRedeemV15_3 = redeemCode;
+  redeemCode = function() {
+    const inp = document.getElementById('gift-code');
+    const rawCode = (inp && inp.value || '').trim();
+    const codeLower = rawCode.toLowerCase();
+
+    if (sv && sv.customCodes && sv.customCodes[codeLower]) {
+      const cc = sv.customCodes[codeLower];
+      if (cc.rType === 'gm_skin' || cc.rType === 'gm_char' || cc.rType === 'gm_icon') {
+        const subType = cc.rType.replace('gm_', '');
+        const msgTxt = grantGmAssetReward(subType, cc.assetId);
+        inp.value = '';
+        save();
+        openShop();
+        alert(`🎁 あいことば成功！\n${msgTxt}`);
+        return;
+      }
+    }
+    _origRedeemV15_3();
+  };
+
+  // エメラルド価格の自作ショップ商品購入処理
+  window.buyGmEmeraldShopItem = function(idx) {
+    const list = sv.gmEmShopItems || new Array();
+    const it = list.at(idx);
+    if (!it) return;
+    if ((sv.emerald || 0) < it.cost) {
+      alert(`💚 エメラルドが足りません！（必要: 💚${it.cost} / 現在: 💚${sv.emerald || 0}）`);
+      return;
+    }
+    sv.emerald -= it.cost;
+    const msgTxt = grantGmAssetReward(it.assetType, it.assetId);
+    save();
+    openShop();
+    alert(`💚 エメラルド購入完了！\n${msgTxt}`);
+  };
+
+  const _origOpenShopV15_3 = openShop;
+  openShop = function() {
+    restoreGmCreatedAssets();
+    _origOpenShopV15_3();
+
+    const sl = document.getElementById('shop-list');
+    if (!sl) return;
+
+    // 1. コイン価格の自作アイテム購入処理を上書き補正
+    if (Array.isArray(sv.customShopItems)) {
+      sv.customShopItems.forEach(cit => {
+        if (cit.rType && cit.rType.startsWith('gm_') && typeof shopItems !== 'undefined') {
+          const target = shopItems.find(x => x.id === cit.id);
+          if (target) {
+            target.fn = () => {
+              const msgTxt = grantGmAssetReward(cit.rType.replace('gm_', ''), cit.assetId);
+              save();
+              alert(`🛒 購入完了！\n${msgTxt}`);
+            };
+          }
+        }
+      });
+    }
+
+    // 2. エメラルド価格の自作商品をショップ棚の先頭に追加描画
+    if (Array.isArray(sv.gmEmShopItems) && sv.gmEmShopItems.length > 0) {
+      sv.gmEmShopItems.forEach((it, idx) => {
+        if (Array.isArray(sv.hiddenShopIds) && sv.hiddenShopIds.includes(it.id)) return;
+        sl.insertAdjacentHTML('afterbegin',
+          `<div class="crd" style="border-color:#4ade80;background:linear-gradient(180deg,#064e3b,#0f172a) !important;">` +
+            `<div style="color:#4ade80;font-size:10px;">${it.n}</div>` +
+            `<div style="font-size:9px;color:#cbd5e1;margin:2px 0;">${it.desc}</div>` +
+            `<button class="opt" style="background:#10b981;color:#000;" onclick="buyGmEmeraldShopItem(${idx})">💚${it.cost}</button>` +
+          `</div>`
+        );
+      });
+    }
+  };
+
+  // -------------------------------------------------------
+  // 4. GMコンソールに「🎨 作成＆配布」タブを追加
+  // -------------------------------------------------------
+  const gmScr = document.getElementById('s-gm');
+  if (gmScr) {
+    const tabRow = gmScr.children.item(1);
+    if (tabRow && !tabRow.innerHTML.includes('creator')) {
+      const btn = document.createElement('button');
+      btn.className = 'sm';
+      btn.style.cssText = 'background:#4ade80;color:#000;margin:0;font-weight:bold;';
+      btn.textContent = '🎨 作成＆配布';
+      btn.onclick = () => { window._gmTab = 'creator'; renderGmConsole(); };
+      tabRow.insertBefore(btn, tabRow.firstElementChild);
+    }
+  }
+
+  window._gmCreateSub = 'skin'; // 'skin' | 'char' | 'icon' | 'dist'
+
+  const _origRenderGmCreator = renderGmConsole;
+  renderGmConsole = function() {
+    if (window._gmTab !== 'creator') {
+      _origRenderGmCreator();
+      return;
+    }
+
+    const body = document.getElementById('gm-body');
+    if (!body) return;
+    restoreGmCreatedAssets();
+
+    const subBar =
+      `<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">` +
+        `<button class="sm" style="background:${window._gmCreateSub === 'skin' ? '#f472b6;color:#000' : '#334155'};margin:0;padding:4px 8px;" onclick="window._gmCreateSub='skin';renderGmConsole();">🎨 スキン作成</button>` +
+        `<button class="sm" style="background:${window._gmCreateSub === 'char' ? '#38bdf8;color:#000' : '#334155'};margin:0;padding:4px 8px;" onclick="window._gmCreateSub='char';renderGmConsole();">👊 キャラ作成</button>` +
+        `<button class="sm" style="background:${window._gmCreateSub === 'icon' ? '#fde047;color:#000' : '#334155'};margin:0;padding:4px 8px;" onclick="window._gmCreateSub='icon';renderGmConsole();">🖼️ アイコン作成</button>` +
+        `<button class="sm" style="background:${window._gmCreateSub === 'dist' ? '#4ade80;color:#000' : '#334155'};margin:0;padding:4px 8px;" onclick="window._gmCreateSub='dist';renderGmConsole();">🎁 コード化＆ショップ出品</button>` +
+      `</div>`;
+
+    if (window._gmCreateSub === 'skin') {
+      body.innerHTML = subBar +
+        `<h4>🎨 オリジナルスキンを作成</h4>` +
+        `<div style="display:flex;flex-direction:column;gap:5px;font-size:11px;">` +
+          `<div>スキン名: <input id="gmc-sk-name" type="text" value="神話の究極スキン" style="padding:3px;background:#0f172a;color:#fff;border:1px solid #f472b6;border-radius:4px;width:150px;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<div>レア度: <select id="gmc-sk-rar" style="padding:3px;border-radius:4px;font-weight:bold;"><option value="ULR">💠 ULR (シルエット＆公転付き)</option><option value="LR">🌈 LR (虹色オーラ)</option><option value="UR">🌟 UR (二重オーラ)</option><option value="SR">🟣 SR</option><option value="R">🟢 R</option></select></div>` +
+          `<div>メイン色: <input id="gmc-sk-c1" type="color" value="#00f2fe"> サブ色: <input id="gmc-sk-c2" type="color" value="#fde047"></div>` +
+          `<div>形状(ULR): <select id="gmc-sk-shp" style="padding:3px;border-radius:4px;"><option value="star8">🌟 八芒星</option><option value="crown">👑 王冠</option><option value="angel">👼 天使翼</option><option value="dragon">🐉 竜角</option><option value="shuriken">💠 手裏剣</option><option value="gear">⚙️ 歯車</option></select> 弾アイコン: <input id="gmc-sk-ic" type="text" value="🔥" maxlength="2" style="width:45px;padding:3px;background:#0f172a;color:#fff;text-align:center;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<button class="btn" style="margin:4px 0 0 0;padding:6px;font-size:13px;" onclick="gmBuildSkin()">✨ スキンを作成して手に入れる！</button>` +
+        `</div>`;
+
+    } else if (window._gmCreateSub === 'char') {
+      body.innerHTML = subBar +
+        `<h4>👊 オリジナルキャラクターを作成</h4>` +
+        `<div style="display:flex;flex-direction:column;gap:5px;font-size:11px;">` +
+          `<div>キャラ名: <input id="gmc-ch-name" type="text" value="創世神オリジン" style="padding:3px;background:#0f172a;color:#fff;border:1px solid #38bdf8;border-radius:4px;width:150px;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<div>HP: <input id="gmc-ch-hp" type="number" value="250" style="width:70px;padding:3px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> 攻撃力: <input id="gmc-ch-d" type="number" value="35" style="width:60px;padding:3px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> 速度: <input id="gmc-ch-s" type="number" step="0.1" value="4.5" style="width:55px;padding:3px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<div>攻撃タイプ: <select id="gmc-ch-t" style="padding:3px;border-radius:4px;"><option value="ray_pierce">壁貫通レーザー</option><option value="slash">三日月斬撃波</option><option value="dashatk">突進ステップ斬り</option><option value="split">6分裂クラスター</option><option value="fire">炎上ショット</option><option value="ice">氷結ショット</option><option value="chn">連鎖ライトニング</option><option value="quake">全周囲波動</option></select></div>` +
+          `<div>必殺技: <select id="gmc-ch-ut" style="padding:3px;border-radius:4px;"><option value="nuke">全画面メテオ爆発</option><option value="beam">極太貫通ビーム</option><option value="nova">全方位16連ノヴァ</option><option value="storm">広範囲雷撃嵐</option><option value="aegis">無敵聖域＆全回復</option><option value="rapid">無限リロード連射</option></select> 弾アイコン: <input id="gmc-ch-ic" type="text" value="⚡" maxlength="2" style="width:45px;padding:3px;background:#0f172a;color:#fff;text-align:center;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<button class="btn" style="margin:4px 0 0 0;padding:6px;font-size:13px;" onclick="gmBuildChar()">✨ キャラを作成して手に入れる！</button>` +
+        `</div>`;
+
+    } else if (window._gmCreateSub === 'icon') {
+      body.innerHTML = subBar +
+        `<h4>🖼️ オリジナルプロフィールアイコンを作成</h4>` +
+        `<div style="display:flex;flex-direction:column;gap:6px;font-size:11px;">` +
+          `<div>アイコン文字・絵文字（最大4文字）: <input id="gmc-ic-txt" type="text" value="👑神" maxlength="4" style="padding:4px;background:#0f172a;color:#fde047;border:1px solid #fde047;border-radius:4px;width:90px;font-size:14px;text-align:center;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<button class="btn" style="margin:2px 0;padding:6px;font-size:13px;" onclick="gmBuildIcon()">✨ アイコンを作成して装備！</button>` +
+          `<div style="color:#cbd5e1;font-size:10px;">作成済みアイコン: ${(sv.gmCustomIcons || new Array()).join(' / ') || 'なし'}</div>` +
+        `</div>`;
+
+    } else {
+      // ▼ 配布タブ：作成したスキン・キャラ・アイコンを「あいことば化」＆「ショップ出品」
+      const skinOpts = Object.keys(sv.gmCustomSkins || {}).map(k => `<option value="skin::${k}">🎨 [スキン] ${sv.gmCustomSkins[k].n}</option>`).join('');
+      const charOpts = Object.keys(sv.my || {}).map(k => `<option value="char::${k}">👊 [キャラ] ${sv.my[k].n}</option>`).join('');
+      const iconOpts = (sv.gmCustomIcons || new Array()).map(ic => `<option value="icon::${ic}">🖼️ [アイコン] ${ic}</option>`).join('');
+      const allOpts = skinOpts + charOpts + iconOpts;
+
+      body.innerHTML = subBar +
+        `<h4>🎁 自作アイテムを「あいことば」または「ショップ」に追加</h4>` +
+        (allOpts
+          ? `<div style="display:flex;flex-direction:column;gap:6px;font-size:11px;">` +
+              `<div>対象アイテム: <select id="gmd-target" style="padding:4px;border-radius:4px;font-weight:bold;max-width:240px;">${allOpts}</select></div>` +
+              `<div style="background:#1e293b;padding:6px;border-radius:6px;border:1px solid #fde047;">` +
+                `<b style="color:#fde047;">① あいことば（コード）にする</b><br>` +
+                `<input id="gmd-code" type="text" placeholder="秘密の合言葉を入力" style="padding:4px;background:#0f172a;color:#fff;border:1px solid #fde047;border-radius:4px;width:140px;margin-top:4px;user-select:auto;-webkit-user-select:auto;"> ` +
+                `<button class="sm" style="background:#fde047;color:#000;margin:0;" onclick="gmPublishAsCode()">🎁 コード登録</button>` +
+              `</div>` +
+              `<div style="background:#1e293b;padding:6px;border-radius:6px;border:1px solid #38bdf8;">` +
+                `<b style="color:#38bdf8;">② ショップの商品棚に出品する</b><br>` +
+                `通貨: <select id="gmd-pay" style="padding:3px;border-radius:4px;margin-top:4px;"><option value="cn">🪙 コイン</option><option value="em">💚 エメラルド</option></select> ` +
+                `価格: <input id="gmd-cost" type="number" value="500" style="width:70px;padding:3px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+                `<button class="sm" style="background:#38bdf8;color:#000;margin:0;" onclick="gmPublishToShop()">🛒 ショップに追加</button>` +
+              `</div>` +
+            `</div>`
+          : `<div style="color:#94a3b8;padding:12px;text-align:center;">先に上の「🎨スキン作成」「👊キャラ作成」「🖼️アイコン作成」でアイテムを作ってください！</div>`);
+    }
+  };
+
+  window.gmBuildSkin = function() {
+    const nm = (document.getElementById('gmc-sk-name').value || 'カスタムスキン').trim();
+    const rar = document.getElementById('gmc-sk-rar').value || 'ULR';
+    const c1 = document.getElementById('gmc-sk-c1').value || '#00f2fe';
+    const c2 = document.getElementById('gmc-sk-c2').value || '#fde047';
+    const shp = document.getElementById('gmc-sk-shp').value || 'star8';
+    const ic = (document.getElementById('gmc-sk-ic').value || '🔥').trim();
+
+    const skId = 'gmsk_' + Date.now();
+    const badge = rar === 'ULR' ? '💠ULR' : (rar === 'LR' ? '🌈LR' : (rar === 'UR' ? '🌟UR' : (rar === 'SR' ? '🟣SR' : '🟢R')));
+    const skObj = {
+      n: `[${badge}]${nm}`,
+      col: c1, subCol: c2, shape: shp,
+      rar: rar, icon: ic, orbitIcon: ic, cost: 99999
+    };
+
+    if (!sv.gmCustomSkins) sv.gmCustomSkins = {};
+    sv.gmCustomSkins[skId] = skObj;
+    skins[skId] = skObj;
+    if (!Array.isArray(sv.sk)) sv.sk = new Array('def');
+    sv.sk.push(skId);
+    skk = skId;
+    save();
+    alert(`🎨 オリジナルスキン「${skObj.n}」を作成＆装備しました！\n（「🎁 コード化＆ショップ出品」タブから配布やショップ追加もできます）`);
+  };
+
+  window.gmBuildChar = function() {
+    const nm = (document.getElementById('gmc-ch-name').value || 'オリジナル神').trim();
+    const hp = Math.max(60, parseInt(document.getElementById('gmc-ch-hp').value, 10) || 250);
+    const d  = Math.max(5, parseInt(document.getElementById('gmc-ch-d').value, 10) || 35);
+    const s  = Math.max(2.5, parseFloat(document.getElementById('gmc-ch-s').value) || 4.5);
+    const t  = document.getElementById('gmc-ch-t').value || 'ray_pierce';
+    const ut = document.getElementById('gmc-ch-ut').value || 'nuke';
+    const ic = (document.getElementById('gmc-ch-ic').value || '⚡').trim();
+
+    const cId = 'cus_' + Date.now();
+    const cObj = {
+      n: nm, hp, s, d, r: 58, p: 2, sp: 0.08, b: 1, am: 4, rs: 1.35,
+      t, tr: 'life', ut,
+      ds: `【GM作成】HP${hp}/攻${d}/速${s}`,
+      g: new Array('ダッシュ', 'HP70回復'), gk: new Array('dash', 'heal70'),
+      u: new Array('攻撃+5', '速度UP'), uk: new Array('atk5', 'spd'),
+      evIcon: ic, evCol: '#00f2fe', _tankBuffed: true
+    };
+
+    C[cId] = cObj;
+    if (!sv.my) sv.my = {};
+    sv.my[cId] = cObj;
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+    sv.unlocked.push(cId);
+    ck = cId; skk = 'def';
+    save();
+    alert(`👊 オリジナルキャラ「${nm}」を作成＆装備しました！\n（「🎁 コード化＆ショップ出品」タブから配布やショップ追加もできます）`);
+  };
+
+  window.gmBuildIcon = function() {
+    const ic = (document.getElementById('gmc-ic-txt').value || '👑神').trim();
+    if (!ic) return;
+    if (!Array.isArray(sv.gmCustomIcons)) sv.gmCustomIcons = new Array();
+    if (!sv.gmCustomIcons.includes(ic)) sv.gmCustomIcons.push(ic);
+    if (!Array.isArray(sv.unlockedIcons)) sv.unlockedIcons = new Array();
+    if (!sv.unlockedIcons.includes(ic)) sv.unlockedIcons.push(ic);
+    sv.photo = ic;
+    save();
+    renderGmConsole();
+    alert(`🖼️ オリジナルアイコン「${ic}」を作成＆装備しました！`);
+  };
+
+  window.gmPublishAsCode = function() {
+    const rawVal = document.getElementById('gmd-target').value || '';
+    const code = (document.getElementById('gmd-code').value || '').trim().toLowerCase();
+    if (!rawVal || !code) { alert('対象アイテムと合言葉を入力してください！'); return; }
+    const [type, id] = rawVal.split('::');
+    const dispName = type === 'skin' ? skins[id].n : (type === 'char' ? C[id].n : `アイコン[${id}]`);
+
+    if (!sv.customCodes) sv.customCodes = {};
+    sv.customCodes[code] = { rType: 'gm_' + type, assetId: id, label: dispName };
+    save();
+    alert(`🎁 あいことば「${code}」に「${dispName}」を登録しました！`);
+  };
+
+  window.gmPublishToShop = function() {
+    const rawVal = document.getElementById('gmd-target').value || '';
+    const pay = document.getElementById('gmd-pay').value || 'cn';
+    const cost = Math.max(0, parseInt(document.getElementById('gmd-cost').value, 10) || 0);
+    if (!rawVal) return;
+    const [type, id] = rawVal.split('::');
+    const dispName = type === 'skin' ? skins[id].n : (type === 'char' ? C[id].n : `アイコン[${id}]`);
+
+    if (pay === 'em') {
+      if (!Array.isArray(sv.gmEmShopItems)) sv.gmEmShopItems = new Array();
+      sv.gmEmShopItems.push({ id: 'gmem_' + Date.now(), n: dispName, desc: 'GM限定エメラルド商品', cost, assetType: type, assetId: id });
+    } else {
+      if (!Array.isArray(sv.customShopItems)) sv.customShopItems = new Array();
+      sv.customShopItems.push({ id: 'gmsh_' + Date.now(), n: dispName, desc: 'GM限定ショップ商品', cost, rType: 'gm_' + type, assetId: id });
+    }
+    save();
+    alert(`🛒 ショップに「${dispName} (${pay === 'em' ? '💚' : '🪙'}${cost})」を追加しました！`);
+  };
+
+  // -------------------------------------------------------
+  // ★ バージョンを v15.3 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v15.3';
+  const v15_3Items = new Array(
+    '🎨【クリエイター＆配布スタジオ追加】オリジナルスキン・オリジナルキャラ・オリジナルアイコンを自由作成し、そのままあいことば化やショップ出品ができる機能を追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v15_3Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🎨 オリジナルスキン・キャラ・アイコン作成＆ショップ出品機能`,
+      date: 'NEW',
+      items: v15_3Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
