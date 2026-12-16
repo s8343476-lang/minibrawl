@@ -1,0 +1,20 @@
+{
+  "id": "com.minibrawl.game",
+  "name": "MINI BRAWL",
+  "short_name": "MINI BRAWL",
+  "description": "MINI BRAWL アクションバトルゲーム",
+  "start_url": "https://github.io",
+  "scope": "https://github.io",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1e3a8a",
+  "theme_color": "#1e3a8a",
+  "icons": [
+    {
+      "src": "https://github.io",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
