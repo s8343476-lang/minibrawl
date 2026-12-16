@@ -25131,6 +25131,108 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v14.7 📱 PWAアプリ化対応（ホーム画面追加・全画面・専用アイコン自動生成） ▼
+// =========================================================
+(function applyUpdateV14_7_PwaAppSupport() {
+  // 1. Canvasを使ってゲーム専用の「MINI BRAWL」アプリアイコン（512x512 PNG）を自動生成
+  const iconCanvas = document.createElement('canvas');
+  iconCanvas.width = 512;
+  iconCanvas.height = 512;
+  const ictx = iconCanvas.getContext('2d');
+
+  const grad = ictx.createLinearGradient(0, 0, 512, 512);
+  grad.addColorStop(0, '#1d4ed8');
+  grad.addColorStop(1, '#0f172a');
+  ictx.fillStyle = grad;
+  ictx.fillRect(0, 0, 512, 512);
+
+  ictx.strokeStyle = '#fde047';
+  ictx.lineWidth = 24;
+  ictx.strokeRect(18, 18, 476, 476);
+
+  ictx.font = '180px sans-serif';
+  ictx.textAlign = 'center';
+  ictx.textBaseline = 'middle';
+  ictx.fillText('👑', 256, 195);
+
+  ictx.font = '900 68px sans-serif';
+  ictx.fillStyle = '#fde047';
+  ictx.strokeStyle = '#000';
+  ictx.lineWidth = 10;
+  ictx.strokeText('MINI BRAWL', 256, 365);
+  ictx.fillText('MINI BRAWL', 256, 365);
+
+  const appIconDataUrl = iconCanvas.toDataURL('image/png');
+
+  // 2. iOS / Android 用のアイコン・全画面アプリ用メタタグを自動挿入
+  const head = document.head;
+  const addMeta = (name, content) => {
+    let m = document.querySelector(`meta[name="${name}"]`);
+    if (!m) { m = document.createElement('meta'); m.name = name; head.appendChild(m); }
+    m.content = content;
+  };
+  addMeta('apple-mobile-web-app-capable', 'yes');
+  addMeta('mobile-web-app-capable', 'yes');
+  addMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
+  addMeta('apple-mobile-web-app-title', 'MINI BRAWL');
+  addMeta('theme-color', '#1e3a8a');
+
+  let appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
+  if (!appleIcon) {
+    appleIcon = document.createElement('link');
+    appleIcon.rel = 'apple-touch-icon';
+    head.appendChild(appleIcon);
+  }
+  appleIcon.href = appIconDataUrl;
+
+  // 3. Android Chrome で「アプリをインストール」できる Web App Manifest を動的生成
+  try {
+    const manifestObj = {
+      name: 'MINI BRAWL',
+      short_name: 'MINI BRAWL',
+      start_url: location.href,
+      display: 'fullscreen',
+      orientation: 'landscape',
+      background_color: '#1e3a8a',
+      theme_color: '#1e3a8a',
+      icons: [
+        { src: appIconDataUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+      ]
+    };
+    const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+    const manifestUrl = URL.createObjectURL(blob);
+    let linkMan = document.querySelector('link[rel="manifest"]');
+    if (!linkMan) {
+      linkMan = document.createElement('link');
+      linkMan.rel = 'manifest';
+      head.appendChild(linkMan);
+    }
+    linkMan.href = manifestUrl;
+  } catch (e) {}
+
+  // 4. バージョンを v14.7 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v14.7';
+  const v14_7Items = new Array(
+    '📱【PWAアプリ化対応】スマホのブラウザから「ホーム画面に追加（アプリをインストール）」を行うと、専用アイコン＆全画面のネイティブアプリとして起動できるよう対応！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'APP', v14_7Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 📱 PWAアプリ化（ホーム画面インストール・全画面）対応`,
+      date: 'NEW',
+      items: v14_7Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
