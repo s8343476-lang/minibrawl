@@ -27193,6 +27193,81 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v15.6 📐 ロビー画面の縦ズレ・上下はみ出し完全修正 ▼
+// =========================================================
+(function applyUpdateV15_6_FixLobbyFit() {
+  const st = document.createElement('style');
+  st.textContent = `
+    /* ロビー画面（#s1）全体を1画面にピタッと収め、上下にはみ出さないようにする */
+    #s1 {
+      justify-content: space-between !important;
+      padding: 6px 12px !important;
+      max-height: 96dvh !important;
+      overflow: hidden !important;
+    }
+
+    /* 上部バー（名前・称号・通貨）が上に見切れないよう余白を調整 */
+    #s1 > div:first-child {
+      margin-top: 0 !important;
+      margin-bottom: 2px !important;
+      padding-top: 2px !important;
+    }
+
+    /* 「新ギミック・アプデ」ボタンなどの隙間をコンパクト化 */
+    #lob-news-btn {
+      padding: 2px 8px !important;
+      margin: 0 !important;
+    }
+
+    /* 中央エリア（左右ボタン＋キャラ台座）の縦幅をスリムに調整 */
+    #s1 > div:nth-child(2) {
+      margin: 2px 0 !important;
+      flex: 0 1 auto !important;
+    }
+    #lob-avatar {
+      width: 58px !important;
+      height: 58px !important;
+      margin-bottom: 2px !important;
+    }
+    #lob-voice-bubble {
+      margin-bottom: 3px !important;
+      padding: 2px 8px !important;
+    }
+
+    /* 下部のパス・作戦バー・勝利スタドロ・バトルボタンの間隔を引き締め */
+    #lob-ai-bar, #bs-daily-sd-bar {
+      padding: 2px 6px !important;
+      margin-bottom: 2px !important;
+    }
+    #s1 > div:last-child {
+      margin-top: 2px !important;
+    }
+  `;
+  document.head.appendChild(st);
+
+  // バージョンを v15.6 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v15.6';
+  const v15_6Items = new Array(
+    '📐【ロビー画面の縦ズレ・見切れ修正】ロビー画面の各パーツの余白を最適化し、上の名前・称号から下のバトルボタンまで1画面にピタッと収まるよう修正しました！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'FIX', v15_6Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 📐 ロビー画面1画面フィット＆縦ズレ修正版`,
+      date: 'NEW',
+      items: v15_6Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
