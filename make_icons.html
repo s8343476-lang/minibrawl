@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html><body><script>
+[192, 512].forEach(sz => {
+  const c = document.createElement('canvas');
+  c.width = sz; c.height = sz;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, sz, sz);
+  g.addColorStop(0, '#1d4ed8'); g.addColorStop(1, '#0f172a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, sz, sz);
+  ctx.strokeStyle = '#fde047'; ctx.lineWidth = sz * 0.04;
+  ctx.strokeRect(sz * 0.04, sz * 0.04, sz * 0.92, sz * 0.92);
+  ctx.font = `${Math.round(sz * 0.36)}px sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('👑', sz / 2, sz * 0.38);
+  ctx.font = `900 ${Math.round(sz * 0.13)}px sans-serif`;
+  ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#000'; ctx.lineWidth = sz * 0.015;
+  ctx.strokeText('MINI BRAWL', sz / 2, sz * 0.72);
+  ctx.fillText('MINI BRAWL', sz / 2, sz * 0.72);
+  const a = document.createElement('a');
+  a.download = `icon-${sz}.png`;
+  a.href = c.toDataURL('image/png');
+  a.click();
+});
+</script></body></html>
