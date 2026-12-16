@@ -25234,6 +25234,434 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v14.8 🎯 訓練場BOTの復活場所変更（中央3レーン整列スポーン） ▼
+// =========================================================
+(function applyUpdateV14_8_TrainBotSpawnSpots() {
+  // 訓練場BOT専用の復活座標（中央付近の上・中・下3レーン）
+  const trainBotSpots = new Array(
+    { x: 1850, y: 640 },
+    { x: 2050, y: 1040 },
+    { x: 1850, y: 1440 }
+  );
+
+  // 1. 訓練場開始時にBOTを新しい3か所に配置
+  const _origResetTrainSpots = reset;
+  reset = function() {
+    _origResetTrainSpots();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'train' && Array.isArray(ch)) {
+      let rIdx = 0;
+      ch.forEach(c => {
+        if (c && c.tm === 'red') {
+          const sp = trainBotSpots.at(rIdx % trainBotSpots.length);
+          c._trainSpotIdx = rIdx % trainBotSpots.length;
+          c.x = sp.x;
+          c.y = sp.y;
+          rIdx++;
+        }
+      });
+    }
+  };
+
+  // 2. 戦闘中に訓練場BOTが撃破されて復活した瞬間も、同じ専用スポットへ移動させる
+  const _origUpdTrainRespawn = upd;
+  upd = function() {
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const prevDead = new Map();
+    if (play && !over && curMd === 'train' && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (c && c.tm === 'red') prevDead.set(c, !!c.dead);
+      });
+    }
+
+    _origUpdTrainRespawn();
+
+    if (play && !over && curMd === 'train' && Array.isArray(ch)) {
+      let rIdx = 0;
+      ch.forEach(c => {
+        if (c && c.tm === 'red') {
+          const spotIdx = (typeof c._trainSpotIdx === 'number') ? c._trainSpotIdx : (rIdx % trainBotSpots.length);
+          const sp = trainBotSpots.at(spotIdx);
+          if (prevDead.get(c) === true && !c.dead && sp) {
+            c.x = sp.x;
+            c.y = sp.y;
+            spawnPtc(sp.x, sp.y, '#38bdf8', 12, 5);
+          }
+          rIdx++;
+        }
+      });
+    }
+  };
+
+  // 3. 「🔄敵復活」ボタン押下時も専用スポットへ整列復活させる
+  const _origTrainRespawnDummies = trainRespawnDummies;
+  trainRespawnDummies = function() {
+    if (typeof _origTrainRespawnDummies === 'function') _origTrainRespawnDummies();
+    if (!Array.isArray(ch)) return;
+    let rIdx = 0;
+    ch.forEach(c => {
+      if (c && c.tm === 'red') {
+        const spotIdx = (typeof c._trainSpotIdx === 'number') ? c._trainSpotIdx : (rIdx % trainBotSpots.length);
+        const sp = trainBotSpots.at(spotIdx);
+        if (sp) {
+          c.x = sp.x;
+          c.y = sp.y;
+          spawnPtc(sp.x, sp.y, '#38bdf8', 12, 5);
+        }
+        rIdx++;
+      }
+    });
+  };
+
+  // 4. バージョンを v14.8 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v14.8';
+  const v14_8Items = new Array(
+    '🎯【訓練場BOTの復活場所を変更】訓練場のダミーBOTが戦場中央付近の3レーン（上・中央・下）に整列して復活するよう調整し、コンボや射程テストがしやすくなりました！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'UPDATE', v14_8Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🎯 訓練場BOT復活場所（中央3レーン）変更アップデート`,
+      date: 'NEW',
+      items: v14_8Items
+    });
+  }
+})();
+// =========================================================
+// ▼ v14.9 💥 訓練場DPS計測・👹デイリーボス(超低確率エメ&鍵)・⬆️⬇️キャラソート昇順降順 ▼
+// =========================================================
+(function applyUpdateV14_9_DpsDailyBossAndSort() {
+  // -------------------------------------------------------
+  // 1. 訓練場のリアルタイム「DPS（秒間ダメージ）＆累計ダメージ」計測器
+  // -------------------------------------------------------
+  window._trainDpsTotal = 0;
+  window._trainDpsStart = 0;
+  window._trainDpsLastHit = 0;
+
+  window.resetTrainDpsMeter = function() {
+    window._trainDpsTotal = 0;
+    window._trainDpsStart = 0;
+    window._trainDpsLastHit = 0;
+    updateTrainDpsDisplay();
+  };
+
+  function updateTrainDpsDisplay() {
+    const el = document.getElementById('train-dps-meter');
+    if (!el) return;
+    const tot = Math.round(window._trainDpsTotal || 0);
+    let dps = 0;
+    if (tot > 0 && window._trainDpsStart > 0) {
+      const sec = Math.max(0.5, ((window._trainDpsLastHit || Date.now()) - window._trainDpsStart) / 1000);
+      dps = Math.round(tot / sec);
+    }
+    el.textContent = `💥累計:${tot.toLocaleString()} ｜ ⚡DPS:${dps.toLocaleString()}/秒`;
+  }
+
+  const trainBar = document.getElementById('train-custom-bar');
+  if (trainBar && !document.getElementById('train-dps-meter')) {
+    trainBar.insertAdjacentHTML('beforeend',
+      `<div style="width:100%;display:flex;justify-content:center;align-items:center;gap:6px;border-top:1px solid #334155;padding-top:3px;margin-top:2px;">` +
+        `<span id="train-dps-meter" style="font-size:11px;font-weight:bold;color:#fde047;">💥累計:0 ｜ ⚡DPS:0/秒</span>` +
+        `<button class="sm" style="background:#334155;color:#38bdf8;padding:2px 7px;margin:0;font-size:9px;" ontouchstart="event.preventDefault();resetTrainDpsMeter()" onclick="resetTrainDpsMeter()">🔄計測リセット</button>` +
+      `</div>`
+    );
+  }
+
+  const _origResetTrainDps = reset;
+  reset = function() {
+    _origResetTrainDps();
+    window.resetTrainDpsMeter();
+  };
+
+  const _origHitTrainDps = hit;
+  hit = function(att, tgt, raw) {
+    _origHitTrainDps(att, tgt, raw);
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (play && curMd === 'train' && att && att.isP && tgt && tgt.tm === 'red' && raw > 0) {
+      const now = Date.now();
+      if (!window._trainDpsStart || now - (window._trainDpsLastHit || 0) > 4000) {
+        // 4秒以上攻撃が途切れたら新しいコンボ計測として自動リセット
+        window._trainDpsTotal = 0;
+        window._trainDpsStart = now;
+      }
+      window._trainDpsLastHit = now;
+      window._trainDpsTotal += Math.round(raw);
+      updateTrainDpsDisplay();
+    }
+  };
+
+  // -------------------------------------------------------
+  // 2. 1日1回限定「👹 デイリーボス討伐チャレンジ」（超低確率エメ＆鍵ドロップ）
+  // -------------------------------------------------------
+  Object.assign(modeNames, {
+    daily_boss: '👹【1日1回】デイリーボス討伐戦'
+  });
+  Object.assign(brawlModeTimeLimits, {
+    daily_boss: 33 * 150 // 公式制限時間：2分30秒
+  });
+
+  const dailyBossRoster = new Array(
+    { k: 'glm',       title: '🪨 日曜ボス：古代岩神ゴーレム', stg: 'ruins',      hpMul: 9.0 },
+    { k: 'draco2',    title: '🐉 月曜ボス：深淵の獄炎竜王',   stg: 'magmaforge', hpMul: 8.5 },
+    { k: 'mech_odin', title: '👁️ 火曜ボス：機神オーディン',   stg: 'cyber',      hpMul: 8.5 },
+    { k: 'mc_bigmac', title: '🍔 水曜ボス：巨大マック皇帝',   stg: 'neoncity',   hpMul: 9.5 },
+    { k: 'v12_c10',   title: '🐲 木曜ボス：竜王バハムート極', stg: 'skycastle',  hpMul: 9.0 },
+    { k: 'v12_c15',   title: '⚡ 金曜ボス：創世神ゼウス極',   stg: 'icetemple',  hpMul: 8.8 },
+    { k: 'fus_01',    title: '🔮 土曜ボス：神話合体イグニス', stg: 'magma',      hpMul: 9.5 }
+  );
+
+  function getTodayDailyBoss() {
+    const now = new Date();
+    const dayIdx = now.getDay(); // 0(日)〜6(土)
+    const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return { boss: dailyBossRoster.at(dayIdx) || dailyBossRoster.at(0), dateKey };
+  }
+
+  window.launchDailyBossBattle = function() {
+    const { boss } = getTodayDailyBoss();
+    md = 'daily_boss';
+    stg = boss.stg;
+    go('g-scr');
+    play = true;
+    reset();
+  };
+
+  const _origResetDailyBoss = reset;
+  reset = function() {
+    _origResetDailyBoss();
+    if (md !== 'daily_boss') return;
+
+    const { boss } = getTodayDailyBoss();
+    const pCol = skk === 'char_m' ? '#ff3f34' : (skins[skk] ? skins[skk].col : '#0abde3');
+    const ks = Object.keys(C).filter(k => !new Array('suramaru_god', 'banana_god', 'suramaru_bat').includes(k) && !C[k].isEventChar && !k.startsWith('cus_'));
+    const rk = () => ks.at(Math.floor(Math.random() * ks.length)) || 'bal';
+
+    ch = new Array();
+    pl = mk(480, 1040, pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm);
+    ch.push(
+      pl,
+      mk(480, 620,  '#48dbfb', 'blue', false, rk(), 0, 0, new Array('dmg', 'rld'), '討伐隊A', 9),
+      mk(480, 1460, '#48dbfb', 'blue', false, rk(), 1, 1, new Array('shd', 'dmg'), '討伐隊B', 9)
+    );
+
+    const bKey = C[boss.k] ? boss.k : 'glm';
+    const bUnit = mk(2520, 1040, '#dc2626', 'red', false, bKey, 0, 1, new Array('shd', 'dmg'), boss.title, 11, '', false, 2);
+    bUnit.r = 38;
+    bUnit.mhp = Math.round(bUnit.mhp * boss.hpMul);
+    bUnit.hp = bUnit.mhp;
+    bUnit.mul *= 1.25;
+    ch.push(bUnit);
+  };
+
+  const _origHitDailyBoss = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitDailyBoss(att, tgt, raw);
+
+    if (wasAlive && tgt && tgt.dead && md === 'daily_boss' && tgt.tm === 'red') {
+      const { boss, dateKey } = getTodayDailyBoss();
+      const alreadyDoneToday = (sv.dailyBossDoneDate === dateKey);
+      sv.dailyBossDoneDate = dateKey;
+
+      if (alreadyDoneToday) {
+        sv.cn = (sv.cn || 0) + 200;
+        save();
+        end(`👹「${boss.title}」を撃破！（本日の初回報酬は受取済のため参加賞 🪙+200）`);
+        return;
+      }
+
+      // 1日1回の初回討伐報酬
+      sv.cn    = (sv.cn || 0) + 1500;
+      sv.bling = (sv.bling || 0) + 400;
+      sv.pp    = (sv.pp || 0) + 500;
+      let extraLog = '';
+
+      // ★ 超低確率レアドロップ判定（エメラルド数個 ＆ 各種鍵）
+      const rEm = Math.random();
+      if (rEm < 0.005) { // 0.5%（1/200）の超低確率でエメラルド 3〜5個
+        const emAmt = 3 + Math.floor(Math.random() * 3);
+        sv.emerald = (sv.emerald || 0) + emAmt;
+        extraLog += `<br><span style="color:#4ade80;font-weight:bold;">💚【超低確率 0.5% 奇跡ドロップ!!】エメラルド +${emAmt}個 獲得！！</span>`;
+      }
+
+      const rKey = Math.random();
+      if (rKey < 0.003) { // 0.3%（1/333）の超低確率で各種🔑鍵 ×1個
+        const keyRoll = Math.floor(Math.random() * 3);
+        if (keyRoll === 0) {
+          sv.keyBrawler = (sv.keyBrawler || 0) + 1;
+          extraLog += `<br><span style="color:#38bdf8;font-weight:bold;">🔑【超低確率 0.3% レアドロップ!!】ブロウラー鍵 ×1 獲得！！</span>`;
+        } else if (keyRoll === 1) {
+          sv.keySkin = (sv.keySkin || 0) + 1;
+          extraLog += `<br><span style="color:#f472b6;font-weight:bold;">🔑【超低確率 0.3% レアドロップ!!】スキン鍵 ×1 獲得！！</span>`;
+        } else {
+          sv.keyBuffie = (sv.keyBuffie || 0) + 1;
+          extraLog += `<br><span style="color:#c084fc;font-weight:bold;">🔑【超低確率 0.3% レアドロップ!!】バフィー鍵 ×1 獲得！！</span>`;
+        }
+      }
+
+      save();
+      end(`👹「${boss.title}」初討伐大勝利！！🎉<br>報酬: 🪙+1,500 ｜ 💎+400 ｜ ⚡+500${extraLog}`);
+    }
+  };
+
+  const _origUpdDailyBoss = upd;
+  upd = function() {
+    _origUpdDailyBoss();
+    if (!play || over || md !== 'daily_boss') return;
+
+    const bossUnit = ch.find(c => c && c.tm === 'red');
+    const bHp = bossUnit && !bossUnit.dead ? Math.ceil(bossUnit.hp) : 0;
+    document.getElementById('ls').textContent = '討伐隊:生存';
+    document.getElementById('rs').textContent = `BOSS HP:${bHp.toLocaleString()}`;
+    document.getElementById('st').textContent = '👹 2分30秒以内にボスを倒せ！';
+
+    const maxF = brawlModeTimeLimits.daily_boss || (33 * 150);
+    if ((window._matchElapsed || 0) >= maxF) {
+      end('⏰ 時間切れ！デイリーボスを倒しきれなかった...👹');
+    }
+  };
+
+  // イベント画面（常時イベントタブ）にデイリーボス討伐戦カードを掲載
+  const _origOpenEventDailyBoss = openEvent;
+  openEvent = function() {
+    _origOpenEventDailyBoss();
+    if (window._evTab !== 'perm') return;
+    const box = document.getElementById('ev-shop');
+    if (!box || box.innerHTML.includes('launchDailyBossBattle')) return;
+
+    const { boss, dateKey } = getTodayDailyBoss();
+    const doneToday = sv.dailyBossDoneDate === dateKey;
+
+    box.insertAdjacentHTML('afterbegin',
+      `<div style="background:linear-gradient(135deg,#7f1d1d,#1e1b4b);padding:8px;border-radius:8px;border:2.5px solid #fde047;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;">` +
+        `<div style="text-align:left;">` +
+          `<b style="color:#fde047;font-size:13px;">${boss.title}（1日1回チャレンジ）</b><br>` +
+          `<span style="font-size:10px;color:#fff;">初回報酬: 🪙1,500 ＋ 💎400 ＋ ⚡500 ＋ <b style="color:#4ade80;">超低確率で💚エメラルド数個＆🔑各種鍵！</b></span>` +
+        `</div>` +
+        `<button class="btn" style="padding:6px 12px;font-size:12px;margin:0;white-space:nowrap;" onclick="launchDailyBossBattle()">${doneToday ? '✔本日クリア済(練習)' : '▶ ボス討伐へ'}</button>` +
+      `</div>`
+    );
+  };
+
+  // -------------------------------------------------------
+  // 3. キャラ一覧の「昇順（⬆️上）・降順（⬇️下）」切替 ＆ 高機能ソート
+  // -------------------------------------------------------
+  window._charSortKey = 'default'; // 'default' | 'trp' | 'lv' | 'prst' | 'atk' | 'hp'
+  window._charSortAsc = false;     // false = 降順(⬇️高い順), true = 昇順(⬆️低い順)
+
+  window.toggleCharSortDir = function() {
+    window._charSortAsc = !window._charSortAsc;
+    uiChar();
+  };
+
+  window.setCharSortKey = function(k) {
+    window._charSortKey = k;
+    uiChar();
+  };
+
+  const _origUiCharSortDir = uiChar;
+  uiChar = function() {
+    _origUiCharSortDir();
+
+    // 1. ソートバーを #s3 のキャラグリッド（#cl）のすぐ上に挿入・更新
+    const s3 = document.getElementById('s3');
+    const cl = document.getElementById('cl');
+    if (!s3 || !cl) return;
+
+    let sortBar = document.getElementById('s3-sort-dir-bar');
+    if (!sortBar) {
+      sortBar = document.createElement('div');
+      sortBar.id = 's3-sort-dir-bar';
+      sortBar.style.cssText = 'display:flex;gap:5px;align-items:center;justify-content:center;flex-wrap:wrap;width:100%;margin-bottom:4px;font-size:11px;';
+      cl.parentElement.insertBefore(sortBar, cl);
+    }
+
+    const dirLabel = window._charSortAsc ? '⬆️ 低い順（昇順）' : '⬇️ 高い順（降順）';
+    sortBar.innerHTML =
+      `<span style="color:#fde047;font-weight:bold;">並び替え:</span>` +
+      `<select onchange="setCharSortKey(this.value)" style="padding:3px 6px;border-radius:6px;font-size:11px;font-weight:bold;background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;">` +
+        `<option value="default" ${window._charSortKey === 'default' ? 'selected' : ''}>標準順</option>` +
+        `<option value="trp"     ${window._charSortKey === 'trp'     ? 'selected' : ''}>🏆 トロフィー順</option>` +
+        `<option value="lv"      ${window._charSortKey === 'lv'      ? 'selected' : ''}>⬆️ レベル順</option>` +
+        `<option value="prst"    ${window._charSortKey === 'prst'    ? 'selected' : ''}>🌟 転生★順</option>` +
+        `<option value="atk"     ${window._charSortKey === 'atk'     ? 'selected' : ''}>⚔️ 攻撃力順</option>` +
+        `<option value="hp"      ${window._charSortKey === 'hp'      ? 'selected' : ''}>❤️ 最大HP順</option>` +
+      `</select>` +
+      `<button class="sm" style="background:${window._charSortAsc ? '#38bdf8' : '#f59e0b'};color:#0f172a;margin:0;padding:3px 10px;font-size:11px;font-weight:bold;" onclick="toggleCharSortDir()">${dirLabel}</button>`;
+
+    // 2. 標準順以外が選ばれている場合、カードを数値順に並び替え（＋作成ボタンは末尾に維持）
+    if (window._charSortKey === 'default') return;
+
+    const cards = Array.from(cl.children);
+    let createBtnCard = null;
+    const itemCards = new Array();
+
+    cards.forEach(card => {
+      const txt = card.textContent || '';
+      if (txt.includes('＋作成')) {
+        createBtnCard = card;
+        return;
+      }
+      const cleanName = txt.replace(/^⭐+/, '').split('Lv.').at(0).replace('🔒', '').replace(/★\d+/, '').trim();
+      const cKey = Object.keys(C).find(k => C[k] && C[k].n === cleanName);
+      let val = 0;
+      if (cKey && C[cKey]) {
+        const cObj = C[cKey];
+        if (window._charSortKey === 'trp')  val = (sv.c && sv.c[cKey]) || 0;
+        if (window._charSortKey === 'lv')   val = getLv(cKey);
+        if (window._charSortKey === 'prst') val = getPrst(cKey);
+        if (window._charSortKey === 'atk')  val = (cObj.d || 0) * Math.max(1, cObj.p || 1) * Math.max(1, cObj.b || 1);
+        if (window._charSortKey === 'hp')   val = cObj.hp || 0;
+      }
+      const isFav = cKey && Array.isArray(sv.favs) && sv.favs.includes(cKey);
+      itemCards.push({ card, val, isFav });
+    });
+
+    itemCards.sort((a, b) => {
+      // お気に入りキャラは常に最優先で上に残す
+      if (a.isFav !== b.isFav) return a.isFav ? -1 : 1;
+      return window._charSortAsc ? (a.val - b.val) : (b.val - a.val);
+    });
+
+    itemCards.forEach(obj => cl.appendChild(obj.card));
+    if (createBtnCard) cl.appendChild(createBtnCard);
+  };
+
+  // -------------------------------------------------------
+  // ★ バージョンを v14.9 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v14.9';
+  const v14_9Items = new Array(
+    '💥【訓練場DPS＆累計ダメージ計測器】訓練場の上部に「💥累計ダメージ」と「⚡DPS（秒間ダメージ）」をリアルタイム計測するメーターを追加！',
+    '👹【1日1回限定「デイリーボス討伐戦」】イベント画面の常時イベントに曜日替わりボスを追加！討伐すると報酬に加え、超低確率で💚エメラルド数個＆🔑各種鍵がドロップ！',
+    '⬆️⬇️【キャラ一覧の昇順・降順ソート】トロフィー順・レベル順・転生数順・攻撃力順・HP順を「⬇️高い順（降順）／⬆️低い順（昇順）」でワンタップ切替可能に！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v14_9Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 💥 訓練場DPS計測・デイリーボス(エメ&鍵ドロップ)・昇順降順ソート実装`,
+      date: 'NEW',
+      items: v14_9Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
