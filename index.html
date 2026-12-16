@@ -25662,6 +25662,1058 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v15.0 超大型アップデート【前半 1/2】 ▼
+// （カジノ・移動トレイル・勝利演出・持ち込みアイテム・BOT作戦指示）
+// =========================================================
+(function applyUpdateV15_0_Part1() {
+  // -------------------------------------------------------
+  // 1. 🎰 ブロスタ・カジノ（スロット＆ハイ＆ロー）
+  // -------------------------------------------------------
+  const casinoScr = document.createElement('div');
+  casinoScr.id = 's-casino';
+  casinoScr.className = 'scr';
+  casinoScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#fde047;font-size:16px;">🎰 ブロスタ・カジノ（コイン＆エメラルド運試し）</h3>` +
+    `<div id="cas-bal" style="font-size:12px;color:#38bdf8;margin-bottom:6px;"></div>` +
+    `<div style="width:100%;max-width:460px;background:#0f172a;border:2.5px solid #fde047;border-radius:12px;padding:10px;margin-bottom:8px;text-align:center;">` +
+      `<div style="font-size:13px;font-weight:bold;color:#fde047;margin-bottom:6px;">🎰 ブロスタ・スロット（1回 🪙200コイン）</div>` +
+      `<div id="slot-reels" style="display:flex;gap:10px;justify-content:center;margin-bottom:8px;">` +
+        `<div style="width:64px;height:64px;background:#1e293b;border:3px solid #f59e0b;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:34px;">👑</div>` +
+        `<div style="width:64px;height:64px;background:#1e293b;border:3px solid #f59e0b;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:34px;">👑</div>` +
+        `<div style="width:64px;height:64px;background:#1e293b;border:3px solid #f59e0b;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:34px;">👑</div>` +
+      `</div>` +
+      `<div id="slot-res" style="font-size:12px;color:#4ade80;font-weight:bold;min-height:22px;margin-bottom:6px;">絵柄が3つ揃うと大当たり！（💚エメラルド確率あり！）</div>` +
+      `<button class="btn" style="margin:0;padding:6px 22px;font-size:14px;" onclick="spinBrawlSlot()">🎰 スロットを回す (🪙200)</button>` +
+    `</div>` +
+    `<div style="width:100%;max-width:460px;background:#0f172a;border:2px solid #38bdf8;border-radius:12px;padding:10px;text-align:center;">` +
+      `<div style="font-size:13px;font-weight:bold;color:#38bdf8;margin-bottom:4px;">🃏 ハイ＆ロー（賭け金 🪙300 → 勝てば2倍の🪙600！）</div>` +
+      `<div id="hl-card-disp" style="font-size:24px;font-weight:bold;color:#fde047;margin:4px 0;">基準カード: 【 7 】</div>` +
+      `<div id="hl-res" style="font-size:11px;color:#cbd5e1;margin-bottom:6px;">次の数字（1〜13）が 7 より「大きい(HIGH)」か「小さい(LOW)」か予想しよう！</div>` +
+      `<div style="display:flex;gap:10px;justify-content:center;">` +
+        `<button class="sm" style="background:#ef4444;color:#fff;padding:6px 16px;font-size:12px;margin:0;" onclick="playHighLow('high')">⬆️ HIGH (8〜13)</button>` +
+        `<button class="sm" style="background:#38bdf8;color:#000;padding:6px 16px;font-size:12px;margin:0;" onclick="playHighLow('low')">⬇️ LOW (1〜6)</button>` +
+      `</div>` +
+    `</div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(casinoScr);
+
+  window._hlBaseNum = 7;
+  window.openCasino = function() {
+    document.getElementById('cas-bal').textContent = `所持コイン: 🪙${(sv.cn || 0).toLocaleString()} ｜ 💎ジュエル: ${(sv.bling || 0).toLocaleString()} ｜ 💚エメラルド: ${(sv.emerald || 0).toLocaleString()}`;
+    window._hlBaseNum = 4 + Math.floor(Math.random() * 7); // 4〜10の間で出題
+    document.getElementById('hl-card-disp').textContent = `基準カード: 【 ${window._hlBaseNum} 】`;
+    go('s-casino');
+  };
+
+  window.spinBrawlSlot = function() {
+    if ((sv.cn || 0) < 200) {
+      alert('コインが足りません！（200🪙必要）');
+      return;
+    }
+    sv.cn -= 200;
+    const symbols = new Array('🍒', '⚡', '🍔', '💎', '👑', '💚');
+    const r1 = symbols.at(Math.floor(Math.random() * symbols.length));
+    const r2 = symbols.at(Math.floor(Math.random() * symbols.length));
+    const r3 = symbols.at(Math.floor(Math.random() * symbols.length));
+
+    const reelsEl = document.getElementById('slot-reels');
+    if (reelsEl) {
+      reelsEl.children.item(0).textContent = r1;
+      reelsEl.children.item(1).textContent = r2;
+      reelsEl.children.item(2).textContent = r3;
+    }
+
+    let msgTxt = 'ハズレ…次は揃うかも！';
+    if (r1 === r2 && r2 === r3) {
+      if (r1 === '💚') {
+        sv.emerald = (sv.emerald || 0) + 5;
+        msgTxt = '💚💚💚 奇跡のトリプルエメラルド！！ 💚+5エメラルド獲得！！';
+      } else if (r1 === '👑') {
+        sv.cn += 3000; sv.bling = (sv.bling || 0) + 500;
+        msgTxt = '👑👑👑 JACKPOT!! 🪙+3,000コイン ＆ 💎+500ジュエル獲得！！';
+      } else if (r1 === '💎') {
+        sv.bling = (sv.bling || 0) + 800;
+        msgTxt = '💎💎💎 トリプルダイヤ！💎+800ジュエルチップ獲得！！';
+      } else {
+        sv.cn += 1000;
+        msgTxt = `${r1}${r2}${r3} 3つ揃い大当たり！🪙+1,000コイン獲得！`;
+      }
+    } else if (r1 === r2 || r2 === r3 || r1 === r3) {
+      sv.cn += 250;
+      msgTxt = '✨ 2つ揃いボーナス！🪙+250コイン獲得！';
+    }
+
+    document.getElementById('slot-res').textContent = msgTxt;
+    save();
+    document.getElementById('cas-bal').textContent = `所持コイン: 🪙${(sv.cn || 0).toLocaleString()} ｜ 💎ジュエル: ${(sv.bling || 0).toLocaleString()} ｜ 💚エメラルド: ${(sv.emerald || 0).toLocaleString()}`;
+  };
+
+  window.playHighLow = function(guess) {
+    if ((sv.cn || 0) < 300) {
+      alert('コインが足りません！（300🪙必要）');
+      return;
+    }
+    sv.cn -= 300;
+    const base = window._hlBaseNum || 7;
+    const nextNum = 1 + Math.floor(Math.random() * 13);
+    const win = (guess === 'high' && nextNum > base) || (guess === 'low' && nextNum < base);
+
+    if (win) {
+      sv.cn += 600;
+      document.getElementById('hl-res').innerHTML = `<span style="color:#4ade80;font-weight:bold;">🎉 次のカードは【 ${nextNum} 】！予想的中！🪙+600コイン獲得！</span>`;
+    } else {
+      document.getElementById('hl-res').innerHTML = `<span style="color:#ff6b6b;font-weight:bold;">💀 次のカードは【 ${nextNum} 】！残念ハズレ…</span>`;
+    }
+    window._hlBaseNum = 4 + Math.floor(Math.random() * 7);
+    document.getElementById('hl-card-disp').textContent = `次の基準カード: 【 ${window._hlBaseNum} 】`;
+    save();
+    document.getElementById('cas-bal').textContent = `所持コイン: 🪙${(sv.cn || 0).toLocaleString()} ｜ 💎ジュエル: ${(sv.bling || 0).toLocaleString()} ｜ 💚エメラルド: ${(sv.emerald || 0).toLocaleString()}`;
+  };
+
+  // -------------------------------------------------------
+  // 2. 👟 移動トレイル（足跡エフェクト）8種装備システム
+  // -------------------------------------------------------
+  const trailCatalog = new Array(
+    { id: 'none',    icon: '🚫', name: 'トレイルなし',     cost: 0,    col: null },
+    { id: 'fire',    icon: '🔥', name: '🔥 紅蓮の炎跡',    cost: 300,  col: '#ff4757' },
+    { id: 'sakura',  icon: '🌸', name: '🌸 桜吹雪の軌跡',  cost: 400,  col: '#ff9ff3' },
+    { id: 'thunder', icon: '⚡', name: '⚡ 疾風の稲妻',    cost: 500,  col: '#fde047' },
+    { id: 'ice',     icon: '❄️', name: '❄️ 氷結クリスタル',cost: 500,  col: '#48dbfb' },
+    { id: 'burger',  icon: '🍔', name: '🍔 ミニバーガー跡',cost: 650,  col: '#f59e0b' },
+    { id: 'star',    icon: '✨', name: '✨ 星屑トレイル',  cost: 800,  col: '#a29bfe' },
+    { id: 'rainbow', icon: '🌈', name: '🌈 虹色オーラ軌跡',cost: 1200, col: 'rainbow' }
+  );
+
+  if (!Array.isArray(sv.ownedTrails)) sv.ownedTrails = new Array('none');
+  if (!sv.eqTrail) sv.eqTrail = 'none';
+
+  const trailScr = document.createElement('div');
+  trailScr.id = 's-trails';
+  trailScr.className = 'scr';
+  trailScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#38bdf8;font-size:16px;">👟 移動トレイル（足跡エフェクト）設定</h3>` +
+    `<div id="trail-cur" style="font-size:11px;color:#fde047;margin-bottom:6px;"></div>` +
+    `<div id="trail-list" class="help-box" style="max-height:52vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(trailScr);
+
+  window.openTrailStudio = function() {
+    if (!Array.isArray(sv.ownedTrails)) sv.ownedTrails = new Array('none');
+    const cur = trailCatalog.find(t => t.id === sv.eqTrail) || trailCatalog.at(0);
+    document.getElementById('trail-cur').textContent = `現在装備中の足跡: ${cur.name}`;
+    document.getElementById('trail-list').innerHTML = trailCatalog.map(t => {
+      const owned = sv.ownedTrails.includes(t.id);
+      const isEq  = sv.eqTrail === t.id;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px;border-bottom:1px solid #475569;background:${isEq ? 'rgba(56,189,248,0.16)' : 'transparent'};">` +
+        `<div><b style="color:#fde047;font-size:13px;">${t.name}</b></div>` +
+        `<button class="sm" style="background:${isEq ? '#2ecc71' : (owned ? '#38bdf8' : '#f59e0b')};color:#000;margin:0;" onclick="selectOrBuyTrail('${t.id}')">${isEq ? '✔装備中' : (owned ? '装備する' : `💎${t.cost}`)}</button>` +
+      `</div>`;
+    }).join('');
+    go('s-trails');
+  };
+
+  window.selectOrBuyTrail = function(id) {
+    const t = trailCatalog.find(x => x.id === id);
+    if (!t) return;
+    if (!Array.isArray(sv.ownedTrails)) sv.ownedTrails = new Array('none');
+    if (sv.ownedTrails.includes(id)) {
+      sv.eqTrail = id; save(); openTrailStudio(); return;
+    }
+    if ((sv.bling || 0) < t.cost) { alert(`ジュエルチップが足りません！（💎${t.cost}必要）`); return; }
+    sv.bling -= t.cost;
+    sv.ownedTrails.push(id);
+    sv.eqTrail = id;
+    save(); openTrailStudio();
+  };
+
+  const _origMvTrail = mv;
+  mv = function(c, dx, dy) {
+    _origMvTrail(c, dx, dy);
+    if (c && c.isP && sv.eqTrail && sv.eqTrail !== 'none' && (dx !== 0 || dy !== 0) && tmr % 5 === 0) {
+      const tr = trailCatalog.find(x => x.id === sv.eqTrail);
+      if (tr) {
+        const colVal = tr.col === 'rainbow' ? `hsl(${(tmr * 12) % 360}, 100%, 60%)` : tr.col;
+        spawnPtc(c.x, c.y + c.r * 0.6, colVal, 1, 1.2);
+      }
+    }
+  };
+
+  // -------------------------------------------------------
+  // 3. 🎬 勝利ポーズ＆決め台詞カスタム（プロフィール画面に統合）
+  // -------------------------------------------------------
+  const winQuotes = new Array(
+    '「勝利は当然の結果だ！」',
+    '「まだまだ余裕があるな！」',
+    '「最高のバトルだったぜ！」',
+    '「誰も俺を止められない！」',
+    '「🍔 マック食べて祝勝会だ！」'
+  );
+  if (!sv.winQuote) sv.winQuote = winQuotes.at(0);
+
+  const _origRenderProfWinQuote = renderProfileScreen;
+  renderProfileScreen = function(p, backScr) {
+    _origRenderProfWinQuote(p, backScr);
+    if (!p.isMe) return;
+    const editBox = document.getElementById('prof-edit-box');
+    if (!editBox || editBox.innerHTML.includes('win-quote-sel')) return;
+
+    const opts = winQuotes.map(q => `<option value="${q}" ${sv.winQuote === q ? 'selected' : ''}>${q}</option>`).join('');
+    editBox.insertAdjacentHTML('beforeend',
+      `<div id="win-quote-sel" style="margin-top:5px;padding-top:5px;border-top:1px solid #475569;font-size:11px;">` +
+        `<span style="color:#4ade80;font-weight:bold;">🎬 勝利時の決め台詞: </span>` +
+        `<select onchange="sv.winQuote=this.value;save();" style="padding:3px;border-radius:5px;font-weight:bold;font-size:10px;">${opts}</select>` +
+      `</div>`
+    );
+  };
+
+  const _origEndWinQuote = end;
+  end = function(txt, rank) {
+    const wasOver = over;
+    _origEndWinQuote(txt, rank);
+    if (!wasOver && (txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇'))) {
+      msg.insertAdjacentHTML('afterbegin',
+        `<div style="background:rgba(253,224,71,0.2);border:1.5px solid #fde047;border-radius:8px;padding:4px 8px;margin-bottom:5px;font-size:12px;color:#fde047;font-weight:bold;">` +
+          `🎬 ${sv.nm || 'プレイヤー'}: ${sv.winQuote || winQuotes.at(0)}` +
+        `</div>`
+      );
+    }
+  };
+
+  // -------------------------------------------------------
+  // 4. 🎒 バトル持ち込みアイテム（消耗品ポーション3種）
+  // -------------------------------------------------------
+  const battlePotions = new Array(
+    { id: 'pot_shd',  name: '🛡️ 開幕無敵シールド薬', cost: 150, desc: 'バトル開始から5秒間ダメージ半減シールド展開！' },
+    { id: 'pot_rld',  name: '⚡ 超リロードドリンク', cost: 150, desc: 'バトル開始から6秒間リロード無限連射！' },
+    { id: 'pot_ult',  name: '🌟 開幕ウルトバッテリー', cost: 200, desc: 'バトル開始時に必殺技ゲージ +40% チャージ！' }
+  );
+  if (!sv.potions || typeof sv.potions !== 'object') sv.potions = { pot_shd: 1, pot_rld: 1, pot_ult: 1 };
+  if (!sv.eqPotion) sv.eqPotion = 'none';
+
+  window.buyBattlePotion = function(pid) {
+    const p = battlePotions.find(x => x.id === pid);
+    if (!p) return;
+    if ((sv.cn || 0) < p.cost) { alert(`コインが足りません！（🪙${p.cost}必要）`); return; }
+    sv.cn -= p.cost;
+    if (!sv.potions) sv.potions = {};
+    sv.potions[pid] = (sv.potions[pid] || 0) + 1;
+    sv.eqPotion = pid;
+    save(); openShop();
+    alert(`🎒「${p.name}」を購入し、次回のバトル持ち込みにセットしました！`);
+  };
+
+  const _origOpenShopPotions = openShop;
+  openShop = function() {
+    _origOpenShopPotions();
+    const sl = document.getElementById('shop-list');
+    if (!sl || sl.innerHTML.includes('buyBattlePotion')) return;
+    battlePotions.forEach(p => {
+      const cnt = (sv.potions && sv.potions[p.id]) || 0;
+      sl.insertAdjacentHTML('afterbegin',
+        `<div class="crd" style="border-color:#38bdf8;">` +
+          `<div style="color:#38bdf8;font-size:10px;">${p.name}</div>` +
+          `<div style="font-size:9px;color:#cbd5e1;margin:2px 0;">所持:${cnt}個 ｜ ${p.desc}</div>` +
+          `<button class="opt" style="background:#0284c7;color:#fff;" onclick="buyBattlePotion('${p.id}')">🪙${p.cost} 購入</button>` +
+        `</div>`
+      );
+    });
+  };
+
+  const _origResetPotion = reset;
+  reset = function() {
+    _origResetPotion();
+    if (!pl || !sv.eqPotion || sv.eqPotion === 'none') return;
+    if (!sv.potions || (sv.potions[sv.eqPotion] || 0) <= 0) {
+      sv.eqPotion = 'none';
+      return;
+    }
+    sv.potions[sv.eqPotion]--;
+    const used = sv.eqPotion;
+    sv.eqPotion = 'none';
+    save();
+
+    if (used === 'pot_shd') { pl.shd = 165; addLog('🛡️ 持ち込みアイテム発動：開幕5秒シールド！'); }
+    if (used === 'pot_rld') { pl.rpd = 198; addLog('⚡ 持ち込みアイテム発動：開幕6秒無限リロード！'); }
+    if (used === 'pot_ult') { pl.ul = Math.min(100, (pl.ul || 0) + 40); addLog('🌟 持ち込みアイテム発動：開幕ウルト+40%！'); }
+  };
+
+  // -------------------------------------------------------
+  // 5. 🤖 相棒BOTの作戦指示（AIカスタム）
+  // -------------------------------------------------------
+  window._botAiStrategy = 'balance'; // 'balance' | 'rush' | 'guard' | 'obj'
+
+  const _origBuildLobbyAiBar = buildBrawlStarsLobby;
+  buildBrawlStarsLobby = function() {
+    _origBuildLobbyAiBar();
+    const s1 = document.getElementById('s1');
+    if (!s1 || document.getElementById('lob-ai-bar')) return;
+    const sdBar = document.getElementById('bs-daily-sd-bar');
+    if (sdBar && sdBar.parentElement) {
+      const bar = document.createElement('div');
+      bar.id = 'lob-ai-bar';
+      bar.style.cssText = 'width:100%;background:rgba(15,23,42,0.85);border:1.5px solid #38bdf8;border-radius:8px;padding:3px 8px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;font-size:10px;flex-wrap:wrap;gap:4px;';
+      bar.innerHTML =
+        `<div>🤖 味方BOT作戦: ` +
+          `<select onchange="window._botAiStrategy=this.value;" style="padding:2px 4px;border-radius:4px;font-size:10px;font-weight:bold;background:#1e293b;color:#fde047;">` +
+            `<option value="balance">⚖️ バランス</option>` +
+            `<option value="rush">⚔️ ガンガン攻めろ</option>` +
+            `<option value="guard">🛡️ プレイヤー護衛</option>` +
+            `<option value="obj">💎 宝石・目標優先</option>` +
+          `</select>` +
+        `</div>` +
+        `<div>🎒 持ち込み薬: ` +
+          `<select id="lob-pot-sel" onchange="sv.eqPotion=this.value;save();" style="padding:2px 4px;border-radius:4px;font-size:10px;font-weight:bold;background:#1e293b;color:#38bdf8;">` +
+            `<option value="none">なし</option>` +
+            `<option value="pot_shd">🛡️開幕シールド薬</option>` +
+            `<option value="pot_rld">⚡超リロード薬</option>` +
+            `<option value="pot_ult">🌟開幕ウルト薬</option>` +
+          `</select>` +
+        `</div>`;
+      sdBar.parentElement.insertBefore(bar, sdBar);
+    }
+  };
+  if (document.getElementById('s1')) {
+    document.getElementById('s1').dataset.bsBuilt = '';
+    buildBrawlStarsLobby();
+    applyPrefs();
+  }
+
+  const _origUpdAiStrat = upd;
+  upd = function() {
+    _origUpdAiStrat();
+    if (!play || over || !pl || !Array.isArray(ch) || window._botAiStrategy === 'balance') return;
+
+    ch.forEach(ally => {
+      if (!ally || ally.dead || ally.isP || ally.tm !== pl.tm || ally.isHuman) return;
+      if (window._botAiStrategy === 'guard') {
+        const d = Math.hypot(pl.x - ally.x, pl.y - ally.y);
+        if (d > 110) {
+          const a = Math.atan2(pl.y - ally.y, pl.x - ally.x);
+          ally.ad = { x: Math.cos(a), y: Math.sin(a) };
+        }
+      } else if (window._botAiStrategy === 'rush') {
+        const tx = ally.tm === 'blue' ? 2600 : 600;
+        const a = Math.atan2(1040 - ally.y, tx - ally.x);
+        ally.ad = { x: Math.cos(a), y: Math.sin(a) };
+      } else if (window._botAiStrategy === 'obj') {
+        const a = Math.atan2(1040 - ally.y, 1600 - ally.x);
+        ally.ad = { x: Math.cos(a), y: Math.sin(a) };
+      }
+    });
+  };
+
+  // ハンバーガーメニュー（☰）に「🎰 カジノ」と「👟 移動トレイル」を追加
+  const drawer15 = document.getElementById('bs-drawer');
+  if (drawer15 && !drawer15.innerHTML.includes('openCasino')) {
+    const btns =
+      `<button class="sm" style="background:linear-gradient(135deg,#fde047,#ef4444);color:#000;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openCasino()">🎰 ブロスタ・カジノ (スロット)</button>` +
+      `<button class="sm" style="background:linear-gradient(135deg,#38bdf8,#a855f7);color:#fff;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openTrailStudio()">👟 移動トレイル (足跡エフェクト)</button>`;
+    if (drawer15.children.item(1)) {
+      drawer15.children.item(1).insertAdjacentHTML('afterend', btns);
+    }
+  }
+})();
+// =========================================================
+// ▼ v15.0 超大型アップデート【後半 2/2】 ▼
+// （ゾンビサバイバル・時限爆弾バトンパス・護送ペイロード・バージョン更新）
+// =========================================================
+(function applyUpdateV15_0_Part2() {
+  // 1. 新モード3種の登録＆公式制限時間（タイマー）設定
+  Object.assign(modeNames, {
+    zombie_sv:  '🧟 ゾンビサバイバル (感染鬼ごっこ)',
+    hot_potato: '💣 時限爆弾バトンパス (15秒爆発)',
+    payload:    '🚂 護送ペイロード (トロッコ押し)'
+  });
+  Object.assign(brawlModeTimeLimits, {
+    zombie_sv:  33 * 90,  // 1分30秒逃げ切れば生存者勝利
+    hot_potato: 33 * 150, // 2分30秒サバイバル
+    payload:    33 * 150  // 2分30秒トロッコ護送戦
+  });
+
+  const s2Grid15 = document.querySelector('#s2 .g4');
+  if (s2Grid15 && !s2Grid15.innerHTML.includes("setMd('zombie_sv')")) {
+    s2Grid15.insertAdjacentHTML('beforeend',
+      `<div class="crd" style="border-color:#22c55e;" onclick="setMd('zombie_sv')">🧟 ゾンビ感染戦<br><span style="font-size:9px;color:#4ade80;">90秒逃げ切れ</span></div>` +
+      `<div class="crd" style="border-color:#ef4444;" onclick="setMd('hot_potato')">💣 時限爆弾パス<br><span style="font-size:9px;color:#ff6b6b;">15秒爆弾を押し付けろ</span></div>` +
+      `<div class="crd" style="border-color:#f59e0b;" onclick="setMd('payload')">🚂 護送ペイロード<br><span style="font-size:9px;color:#fde047;">トロッコを押し切れ</span></div>`
+    );
+  }
+
+  window._potatoHolder = null;
+  window._potatoTimer = 495; // 15秒（33F × 15）
+  window._payloadPos = { x: 1600, y: 1040 };
+
+  // 2. 各モードの初期配置（reset）
+  const _origResetModes15 = reset;
+  reset = function() {
+    _origResetModes15();
+    window._potatoHolder = null;
+    window._potatoTimer = 495;
+    window._payloadPos = { x: 1600, y: 1040 };
+
+    const pCol = skk === 'char_m' ? '#ff3f34' : (skins[skk] ? skins[skk].col : '#0abde3');
+    const ks = Object.keys(C).filter(k => !new Array('suramaru_god', 'banana_god', 'suramaru_bat').includes(k) && !C[k].isEventChar && !k.startsWith('cus_'));
+    const rk = () => ks.at(Math.floor(Math.random() * ks.length)) || 'bal';
+
+    if (md === 'zombie_sv') {
+      // 10人参加：最初は8人が生存者（blue）、2人が感染ゾンビ（red・移動速度UP）
+      ch = new Array();
+      const spots = new Array(
+        new Array(400, 400), new Array(800, 350), new Array(1200, 400), new Array(450, 1040),
+        new Array(400, 1680), new Array(800, 1730), new Array(1200, 1680), new Array(1600, 1040),
+        new Array(2800, 450), new Array(2800, 1630)
+      );
+      spots.forEach((pt, idx) => {
+        const isZombie = idx >= 8;
+        if (idx === 0) {
+          pl = mk(pt.at(0), pt.at(1), pCol, 'blue', true, ck, gi, si, sv.gr, sv.nm);
+          ch.push(pl);
+        } else {
+          const unit = mk(pt.at(0), pt.at(1), isZombie ? '#22c55e' : '#38bdf8', isZombie ? 'red' : 'blue', false, isZombie ? 'edg' : rk(), 0, 0, new Array('spd', 'dmg'), isZombie ? `🧟ゾンビ${idx - 7}` : `生存者${idx}`, 6);
+          if (isZombie) { unit.isZombie = true; unit.s *= 1.18; unit.mhp = Math.round(unit.mhp * 1.6); unit.hp = unit.mhp; }
+          ch.push(unit);
+        }
+      });
+    } else if (md === 'hot_potato') {
+      // 8人サバイバル：ランダムな1人の頭上に15秒爆弾が付く
+      ch = new Array();
+      const spots = new Array(
+        new Array(500, 450), new Array(1600, 350), new Array(2700, 450), new Array(500, 1630),
+        new Array(1600, 1730), new Array(2700, 1630), new Array(900, 1040), new Array(2300, 1040)
+      );
+      spots.forEach((pt, idx) => {
+        if (idx === 0) {
+          pl = mk(pt.at(0), pt.at(1), pCol, 'p0', true, ck, gi, si, sv.gr, sv.nm);
+          ch.push(pl);
+        } else {
+          ch.push(mk(pt.at(0), pt.at(1), '#f59e0b', 'p' + idx, false, rk(), 0, 0, new Array('spd', 'dmg'), `選手${idx}`, 6));
+        }
+      });
+      window._potatoHolder = ch.at(1 + Math.floor(Math.random() * (ch.length - 1)));
+      window._potatoTimer = 495;
+    }
+  };
+
+  // 3. 攻撃命中＆撃破時のルール処理
+  const _origHitModes15 = hit;
+  hit = function(att, tgt, raw) {
+    // 時限爆弾モードでは直接ダメージの代わりに「爆弾の押し付け」が起きる
+    if (md === 'hot_potato' && att && tgt && !tgt.dead && att !== tgt) {
+      if (window._potatoHolder === att) {
+        window._potatoHolder = tgt;
+        spawnPtc(tgt.x, tgt.y, '#ef4444', 14, 6);
+        pp.push({ x: tgt.x, y: tgt.y - 34, t: '💣爆弾を押し付けた!!', l: 35, c: '#ff4757' });
+      }
+      return;
+    }
+
+    const wasAlive = tgt && !tgt.dead;
+    _origHitModes15(att, tgt, raw);
+
+    if (wasAlive && tgt && tgt.dead && md === 'zombie_sv') {
+      if (tgt.tm === 'blue') {
+        // 倒された生存者は「ゾンビ（red）」へ感染して即復活！
+        tgt.dead = false;
+        tgt.tm = 'red';
+        tgt.col = '#22c55e';
+        tgt.isZombie = true;
+        tgt.nm = '🧟' + tgt.nm;
+        tgt.hp = tgt.mhp;
+        tgt.s *= 1.15;
+        spawnPtc(tgt.x, tgt.y, '#22c55e', 20, 7);
+        addLog(`🧟 ${tgt.nm} がゾンビに感染した！`);
+
+        const remHumans = ch.filter(c => c && c.tm === 'blue' && !c.dead).length;
+        if (remHumans === 0) {
+          end(pl && pl.tm === 'red' ? '🧟 ゾンビ軍団の感染勝利！' : '💀 全員がゾンビに感染してしまった...');
+        }
+      } else {
+        // ゾンビが倒されたら3秒後に復活
+        tgt.rsp = 99;
+      }
+    }
+  };
+
+  // 4. 毎フレームの進行＆タイムアップ判定
+  const _origUpdModes15 = upd;
+  upd = function() {
+    if (play && !over) {
+      const maxF = brawlModeTimeLimits[md] || 0;
+      const elapsed = window._matchElapsed || 0;
+
+      // ▼ ゾンビサバイバル
+      if (md === 'zombie_sv') {
+        const remHumans = ch.filter(c => c && c.tm === 'blue' && !c.dead).length;
+        document.getElementById('ls').textContent = `生存者:${remHumans}人`;
+        document.getElementById('rs').textContent = `ゾンビ:${10 - remHumans}体`;
+        document.getElementById('st').textContent = '🧟 90秒間逃げ切れ！';
+
+        if (maxF > 0 && elapsed >= maxF) {
+          end(pl && pl.tm === 'blue' ? '🎉 90秒間逃げ切った！生存者の勝利！' : '⏰ 時間切れ！生存者が逃げ切った...');
+          return;
+        }
+      }
+
+      // ▼ 時限爆弾バトンパス（ホットポテト）
+      if (md === 'hot_potato') {
+        const aliveList = ch.filter(c => c && !c.dead);
+        if (aliveList.length <= 1) {
+          const winner = aliveList.at(0);
+          end(winner && winner.isP ? '👑 時限爆弾サバイバル 1位勝利！💣' : `💣 ${winner ? winner.nm : 'ライバル'} の生き残り勝利！`);
+          return;
+        }
+        if (!window._potatoHolder || window._potatoHolder.dead) {
+          window._potatoHolder = aliveList.at(Math.floor(Math.random() * aliveList.length));
+          window._potatoTimer = 495;
+        }
+
+        window._potatoTimer--;
+        const secLeft = Math.max(1, Math.ceil(window._potatoTimer / 33));
+        document.getElementById('ls').textContent = `爆弾爆発まで:${secLeft}秒`;
+        document.getElementById('rs').textContent = `残り:${aliveList.length}人`;
+        document.getElementById('st').textContent = '💣 攻撃を当てて爆弾を渡せ！';
+
+        if (window._potatoTimer <= 0) {
+          const victim = window._potatoHolder;
+          spawnPtc(victim.x, victim.y, '#ef4444', 32, 10);
+          pp.push({ x: victim.x, y: victim.y - 30, t: '💥BOOM!! 脱落！', l: 45, c: '#ef4444' });
+          victim.dead = true;
+          window._potatoHolder = null;
+          if (victim.isP) {
+            end(`💥 時限爆弾が爆発して脱落...（${aliveList.length}位）`, aliveList.length);
+            return;
+          }
+        }
+      }
+
+      // ▼ 護送ペイロード（トロッコ押し）
+      if (md === 'payload') {
+        const cart = window._payloadPos;
+        const blueNear = ch.filter(c => c && !c.dead && c.tm === 'blue' && Math.hypot(c.x - cart.x, c.y - cart.y) < 170).length;
+        const redNear  = ch.filter(c => c && !c.dead && c.tm === 'red'  && Math.hypot(c.x - cart.x, c.y - cart.y) < 170).length;
+
+        if (blueNear > 0 && redNear === 0) {
+          cart.x = Math.min(2850, cart.x + 2.4 + blueNear * 0.5);
+        } else if (redNear > 0 && blueNear === 0) {
+          cart.x = Math.max(350, cart.x - 2.4 - redNear * 0.5);
+        }
+
+        const bluePct = Math.max(0, Math.min(100, Math.round(((cart.x - 1600) / 1250) * 100)));
+        const redPct  = Math.max(0, Math.min(100, Math.round(((1600 - cart.x) / 1250) * 100)));
+        document.getElementById('ls').textContent = `青進行:${bluePct}%`;
+        document.getElementById('rs').textContent = `赤進行:${redPct}%`;
+        document.getElementById('st').textContent = '🚂 トロッコの近くに立って押せ！';
+
+        if (cart.x >= 2850) { end('青チームのペイロード護送勝利！🚂'); return; }
+        if (cart.x <= 350)  { end('赤チームのペイロード護送勝利！🚂'); return; }
+
+        if (maxF > 0 && elapsed >= maxF) {
+          if (cart.x === 1600) end('引き分け（DRAW）！🚂');
+          else end(cart.x > 1600 ? `青チームのペイロード勝利！(進行${bluePct}%)🚂` : `赤チームのペイロード勝利！(進行${redPct}%)🚂`);
+          return;
+        }
+      }
+    }
+    _origUpdModes15();
+  };
+
+  // 5. 時限爆弾＆トロッコのマップ描画
+  const _origDrwModes15 = drw;
+  drw = function() {
+    _origDrwModes15();
+    if (!play || over) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // 時限爆弾バトンパス：所持者の頭上に爆弾とカウントダウン表示
+    if (md === 'hot_potato' && window._potatoHolder && !window._potatoHolder.dead) {
+      const h = window._potatoHolder;
+      const sec = Math.max(1, Math.ceil((window._potatoTimer || 0) / 33));
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r + 12, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 4; ctx.stroke();
+      ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ff4757';
+      ctx.fillText(`💣${sec}s`, h.x, h.y - 68);
+    }
+
+    // 護送ペイロード：中央レール＆トロッコ＋護送サークル描画
+    if (md === 'payload' && window._payloadPos) {
+      const cart = window._payloadPos;
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(350, 1040); ctx.lineTo(2850, 1040); ctx.stroke();
+
+      ctx.beginPath(); ctx.arc(cart.x, cart.y, 170, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.16)'; ctx.fill();
+      ctx.lineWidth = 3; ctx.setLineDash(new Array(10, 8)); ctx.strokeStyle = '#fde047'; ctx.stroke();
+      ctx.setLineDash(new Array());
+
+      ctx.fillStyle = '#f59e0b'; ctx.fillRect(cart.x - 26, cart.y - 20, 52, 40);
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeRect(cart.x - 26, cart.y - 20, 52, 40);
+      ctx.font = '24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🚂', cart.x, cart.y);
+    }
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // ★ バージョンを v15.0 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v15.0';
+  const v15_0Items = new Array(
+    '🎰【ブロスタ・カジノ実装】メニュー（☰）から遊べる「ブロスタ・スロット（💚エメラルド排出あり）」と「ハイ＆ロー（コイン2倍）」を追加！',
+    '🧟【新モード「ゾンビサバイバル」】10人中2人がゾンビになり、倒された生存者が次々とゾンビ側に寝返る90秒サバイバル戦を追加！',
+    '💣【新モード「時限爆弾バトンパス」】頭上の15秒爆弾を攻撃で相手に押し付け合うスリル満点のサバイバル戦を追加！',
+    '🚂【新モード「護送ペイロード」】レール上のトロッコの近くに立って敵陣ゴールまで押し切る攻防戦（公式2分30秒タイマー付）を追加！',
+    '👟【移動トレイル（足跡）＆🎬勝利決め台詞】炎・桜・稲妻・虹・ミニバーガーの足跡8種と、勝利時の決め台詞カスタム機能を追加！',
+    '🎒【持ち込みアイテム＆🤖味方BOT作戦指示】開幕シールド・超リロード・ウルトバッテリーの持ち込みアイテムと、味方CPUへの作戦指示（攻め・護衛・目標優先）を追加！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'MAJOR', v15_0Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🎰 カジノ・新モード3種・トレイル・作戦指示超大型アップデート`,
+      date: 'NEW',
+      items: v15_0Items
+    });
+  }
+})();
+// =========================================================
+// ▼ v15.1 👑 全権コード「passsuramaru」＆ 開発者GMコンソール実装 ▼
+// =========================================================
+(function applyUpdateV15_1_AdminGodMode() {
+  // -------------------------------------------------------
+  // 1. 全アイテム完全解放 ＆ ∞通貨モード処理
+  // -------------------------------------------------------
+  window.grantAllGameContentV15 = function() {
+    if (!sv || typeof sv !== 'object') sv = {};
+    if (!sv.codes) sv.codes = {};
+
+    // ① 隠しキャラ・コラボキャラ含む全キャラ生成＆解放
+    if (typeof unlockSuramaruChar === 'function') unlockSuramaruChar();
+    if (typeof unlockBananaChar === 'function') unlockBananaChar();
+    if (typeof unlockSuramaruBat === 'function') unlockSuramaruBat();
+
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array();
+    if (!sv.lv) sv.lv = {};
+    if (!sv.csk) sv.csk = {};
+    Object.keys(C).forEach(k => {
+      if (!sv.unlocked.includes(k)) sv.unlocked.push(k);
+      sv.lv[k] = 11;
+      sv.csk[k] = true;
+    });
+
+    // ② 全スキン解放
+    if (!Array.isArray(sv.sk)) sv.sk = new Array();
+    Object.keys(skins).forEach(skId => {
+      if (!sv.sk.includes(skId)) sv.sk.push(skId);
+    });
+
+    // ③ 全称号＆全プロフィールアイコン＆全ピンズ＆全ニックネーム色解放
+    if (!Array.isArray(sv.ttl)) sv.ttl = new Array();
+    const baseTtls = new Array(
+      '新人ブロウラー', '百戦錬磨の戦士', '神話の英雄', '絶対覇王神',
+      '星雲の支配者', '次元を超えし者', '真のブロスタ王', '百人斬りの覇王',
+      '常勝の英雄', '無敗の伝説', '神速の狩人', '不滅の覇者', '伝説のブロウラー',
+      'ブロスタの星', '戦場の支配者', '超越者', '全能の支配者666', '開発者GM・絶対神',
+      'ハンバーガー王', 'ポテトLサイズ神', 'スマイル0円', 'マックの覇者'
+    );
+    baseTtls.forEach(t => { if (!sv.ttl.includes(t)) sv.ttl.push(t); });
+    Object.keys(C).forEach(k => {
+      const tName = (C[k].n || k) + 'の極み';
+      if (!sv.ttl.includes(tName)) sv.ttl.push(tName);
+    });
+    sv.curTtl = '開発者GM・絶対神';
+
+    if (!Array.isArray(sv.unlockedIcons)) sv.unlockedIcons = new Array();
+    new Array('🏆王者', '☄️流星', '🪐銀河', '🌌創世', '💀死神', '⚡HC極', '🔴伝説', '🍔王', '🍟神', '🥤姫', '🍦極', '🍗覇', '🥡M').forEach(ic => {
+      if (!sv.unlockedIcons.includes(ic)) sv.unlockedIcons.push(ic);
+    });
+
+    if (!Array.isArray(sv.pins)) sv.pins = new Array();
+    if (typeof allPinsPool !== 'undefined' && Array.isArray(allPinsPool)) {
+      allPinsPool.forEach(p => { if (!sv.pins.includes(p)) sv.pins.push(p); });
+    }
+
+    sv.ownedNameCols = new Array('def', 'gold', 'cyan', 'ruby', 'emerald', 'rainbow');
+
+    // ④ 全ペット・全移動トレイル・全キャラバフィー3種・全ポーション解放
+    sv.ownedPets = new Array('none', 'slime', 'dragon', 'drone', 'fox', 'burger', 'phoenix', 'angel', 'mc_pet_fries', 'mc_pet_shake', 'mc_pet_flurry');
+    sv.ownedTrails = new Array('none', 'fire', 'sakura', 'thunder', 'ice', 'burger', 'star', 'rainbow');
+    sv.potions = { pot_shd: 999, pot_rld: 999, pot_ult: 999 };
+
+    if (!sv.bfyOwn) sv.bfyOwn = {};
+    if (!sv.bfyEq) sv.bfyEq = {};
+    Object.keys(C).forEach(k => {
+      sv.bfyOwn[k] = { gad: true, star: true, hyper: true };
+      if (!sv.bfyEq[k]) sv.bfyEq[k] = 'hyper';
+    });
+
+    // ⑤ ブロスタパス・プラス解放 ＆ 通貨∞モード有効化
+    sv.passPlus = true;
+    sv.infCurrency = true;
+    sv.gmUnlocked = true;
+    sv.cn = 999999999999;
+    sv.pp = 999999999;
+    sv.emerald = 999999999;
+    sv.bling = 999999999;
+    sv.cred = 999999999;
+    sv.evPt = 999999999;
+    sv.keyBrawler = 999;
+    sv.keySkin = 999;
+    sv.keyBuffie = 999;
+  };
+
+  // ∞通貨モード中は save() / applyPrefs() のたびに全通貨を最大値に補充＆表示を「∞」にする
+  function syncInfiniteCurrencies() {
+    if (!sv || !sv.infCurrency) return;
+    sv.cn = 999999999999;
+    sv.pp = 999999999;
+    sv.emerald = 999999999;
+    sv.bling = 999999999;
+    sv.cred = 999999999;
+    sv.evPt = 999999999;
+    sv.keyBrawler = 999;
+    sv.keySkin = 999;
+    sv.keyBuffie = 999;
+
+    new Array('cn', 'pp-cnt', 'cred-cnt', 'top-emld-cnt', 'real-emerald-cnt', 'sh-cn', 'sh-pp', 'sh-real-em', 'c3-cn', 'c3-pp', 'g-cn', 'g-pp', 'ev-pt', 'cat-bling').forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = '∞';
+    });
+    const miniEl = document.getElementById('bs-cred-mini');
+    if (miniEl) miniEl.textContent = '💠∞';
+  }
+
+  const _origSaveInf = save;
+  save = function() {
+    if (sv && sv.infCurrency) {
+      sv.cn = 999999999999; sv.pp = 999999999; sv.emerald = 999999999;
+      sv.bling = 999999999; sv.cred = 999999999; sv.evPt = 999999999;
+    }
+    _origSaveInf();
+    syncInfiniteCurrencies();
+  };
+
+  const _origApplyPrefsInf = applyPrefs;
+  applyPrefs = function() {
+    _origApplyPrefsInf();
+    syncInfiniteCurrencies();
+    updateGmMenuButton();
+  };
+
+  // -------------------------------------------------------
+  // 2. 自作あいことば＆ショップカスタムデータの復元・反映
+  // -------------------------------------------------------
+  function applyCustomShopMods() {
+    if (!sv) return;
+    if (!Array.isArray(sv.customShopItems)) sv.customShopItems = new Array();
+    if (!Array.isArray(sv.hiddenShopIds)) sv.hiddenShopIds = new Array();
+    if (!sv.shopPriceMap || typeof sv.shopPriceMap !== 'object') sv.shopPriceMap = {};
+
+    if (typeof shopItems !== 'undefined' && Array.isArray(shopItems)) {
+      // 価格変更の反映
+      shopItems.forEach(it => {
+        if (sv.shopPriceMap[it.id] !== undefined) {
+          it.cost = sv.shopPriceMap[it.id];
+        }
+      });
+      // 自作商品の追加（重複防止）
+      sv.customShopItems.forEach(cit => {
+        if (!shopItems.some(x => x.id === cit.id)) {
+          shopItems.unshift({
+            id: cit.id,
+            n: cit.n,
+            desc: cit.desc,
+            cost: cit.cost,
+            fn: () => {
+              if (cit.rType === 'cn') sv.cn = (sv.cn || 0) + cit.rVal;
+              else if (cit.rType === 'pp') sv.pp = (sv.pp || 0) + cit.rVal;
+              else if (cit.rType === 'em') sv.emerald = (sv.emerald || 0) + cit.rVal;
+              else if (cit.rType === 'bling') sv.bling = (sv.bling || 0) + cit.rVal;
+              else if (cit.rType === 'char') { const k = unlockRandomChar(true); alert(k ? `🎉 新キャラ「${C[k].n}」を解放しました！` : '全キャラ所持済です！'); }
+              save();
+            }
+          });
+        }
+      });
+    }
+  }
+  applyCustomShopMods();
+
+  const _origOpenShopGm = openShop;
+  openShop = function() {
+    applyCustomShopMods();
+    _origOpenShopGm();
+    syncInfiniteCurrencies();
+
+    // 非表示設定されたショップ商品を隠す
+    const sl = document.getElementById('shop-list');
+    if (sl && Array.isArray(sv.hiddenShopIds) && sv.hiddenShopIds.length > 0 && typeof shopItems !== 'undefined') {
+      Array.from(sl.children).forEach(card => {
+        const txt = card.textContent || '';
+        sv.hiddenShopIds.forEach(hid => {
+          const targetIt = shopItems.find(x => x.id === hid);
+          if (targetIt && txt.includes(targetIt.n)) {
+            card.style.display = 'none';
+          }
+        });
+      });
+    }
+  };
+
+  // -------------------------------------------------------
+  // 3. あいことば入力拡張（passsuramaru ＋ 自作コード判定）
+  // -------------------------------------------------------
+  const _origRedeemGod = redeemCode;
+  redeemCode = function() {
+    const inp = document.getElementById('gift-code');
+    const rawCode = (inp && inp.value || '').trim();
+    const codeLower = rawCode.toLowerCase();
+
+    // ① 全権コード「passsuramaru」
+    if (codeLower === 'passsuramaru') {
+      window.grantAllGameContentV15();
+      inp.value = '';
+      save();
+      openShop();
+      alert(
+        '👑【全権コード「passsuramaru」発動！！】👑\n\n' +
+        '✅ 全通貨が「∞（無限）」になりました！\n' +
+        '✅ 全キャラ(Lv11)・全スキン・全バフィー・全ペット・全トレイル・全称号・全アイコン・パスプラスをすべて解放！\n' +
+        '✅ メニュー（☰）の最上部に【👑 開発者全権パネル】が追加されました！\n' +
+        '（あいことば作成・ショップ商品追加/削除・ステータス変更がすべて自由に行えます）'
+      );
+      return;
+    }
+
+    // ② 自作あいことばの判定
+    if (sv && sv.customCodes && sv.customCodes[codeLower]) {
+      const cc = sv.customCodes[codeLower];
+      if (cc.rType === 'cn') sv.cn = (sv.cn || 0) + cc.rVal;
+      else if (cc.rType === 'pp') sv.pp = (sv.pp || 0) + cc.rVal;
+      else if (cc.rType === 'em') sv.emerald = (sv.emerald || 0) + cc.rVal;
+      else if (cc.rType === 'bling') sv.bling = (sv.bling || 0) + cc.rVal;
+      else if (cc.rType === 'key') { sv.keyBrawler = (sv.keyBrawler || 0) + cc.rVal; sv.keySkin = (sv.keySkin || 0) + cc.rVal; sv.keyBuffie = (sv.keyBuffie || 0) + cc.rVal; }
+      else if (cc.rType === 'char') { unlockRandomChar(true); }
+
+      inp.value = '';
+      save();
+      openShop();
+      alert(`🎁 自作あいことば「${rawCode}」成功！\n報酬（${cc.label}）を獲得しました！`);
+      return;
+    }
+
+    _origRedeemGod();
+  };
+
+  // -------------------------------------------------------
+  // 4. 👑 開発者全権パネル（GMコンソール画面）
+  // -------------------------------------------------------
+  const gmScr = document.createElement('div');
+  gmScr.id = 's-gm';
+  gmScr.className = 'scr';
+  gmScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#fde047;font-size:16px;">👑 開発者全権パネル（GMコンソール）</h3>` +
+    `<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-bottom:6px;">` +
+      `<button class="sm" style="background:#fde047;color:#000;margin:0;" onclick="window._gmTab='code';renderGmConsole();">🎁 あいことば作成</button>` +
+      `<button class="sm" style="background:#38bdf8;color:#000;margin:0;" onclick="window._gmTab='shop';renderGmConsole();">🛒 ショップ編集</button>` +
+      `<button class="sm" style="background:#e056fd;color:#fff;margin:0;" onclick="window._gmTab='stat';renderGmConsole();">⚡ 全ステータス・データ操作</button>` +
+    `</div>` +
+    `<div id="gm-body" class="help-box" style="max-height:56vh;width:100%;"></div>` +
+    `<button class="sm" style="margin-top:8px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(gmScr);
+
+  window._gmTab = 'code';
+  window.openGmConsole = function() {
+    renderGmConsole();
+    go('s-gm');
+  };
+
+  window.renderGmConsole = function() {
+    const body = document.getElementById('gm-body');
+    if (!body) return;
+    if (!sv.customCodes || typeof sv.customCodes !== 'object') sv.customCodes = {};
+
+    if (window._gmTab === 'code') {
+      // ▼ タブ1：あいことば自由作成＆削除
+      const listHtml = Object.keys(sv.customCodes).map(k => {
+        const c = sv.customCodes[k];
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #475569;">` +
+          `<div><b style="color:#fde047;">${k}</b> → <span style="color:#4ade80;">${c.label}</span></div>` +
+          `<button class="sm" style="background:#ef4444;margin:0;padding:2px 8px;" onclick="delete sv.customCodes['${k}'];save();renderGmConsole();">削除</button>` +
+        `</div>`;
+      }).join('') || 'まだ自作コードはありません';
+
+      body.innerHTML =
+        `<h4>🎁 新しいあいことばを作成</h4>` +
+        `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">` +
+          `<input id="gm-new-code" type="text" placeholder="コード文字(例: kamigame)" style="padding:4px;border-radius:5px;border:1px solid #fde047;background:#0f172a;color:#fff;width:140px;user-select:auto;-webkit-user-select:auto;">` +
+          `<select id="gm-code-type" style="padding:4px;border-radius:5px;font-weight:bold;">` +
+            `<option value="em">💚 エメラルド</option>` +
+            `<option value="cn">🪙 コイン</option>` +
+            `<option value="bling">💎 ジュエルチップ</option>` +
+            `<option value="pp">⚡ パワーポイント</option>` +
+            `<option value="key">🔑 各種鍵セット</option>` +
+            `<option value="char">👊 ランダムキャラ解放</option>` +
+          `</select>` +
+          `<input id="gm-code-val" type="number" value="100" style="padding:4px;border-radius:5px;border:1px solid #38bdf8;background:#0f172a;color:#fff;width:80px;user-select:auto;-webkit-user-select:auto;">` +
+          `<button class="sm" style="background:#4ade80;color:#000;margin:0;" onclick="gmCreateCode()">＋ 作成</button>` +
+        `</div>` +
+        `<h4>📋 作成済みあいことば一覧</h4>` + listHtml;
+
+    } else if (window._gmTab === 'shop') {
+      // ▼ タブ2：ショップ商品の追加・価格変更・削除（非表示）
+      applyCustomShopMods();
+      const itemsHtml = (typeof shopItems !== 'undefined' ? shopItems : new Array()).map(it => {
+        const isHidden = Array.isArray(sv.hiddenShopIds) && sv.hiddenShopIds.includes(it.id);
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #475569;opacity:${isHidden ? '0.45' : '1'};">` +
+          `<div style="font-size:11px;"><b>${it.n}</b> <span style="color:#fde047;">(現在: 🪙${it.cost})</span></div>` +
+          `<div style="display:flex;gap:3px;">` +
+            `<button class="sm" style="background:#38bdf8;color:#000;margin:0;padding:2px 6px;" onclick="gmEditShopPrice('${it.id}')">価格変更</button>` +
+            `<button class="sm" style="background:${isHidden ? '#2ecc71' : '#ef4444'};color:${isHidden ? '#000' : '#fff'};margin:0;padding:2px 6px;" onclick="gmToggleShopHide('${it.id}')">${isHidden ? '復活' : '削除'}</button>` +
+          `</div>` +
+        `</div>`;
+      }).join('');
+
+      body.innerHTML =
+        `<h4>🛒 ショップに新商品を追加</h4>` +
+        `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">` +
+          `<input id="gm-sh-name" type="text" placeholder="商品名(例: 超エメパック)" style="padding:4px;border-radius:5px;border:1px solid #38bdf8;background:#0f172a;color:#fff;width:130px;user-select:auto;-webkit-user-select:auto;">` +
+          `<select id="gm-sh-type" style="padding:4px;border-radius:5px;font-weight:bold;">` +
+            `<option value="em">💚 エメラルド</option>` +
+            `<option value="bling">💎 ジュエル</option>` +
+            `<option value="pp">⚡ PP</option>` +
+            `<option value="cn">🪙 コイン</option>` +
+            `<option value="char">👊 キャラ確定</option>` +
+          `</select>` +
+          `<input id="gm-sh-val" type="number" value="50" placeholder="付与量" style="padding:4px;border-radius:5px;background:#0f172a;color:#fff;width:65px;user-select:auto;-webkit-user-select:auto;">` +
+          `<input id="gm-sh-cost" type="number" value="100" placeholder="価格🪙" style="padding:4px;border-radius:5px;background:#0f172a;color:#fff;width:65px;user-select:auto;-webkit-user-select:auto;">` +
+          `<button class="sm" style="background:#4ade80;color:#000;margin:0;" onclick="gmAddShopItem()">＋ ショップ追加</button>` +
+        `</div>` +
+        `<h4>📋 ショップ商品管理（価格変更・削除）</h4>` + itemsHtml;
+
+    } else {
+      // ▼ タブ3：全ステータス・データ自由操作
+      body.innerHTML =
+        `<h4>⚡ 全権ステータス＆データ操作</h4>` +
+        `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">` +
+          `<button class="sm" style="background:${sv.infCurrency ? '#4ade80' : '#475569'};color:${sv.infCurrency ? '#000' : '#fff'};" onclick="sv.infCurrency=!sv.infCurrency;save();renderGmConsole();">♾️ 全通貨∞モード: ${sv.infCurrency ? 'ON' : 'OFF'}</button>` +
+          `<button class="sm" style="background:#fde047;color:#000;" onclick="window.grantAllGameContentV15();save();renderGmConsole();alert('全アイテム・全キャラを再解放しました！');">👑 全アイテム再解放</button>` +
+          `<button class="sm" style="background:#e056fd;color:#fff;" onclick="Object.keys(C).forEach(k=>{sv.lv[k]=11;if(!sv.prst)sv.prst={};sv.prst[k]=10;});save();alert('全キャラをLv.11＆転生★10にしました！');">🌟 全キャラLv11＆転生★10</button>` +
+        `</div>` +
+        `<div style="font-size:11px;display:flex;flex-direction:column;gap:6px;">` +
+          `<div>🏆 総トロフィー変更: <input id="gm-set-trp" type="number" value="${sv.t || 0}" style="width:90px;padding:3px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> <button class="sm" style="background:#38bdf8;color:#000;margin:0;" onclick="sv.t=Math.max(0,parseInt(document.getElementById('gm-set-trp').value,10)||0);save();renderGmConsole();">反映</button></div>` +
+          `<div>⚔️ ガチバpt変更: <input id="gm-set-rk" type="number" value="${sv.rkPt || 0}" style="width:90px;padding:3px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> <button class="sm" style="background:#f472b6;color:#000;margin:0;" onclick="sv.rkPt=Math.max(0,parseInt(document.getElementById('gm-set-rk').value,10)||0);save();renderGmConsole();">反映</button></div>` +
+          `<div>🎫 ブロスタパスXP変更: <input id="gm-set-xp" type="number" value="${sv.psXp || 0}" style="width:90px;padding:3px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> <button class="sm" style="background:#f59e0b;color:#000;margin:0;" onclick="sv.psXp=Math.max(0,parseInt(document.getElementById('gm-set-xp').value,10)||0);save();renderGmConsole();">反映</button></div>` +
+        `</div>`;
+    }
+  };
+
+  window.gmCreateCode = function() {
+    const code = (document.getElementById('gm-new-code').value || '').trim().toLowerCase();
+    const rType = document.getElementById('gm-code-type').value;
+    const rVal = parseInt(document.getElementById('gm-code-val').value, 10) || 1;
+    if (!code) { alert('コード文字を入力してください！'); return; }
+    const names = { em: `💚エメラルド +${rVal}`, cn: `🪙コイン +${rVal}`, bling: `💎ジュエル +${rVal}`, pp: `⚡PP +${rVal}`, key: `🔑各種鍵 ×${rVal}`, char: '👊ランダムキャラ解放' };
+    if (!sv.customCodes) sv.customCodes = {};
+    sv.customCodes[code] = { rType, rVal, label: names[rType] || '' };
+    save();
+    renderGmConsole();
+    alert(`🎁 新しいあいことば「${code}」を作成しました！`);
+  };
+
+  window.gmAddShopItem = function() {
+    const n = (document.getElementById('gm-sh-name').value || '').trim();
+    const rType = document.getElementById('gm-sh-type').value;
+    const rVal = parseInt(document.getElementById('gm-sh-val').value, 10) || 1;
+    const cost = Math.max(0, parseInt(document.getElementById('gm-sh-cost').value, 10) || 0);
+    if (!n) { alert('商品名を入力してください！'); return; }
+    const names = { em: `💚エメ+${rVal}`, bling: `💎ジュエル+${rVal}`, pp: `⚡PP+${rVal}`, cn: `🪙コイン+${rVal}`, char: '👊キャラ解放' };
+    if (!Array.isArray(sv.customShopItems)) sv.customShopItems = new Array();
+    sv.customShopItems.push({ id: 'gm_sh_' + Date.now(), n, desc: names[rType] || '限定アイテム', cost, rType, rVal });
+    applyCustomShopMods();
+    save();
+    renderGmConsole();
+    alert(`🛒 ショップに「${n} (🪙${cost})」を追加しました！`);
+  };
+
+  window.gmEditShopPrice = function(id) {
+    const val = prompt('新しい価格（コイン数）を入力してください（0で無料化）', '0');
+    if (val === null) return;
+    const num = Math.max(0, parseInt(val, 10) || 0);
+    if (!sv.shopPriceMap) sv.shopPriceMap = {};
+    sv.shopPriceMap[id] = num;
+    const cItem = (sv.customShopItems || new Array()).find(x => x.id === id);
+    if (cItem) cItem.cost = num;
+    applyCustomShopMods();
+    save();
+    renderGmConsole();
+  };
+
+  window.gmToggleShopHide = function(id) {
+    if (!Array.isArray(sv.hiddenShopIds)) sv.hiddenShopIds = new Array();
+    const idx = sv.hiddenShopIds.indexOf(id);
+    if (idx >= 0) sv.hiddenShopIds.splice(idx, 1);
+    else sv.hiddenShopIds.push(id);
+    save();
+    renderGmConsole();
+  };
+
+  // メニュー（☰）の「👑 開発者全権パネル」ボタン表示制御
+  function updateGmMenuButton() {
+    const drawer = document.getElementById('bs-drawer');
+    if (!drawer) return;
+    let gmBtn = document.getElementById('btn-open-gm-panel');
+    if (sv && sv.gmUnlocked) {
+      if (!gmBtn) {
+        gmBtn = document.createElement('button');
+        gmBtn.id = 'btn-open-gm-panel';
+        gmBtn.className = 'sm';
+        gmBtn.style.cssText = 'background:linear-gradient(135deg,#fde047,#ef4444);color:#000;text-align:left;padding:8px;font-weight:bold;border:2px solid #fff;';
+        gmBtn.textContent = '👑 開発者全権パネル (GM)';
+        gmBtn.onclick = () => { toggleBsDrawer(false); openGmConsole(); };
+        if (drawer.children.item(0)) drawer.children.item(0).insertAdjacentElement('afterend', gmBtn);
+      }
+      gmBtn.style.display = 'block';
+    } else if (gmBtn) {
+      gmBtn.style.display = 'none';
+    }
+  }
+  updateGmMenuButton();
+  syncInfiniteCurrencies();
+
+  // -------------------------------------------------------
+  // ★ バージョンを v15.1 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v15.1';
+  const v15_1Items = new Array(
+    '👑【全権コード「---」実装】ショップのあいことばに「passsuramaru」と入力すると、全通貨が「∞（無限）」になり、全キャラ・全スキン・全ペット・全トレイル・全バフィー・全称号・パスプラスが完全解放！',
+    '🛠️【開発者全権パネル（GMコンソール）】---入力後にメニュー（☰）から開ける全権パネルを追加！新しいあいことばの自由作成、ショップ商品の追加・価格変更・削除、トロフィーや転生数の一括操作が可能！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'ADMIN', v15_1Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 👑 全権コード「---」＆ 開発者GMコンソール実装`,
+      date: 'NEW',
+      items: v15_1Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
