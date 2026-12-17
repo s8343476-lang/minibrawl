@@ -27415,6 +27415,167 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v15.8 🎮 スマホ横画面でのバトル操作・表示不具合完全修正 ▼
+// =========================================================
+(function applyUpdateV15_8_FixMobileLandscapeBattle() {
+  // 1. バトル画面（#g-scr）と操作パッド（#pad）が横画面で隠れたりスクロールに吸われないよう最優先保護
+  const battleFixStyle = document.createElement('style');
+  battleFixStyle.textContent = `
+    #g-scr {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      max-width: 100vw !important;
+      height: 100dvh !important;
+      max-height: 100dvh !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      touch-action: none !important;
+      justify-content: center !important;
+      align-items: center !important;
+      background: #0f172a !important;
+    }
+
+    #g-scr #ui {
+      position: relative !important;
+      z-index: 20 !important;
+      margin: 2px auto !important;
+      flex-shrink: 0 !important;
+    }
+
+    #g-scr canvas#cv {
+      position: relative !important;
+      z-index: 5 !important;
+      display: block !important;
+      margin: 0 auto !important;
+      touch-action: none !important;
+    }
+
+    /* スマホ操作パッド（スティック・攻撃・必殺・ガジェ・HC）を確実に最前面・タッチ可能にする */
+    #pad {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100dvh !important;
+      pointer-events: none !important;
+      z-index: 60 !important;
+      touch-action: none !important;
+    }
+
+    #jz, #ab-wrap, .ab {
+      pointer-events: auto !important;
+      touch-action: none !important;
+      z-index: 65 !important;
+    }
+
+    /* スマホ横画面（高さが低い画面）専用のコンパクト＆押しやすい配置 */
+    @media (max-height: 500px) and (orientation: landscape) {
+      #g-scr #ui {
+        font-size: 11px !important;
+        margin: 1px auto !important;
+      }
+      #jz {
+        left: 14px !important;
+        bottom: 12px !important;
+      }
+      #ab-wrap {
+        right: 8px !important;
+        bottom: 8px !important;
+      }
+      #train-custom-bar {
+        top: 28px !important;
+        padding: 2px 6px !important;
+      }
+    }
+  `;
+  document.head.appendChild(battleFixStyle);
+
+  // 2. 横画面・縦画面どちらでもキャンバスとパッドのサイズを安全に再計算する fitScreen 上書き
+  fitScreen = function() {
+    const vw = window.innerWidth || document.documentElement.clientWidth;
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+
+    document.body.style.width = vw + 'px';
+    document.body.style.height = vh + 'px';
+
+    const gScr = document.getElementById('g-scr');
+    if (gScr) {
+      gScr.style.width = vw + 'px';
+      gScr.style.height = vh + 'px';
+    }
+
+    const uiEl = document.getElementById('ui');
+    const isLandscapeMobile = vh < 480 && vw > vh;
+    const uiH = uiEl ? (uiEl.offsetHeight || (isLandscapeMobile ? 22 : 30)) + 4 : 28;
+
+    const availW = isLandscapeMobile ? (vw * 0.88) : (vw * 0.96);
+    const availH = Math.max(150, vh - uiH - 4);
+    const scale = Math.min(availW / 800, availH / 520);
+
+    if (cv) {
+      cv.style.width = Math.floor(800 * scale) + 'px';
+      cv.style.height = Math.floor(520 * scale) + 'px';
+    }
+    if (uiEl) {
+      uiEl.style.width = Math.min(vw * 0.96, Math.max(320, Math.floor(800 * scale))) + 'px';
+    }
+
+    // スマホ横画面のときはパッドが少し大きすぎて画面を塞がないよう自動スケール調整
+    const autoPadScale = isLandscapeMobile ? 0.82 : (vw < 500 ? 0.85 : 1.0);
+    const userPadScale = ((sv && sv.pad) ? sv.pad : 100) / 100;
+    const finalPadScale = (userPadScale * autoPadScale).toFixed(2);
+
+    const jzEl = document.getElementById('jz');
+    const abEl = document.getElementById('ab-wrap');
+    if (jzEl) jzEl.style.transform = `scale(${finalPadScale})`;
+    if (abEl) abEl.style.transform = `scale(${finalPadScale})`;
+  };
+
+  // バトル開始時（reset）や画面切替時（go）にも必ず fitScreen とパッド表示を実行
+  const _origGoBattleFix = go;
+  go = function(id) {
+    _origGoBattleFix(id);
+    if (id === 'g-scr') {
+      const padEl = document.getElementById('pad');
+      if (padEl) padEl.style.display = 'block';
+      setTimeout(fitScreen, 50);
+    }
+  };
+
+  const _origResetBattleFix = reset;
+  reset = function() {
+    _origResetBattleFix();
+    const padEl = document.getElementById('pad');
+    if (padEl) padEl.style.display = 'block';
+    setTimeout(fitScreen, 50);
+  };
+
+  fitScreen();
+
+  // 3. バージョンを v15.8 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v15.8';
+  const v15_8Items = new Array(
+    '🎮【スマホ横画面でのバトル操作・表示不具合修正】スマホを横画面にした際にバトル画面のスティックや攻撃ボタンが反応しなくなる不具合を修正し、横画面でも快適にプレイできるよう最適化しました！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'FIX', v15_8Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🎮 スマホ横画面バトル操作・レイアウト完全修正版`,
+      date: 'NEW',
+      items: v15_8Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
