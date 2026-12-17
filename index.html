@@ -28014,6 +28014,280 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v16.0 🪣 塗りつぶし追加・キャラ性能フル設定・手描き弾の後ろの玉消去 ▼
+// =========================================================
+(function applyUpdateV16_0_PaintBucketAndFullStats() {
+  window._gmBucketMode = false;
+
+  // 1. 高速フラッドフィル（塗りつぶしバケツ）アルゴリズム
+  function floodFillCanvas(pcv, startX, startY, fillHex) {
+    const w = pcv.width, h = pcv.height;
+    const pctx = pcv.getContext('2d');
+    const imgData = pctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+
+    const sx = Math.max(0, Math.min(w - 1, Math.floor(startX)));
+    const sy = Math.max(0, Math.min(h - 1, Math.floor(startY)));
+    const idx0 = (sy * w + sx) * 4;
+
+    const tr = data[idx0], tg = data[idx0 + 1], tb = data[idx0 + 2], ta = data[idx0 + 3];
+
+    // 塗りつぶし色をRGBに変換
+    const hex = fillHex.replace('#', '');
+    const fr = parseInt(hex.substring(0, 2), 16) || 0;
+    const fg = parseInt(hex.substring(2, 4), 16) || 0;
+    const fb = parseInt(hex.substring(4, 6), 16) || 0;
+    const fa = 255;
+
+    if (tr === fr && tg === fg && tb === fb && ta === fa) return;
+
+    const matchStart = (pos) =>
+      Math.abs(data[pos] - tr) <= 25 &&
+      Math.abs(data[pos + 1] - tg) <= 25 &&
+      Math.abs(data[pos + 2] - tb) <= 25 &&
+      Math.abs(data[pos + 3] - ta) <= 25;
+
+    const stack = new Array(sx, sy);
+    const visited = new Uint8Array(w * h);
+
+    while (stack.length > 0) {
+      const y = stack.pop();
+      const x = stack.pop();
+      const pIdx = y * w + x;
+      if (visited[pIdx]) continue;
+      const dPos = pIdx * 4;
+      if (!matchStart(dPos)) continue;
+
+      visited[pIdx] = 1;
+      data[dPos] = fr;
+      data[dPos + 1] = fg;
+      data[dPos + 2] = fb;
+      data[dPos + 3] = fa;
+
+      if (x > 0) stack.push(x - 1, y);
+      if (x < w - 1) stack.push(x + 1, y);
+      if (y > 0) stack.push(x, y - 1);
+      if (y < h - 1) stack.push(x, y + 1);
+    }
+
+    pctx.putImageData(imgData, 0, 0);
+  }
+
+  // 2. お絵描きスタジオUIの拡張（🪣塗りつぶしボタン ＋ キャラ作成時の攻撃・ウルト・ガジェ・スタパ設定欄）
+  const gadOptsHtml =
+    `<option value="dash">ダッシュ</option><option value="heal70">HP70回復</option><option value="aheal">周囲50回復</option>` +
+    `<option value="shd">半減シールド</option><option value="invis">4秒透明</option><option value="bjump">後方ジャンプ</option>` +
+    `<option value="rldall">全リロード</option><option value="ult50">ウルト+50%</option><option value="nova">冷気爆発</option>` +
+    `<option value="fring">周囲炎の輪</option><option value="g_clone">分身デコイ生成</option><option value="aim_snipe">🎯貫通スナイプ弾</option>`;
+
+  const spOptsHtml =
+    `<option value="atk5">攻撃+5</option><option value="hp30">HP+30</option><option value="spd">速度UP</option>` +
+    `<option value="rld">リロード加速</option><option value="regen">自動再生</option><option value="vmp5">命中HP5回復</option>` +
+    `<option value="killfull">撃破時全回復</option><option value="def15">被ダメ15%減</option><option value="rng">射程UP</option><option value="big">爆風拡大</option>`;
+
+  const _origRenderGmV16 = renderGmConsole;
+  renderGmConsole = function() {
+    _origRenderGmV16();
+    if (window._gmTab !== 'creator' || window._gmCreateSub !== 'draw') return;
+
+    const body = document.getElementById('gm-body');
+    if (!body) return;
+
+    // ① ツールボタン列に「🪣塗りつぶし」ボタンを追加
+    const eraserBtn = Array.from(body.querySelectorAll('button')).find(b => b.textContent.includes('消しゴム'));
+    if (eraserBtn && !body.innerHTML.includes('enableGmBucket')) {
+      eraserBtn.insertAdjacentHTML('beforebegin',
+        `<button id="btn-gm-bucket" class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:${window._gmBucketMode ? '#f59e0b;color:#000' : '#334155'};font-weight:bold;" onclick="enableGmBucket()">🪣塗りつぶし</button>`
+      );
+    }
+
+    // ② キャラ作成用の詳細性能設定（HP・攻撃・速度・通常攻撃・ウルト・ガジェ1/2・スタパ1/2）を追加
+    const charSaveBtn = Array.from(body.querySelectorAll('button')).find(b => b.textContent.includes('この絵でキャラ作成'));
+    if (charSaveBtn && charSaveBtn.parentElement && !document.getElementById('gmd-char-spec-box')) {
+      charSaveBtn.parentElement.insertAdjacentHTML('beforebegin',
+        `<div id="gmd-char-spec-box" style="background:#1e293b;border:1px solid #38bdf8;border-radius:6px;padding:6px;margin:4px 0;text-align:left;font-size:10px;display:flex;flex-direction:column;gap:4px;">` +
+          `<div style="color:#38bdf8;font-weight:bold;">⚔️ キャラ作成時の性能・技設定（↓「この絵でキャラ作成」に反映）</div>` +
+          `<div>HP: <input id="gmd-ch-hp" type="number" value="240" style="width:58px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+          `攻撃: <input id="gmd-ch-d" type="number" value="32" style="width:48px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+          `速度: <input id="gmd-ch-s" type="number" step="0.1" value="4.4" style="width:46px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<div>通常攻撃: <select id="gmd-ch-t" style="padding:2px;border-radius:4px;">` +
+            `<option value="norm">通常ショット</option><option value="slash">三日月斬撃波</option><option value="dashatk">突進ステップ斬り</option>` +
+            `<option value="ray_pierce">壁貫通レーザー</option><option value="split">6分裂クラスター弾</option><option value="lob">壁越し爆弾</option>` +
+            `<option value="fire">炎上ショット</option><option value="ice">氷結ショット</option><option value="chn">連鎖ライトニング</option><option value="quake">全周囲波動</option>` +
+          `</select> ` +
+          `必殺技: <select id="gmd-ch-ut" style="padding:2px;border-radius:4px;">` +
+            `<option value="fan">5方向一斉射撃</option><option value="beam">極太貫通ビーム</option><option value="meteor">超巨大隕石爆撃</option>` +
+            `<option value="nova">全方位16連ノヴァ</option><option value="dash">無敵神速突進斬り</option><option value="storm">広範囲雷撃嵐</option>` +
+            `<option value="aegis">無敵聖域＆全回復</option><option value="rapid">無限リロード連射</option><option value="nuke">全画面メテオ爆発</option>` +
+          `</select></div>` +
+          `<div>🟢ガジェ①/②: <select id="gmd-ch-g1" style="padding:2px;border-radius:4px;">${gadOptsHtml}</select> <select id="gmd-ch-g2" style="padding:2px;border-radius:4px;">${gadOptsHtml}</select></div>` +
+          `<div>🟡スタパ①/②: <select id="gmd-ch-u1" style="padding:2px;border-radius:4px;">${spOptsHtml}</select> <select id="gmd-ch-u2" style="padding:2px;border-radius:4px;">${spOptsHtml}</select></div>` +
+        `</div>`
+      );
+    }
+
+    // ③ 塗りつぶしモード時のキャンバスクリック／タップ判定をバインド
+    const pcv = document.getElementById('gm-paint-cv');
+    if (pcv && !pcv.dataset.bucketBound) {
+      pcv.dataset.bucketBound = '1';
+      const handleBucketTap = (clientX, clientY) => {
+        if (!window._gmBucketMode) return false;
+        const rect = pcv.getBoundingClientRect();
+        const x = ((clientX - rect.left) / rect.width) * 128;
+        const y = ((clientY - rect.top) / rect.height) * 128;
+        floodFillCanvas(pcv, x, y, window._gmBrushCol || '#00f2fe');
+        window._gmDrawBuffers[window._gmActiveLayer] = pcv.toDataURL('image/png');
+        return true;
+      };
+      pcv.addEventListener('mousedown', e => {
+        if (handleBucketTap(e.clientX, e.clientY)) e.stopImmediatePropagation();
+      }, true);
+      pcv.addEventListener('touchstart', e => {
+        const t = e.changedTouches.item(0);
+        if (t && handleBucketTap(t.clientX, t.clientY)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      }, { capture: true, passive: false });
+    }
+  };
+
+  window.enableGmBucket = function() {
+    window._gmEraser = false;
+    window._gmBucketMode = !window._gmBucketMode;
+    const btn = document.getElementById('btn-gm-bucket');
+    if (btn) {
+      btn.style.background = window._gmBucketMode ? '#f59e0b' : '#334155';
+      btn.style.color = window._gmBucketMode ? '#000' : '#fff';
+    }
+  };
+
+  // パレット色や太さボタンを押したら自動でペンモードに戻す
+  const _origClearPaint = clearGmPaintCanvas;
+  clearGmPaintCanvas = function() {
+    window._gmBucketMode = false;
+    _origClearPaint();
+  };
+
+  // 3. 手描きキャラ作成時に「HP・攻撃・速度・通常攻撃・ウルト・ガジェ2種・スタパ2種」をすべて反映
+  saveArtAsChar = function() {
+    const pcv = document.getElementById('gm-paint-cv');
+    if (pcv) window._gmDrawBuffers[window._gmActiveLayer] = pcv.toDataURL('image/png');
+
+    const nm = (document.getElementById('gmd-art-name').value || '手描きキャラ').trim();
+    const artPack = Object.assign({}, window._gmDrawBuffers);
+    if (!artPack.body && !artPack.atk) {
+      alert('キャンバスに絵を描いてから押してください！');
+      return;
+    }
+
+    const hp = Math.max(60, parseInt((document.getElementById('gmd-ch-hp') || {}).value, 10) || 240);
+    const d  = Math.max(5, parseInt((document.getElementById('gmd-ch-d') || {}).value, 10) || 32);
+    const s  = Math.max(2.5, parseFloat((document.getElementById('gmd-ch-s') || {}).value) || 4.4);
+    const t  = (document.getElementById('gmd-ch-t') || {}).value || 'norm';
+    const ut = (document.getElementById('gmd-ch-ut') || {}).value || 'fan';
+    const g1 = (document.getElementById('gmd-ch-g1') || {}).value || 'dash';
+    const g2 = (document.getElementById('gmd-ch-g2') || {}).value || 'heal70';
+    const u1 = (document.getElementById('gmd-ch-u1') || {}).value || 'atk5';
+    const u2 = (document.getElementById('gmd-ch-u2') || {}).value || 'spd';
+
+    const gNames = typeof mkGadNames !== 'undefined' ? mkGadNames : {};
+    const uNames = typeof mkSpNames !== 'undefined' ? mkSpNames : {};
+
+    const cId = 'cus_' + Date.now();
+    const cObj = {
+      n: nm, hp, s, d, r: 56, p: 2, sp: 0.08, b: 1, am: 4, rs: 1.3,
+      t, tr: 'life', ut,
+      ds: `【手描き作成】HP${hp}/攻${d}/速${s}`,
+      g: new Array(gNames[g1] || 'ダッシュ', gNames[g2] || 'HP70回復'),
+      gk: new Array(g1, g2),
+      u: new Array(uNames[u1] || '攻撃+5', uNames[u2] || '速度UP'),
+      uk: new Array(u1, u2),
+      customArt: artPack,
+      _tankBuffed: true
+    };
+
+    C[cId] = cObj;
+    if (!sv.my) sv.my = {};
+    sv.my[cId] = cObj;
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+    sv.unlocked.push(cId);
+    ck = cId; skk = 'def'; gi = 0; si = 0;
+    save();
+    alert(`👊 手描きオリジナルキャラ「${nm}」を作成＆装備しました！`);
+  };
+
+  // 4. 手描き攻撃（pack.atk）がある弾は、後ろの丸い玉（元の弾描画）を消して手描き絵だけを表示！
+  const _origDrwHideBehindBall = drw;
+  drw = function() {
+    if (!play || !Array.isArray(bl)) {
+      _origDrwHideBehindBall();
+      return;
+    }
+
+    // 手描き攻撃画像（pack.atk）を持つ弾を一時的に退避し、元の描画関数で丸い玉が描かれないようにする
+    const artBullets = new Array();
+    const normalBullets = new Array();
+
+    bl.forEach(b => {
+      const pack = b && b.sh ? ((b.sh.sk && skins[b.sh.sk] && skins[b.sh.sk].customArt) || (b.sh.c && b.sh.c.customArt)) : null;
+      if (pack && pack.atk) {
+        artBullets.push(b);
+      } else {
+        normalBullets.push(b);
+      }
+    });
+
+    bl = normalBullets;
+    _origDrwHideBehindBall();
+    bl = normalBullets.concat(artBullets);
+
+    // 退避した手描き攻撃弾だけを綺麗に描画（後ろの丸い玉なし！）
+    if (artBullets.length > 0 && !over) {
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+      artBullets.forEach(b => {
+        const pack = (b.sh.sk && skins[b.sh.sk] && skins[b.sh.sk].customArt) || (b.sh.c && b.sh.c.customArt);
+        if (!pack || !pack.atk) return;
+        const img = window._gmImgCache && window._gmImgCache[pack.atk];
+        if (img && img.complete && img.naturalWidth > 0) {
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          ctx.rotate(b.ang || Math.atan2(b.vy, b.vx));
+          const sz = Math.max(24, (b.r || 6) * 3.6);
+          ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+          ctx.restore();
+        }
+      });
+      ctx.restore();
+    }
+  };
+
+  // 5. バージョンを v16.0 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v16.0';
+  const v16_0Items = new Array(
+    '🪣【お絵描きツールに「塗りつぶしバケツ」追加】囲んだ内側や背景を一瞬で好きな色に塗りつぶせる機能を追加！',
+    '⚔️【手描きキャラの性能フル設定】お絵描きスタジオでキャラを作るときに、HP・攻撃力・速度・通常攻撃・必殺技・ガジェット2種・スターパワー2種を自由に設定可能に！',
+    '🧹【手描き攻撃の「後ろの玉」を消去】手描き攻撃（弾）を設定しているキャラは、後ろの丸い弾が消えて描いた絵だけが綺麗に飛ぶよう修正！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'UPDATE', v16_0Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🪣 塗りつぶし・キャラ性能フル設定・手描き弾の後ろの玉消去`,
+      date: 'NEW',
+      items: v16_0Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
