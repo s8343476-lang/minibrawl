@@ -27268,6 +27268,153 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v15.7 📱 スマホ・タブレット・PC 全画面サイズ自動フィット対応 ▼
+// =========================================================
+(function applyUpdateV15_7_ResponsiveMobileFit() {
+  // 1. ビューポートを端末の実際の画面幅（device-width）に自動フィットさせる
+  let vp = document.querySelector('meta[name="viewport"]');
+  if (!vp) {
+    vp = document.createElement('meta');
+    vp.name = 'viewport';
+    document.head.appendChild(vp);
+  }
+  vp.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+
+  // 2. スマホ（縦画面・横画面）・タブレット・PCすべてで綺麗に収まるレスポンシブCSS
+  const respStyle = document.createElement('style');
+  respStyle.textContent = `
+    html, body {
+      width: 100vw !important;
+      height: 100dvh !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+    }
+
+    /* 全画面共通のコンテナサイズ調整 */
+    .scr {
+      width: min(96vw, 820px) !important;
+      max-width: 96vw !important;
+      max-height: 94dvh !important;
+      padding: clamp(6px, 1.8vw, 12px) clamp(8px, 2vw, 14px) !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch !important;
+    }
+
+    /* ロビー画面（#s1）のスマホ＆PC両対応レイアウト */
+    #s1 {
+      justify-content: space-between !important;
+      overflow-y: auto !important;
+    }
+
+    /* スマホ縦画面など幅が狭い端末（640px以下）の最適化 */
+    @media (max-width: 640px) {
+      #s1 > div:first-child {
+        flex-wrap: wrap !important;
+        gap: 4px !important;
+        justify-content: center !important;
+      }
+      #s1 > div:nth-child(2) {
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+        gap: 6px !important;
+      }
+      /* 左右の3ボタン列をスマホ幅に合わせてコンパクト化 */
+      #s1 > div:nth-child(2) > div:first-child,
+      #s1 > div:nth-child(2) > div:last-child {
+        width: 28% !important;
+        min-width: 82px !important;
+        gap: 4px !important;
+      }
+      #s1 > div:nth-child(2) > div:first-child button,
+      #s1 > div:nth-child(2) > div:last-child button {
+        padding: 6px 2px !important;
+        font-size: 10px !important;
+      }
+      /* 中央のキャラ台座をスマホ幅にフィット */
+      #s1 > div:nth-child(2) > div:nth-child(2) {
+        width: 40% !important;
+        min-width: 130px !important;
+        padding: 6px 4px !important;
+      }
+      #lob-avatar {
+        width: 48px !important;
+        height: 48px !important;
+        font-size: 13px !important;
+      }
+      #lob-cname {
+        font-size: 12px !important;
+      }
+      #lob-ctrp {
+        font-size: 9px !important;
+      }
+      /* 下部のパス・バトルボタン列をスマホで押しやすく配置 */
+      #s1 > div:last-child {
+        flex-direction: column !important;
+        gap: 5px !important;
+      }
+      #s1 > div:last-child > div {
+        width: 100% !important;
+        min-width: 0 !important;
+      }
+      #lob-ai-bar {
+        font-size: 9px !important;
+        justify-content: center !important;
+      }
+      #bs-daily-sd-bar {
+        font-size: 9px !important;
+      }
+    }
+
+    /* スマホ横画面（高さが低い端末）の最適化 */
+    @media (max-height: 460px) {
+      #s1 {
+        padding: 4px 10px !important;
+      }
+      #lob-avatar {
+        width: 42px !important;
+        height: 42px !important;
+      }
+      #lob-voice-bubble {
+        display: none !important;
+      }
+      #s1 > div:nth-child(2) > div:first-child button,
+      #s1 > div:nth-child(2) > div:last-child button {
+        padding: 4px 4px !important;
+        font-size: 10px !important;
+      }
+    }
+  `;
+  document.head.appendChild(respStyle);
+
+  // 3. 画面サイズ変更・回転時にバトル画面＆操作パッドを端末サイズへ自動追従
+  if (typeof fitScreen === 'function') {
+    fitScreen();
+  }
+
+  // 4. バージョンを v15.7 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v15.7';
+  const v15_7Items = new Array(
+    '📱【スマホ・タブレット・PC 全画面サイズ自動フィット対応】固定幅表示を解除し、スマホの縦画面・横画面・タブレット・PCのどの端末でもロビーとバトル画面が最適サイズで表示・操作できるよう対応しました！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'MOBILE', v15_7Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 📱 スマホ・タブレット・PC全画面サイズ自動フィット対応`,
+      date: 'NEW',
+      items: v15_7Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
