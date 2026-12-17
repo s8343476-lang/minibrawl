@@ -28289,198 +28289,260 @@ openEvent = function() {
   }
 })();
 // =========================================================
-// ▼ v16.2 🎯 お絵描きキャラ作成の「射程・同時弾数・弾倉・リロード・特性」設定追加 ▼
+// ▼ v16.9 🛠️ v16.1以降完全修復＆お絵描き全機能決定版【前半 1/2】 ▼
 // =========================================================
-(function applyUpdateV16_2_FullRangeAndAmmoSettings() {
-  // 1. お絵描きキャラ性能設定ボックスに「射程・同時弾数・弾倉・リロード・特性」入力欄を追加
-  const _origRenderGmV16_2 = renderGmConsole;
-  renderGmConsole = function() {
-    _origRenderGmV16_2();
-    if (window._gmTab !== 'creator' || window._gmCreateSub !== 'draw') return;
+(function applyUpdateV16_9_Part1() {
+  const newVer = 'v16.9';
+  const v16_9Items = new Array(
+    '🛠️【v16.1以降の起動停止エラー完全修復】構文エラーを起こしていたブロックを修復し、v16.9へ正常アップデート！',
+    '💥【手描き通常攻撃の表示＆後ろの玉消去】描いた攻撃の絵が後ろの丸い玉なしでバトル中に確実に飛ぶよう修正！',
+    '🎨【お絵描きツール全機能＆編集削除】細・中・太・塗りつぶし・スポイト・消しゴム・1手戻すと、「📋 編集・削除」からの再編集・削除がすべて動作！'
+  );
 
-    const specBox = document.getElementById('gmd-char-spec-box');
-    if (!specBox || document.getElementById('gmd-ch-r')) return;
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
 
-    specBox.insertAdjacentHTML('beforeend',
-      `<div>射程: <input id="gmd-ch-r" type="number" min="16" max="150" value="56" style="width:52px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
-      `同時弾数: <input id="gmd-ch-p" type="number" min="1" max="10" value="2" style="width:44px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">発</div>` +
-      `<div>弾倉(最大): <input id="gmd-ch-am" type="number" min="1" max="25" value="4" style="width:46px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">発 ` +
-      `リロ速度: <input id="gmd-ch-rs" type="number" step="0.1" min="0.5" max="5.0" value="1.3" style="width:48px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">倍</div>` +
-      `<div>特性: <select id="gmd-ch-tr" style="padding:2px;border-radius:4px;">` +
-        `<option value="life">攻撃命中35%回復＆自動ウルト</option>` +
-        `<option value="none">なし</option>` +
-        `<option value="fastu">超高速ウルト回転</option>` +
-        `<option value="vmp">敵撃破でHP35回復</option>` +
-        `<option value="tank">被ダメージでウルト増加</option>` +
-        `<option value="auto">時間経過でウルト自動増加</option>` +
-        `<option value="snip">遠距離ほど威力UP</option>` +
-        `<option value="heal">味方回復時に自身も治癒</option>` +
-        `<option value="water">水上歩行</option>` +
-        `<option value="initg">Lv1からガジェ解放＆+2回</option>` +
-      `</select></div>`
-    );
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 🛠️ お絵描き＆手描き攻撃・編集削除 完全修復版',
+      date: 'NEW',
+      items: v16_9Items
+    });
+  }
+
+  window._gmBucketMode = false;
+  window._gmEraser = false;
+  window._gmEyedropperMode = false;
+  window._gmBrushCol = window._gmBrushCol || '#00f2fe';
+  window._gmBrushSize = window._gmBrushSize || 5;
+  window._gmUndoStack = new Array();
+  window._editingGmCharId = null;
+  window._editingGmSkinId = null;
+  window._v169ImgCache = {};
+
+  window.getReadyArtImg169 = function(src) {
+    if (!src || typeof src !== 'string' || !src.startsWith('data:image')) return null;
+    let img = window._v169ImgCache[src];
+    if (!img) {
+      img = new Image();
+      img.src = src;
+      window._v169ImgCache[src] = img;
+    }
+    return (img.complete && img.naturalWidth > 0) ? img : null;
   };
 
-  // 2. 新規作成＆上書き編集の両方で「射程・同時弾数・弾倉・リロード・特性」を確実に保存
-  const _origSaveArtCharV16_2 = saveArtAsChar;
-  saveArtAsChar = function() {
-    const rVal  = Math.max(16, Math.min(150, parseInt((document.getElementById('gmd-ch-r')  || {}).value, 10) || 56));
-    const pVal  = Math.max(1,  Math.min(10,  parseInt((document.getElementById('gmd-ch-p')  || {}).value, 10) || 2));
-    const amVal = Math.max(1,  Math.min(25,  parseInt((document.getElementById('gmd-ch-am') || {}).value, 10) || 4));
-    const rsVal = Math.max(0.5, Math.min(5.0, parseFloat((document.getElementById('gmd-ch-rs') || {}).value) || 1.3));
-    const trVal = (document.getElementById('gmd-ch-tr') || {}).value || 'life';
+  window.setGmBrushTool = function(mode, sizeVal) {
+    window._gmBucketMode = (mode === 'bucket');
+    window._gmEraser = (mode === 'eraser');
+    window._gmEyedropperMode = (mode === 'eyedropper');
+    if (typeof sizeVal === 'number') window._gmBrushSize = sizeVal;
 
-    _origSaveArtCharV16_2();
+    new Array('tool-pen-2', 'tool-pen-5', 'tool-pen-10', 'btn-gm-bucket', 'tool-eraser', 'tool-eyedropper').forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.style.background = '#334155'; el.style.color = '#fff'; }
+    });
 
-    // 直前に保存されたキャラ（ck）に射程・弾数・リロード・特性を上書き反映
-    if (ck && C[ck]) {
-      C[ck].r  = rVal;
-      C[ck].p  = pVal;
-      C[ck].sp = pVal > 1 ? 0.12 : 0;
-      C[ck].am = amVal;
-      C[ck].rs = rsVal;
-      C[ck].tr = trVal;
-      C[ck].ds = `【手描き作成】HP${C[ck].hp}/攻${C[ck].d}/射程${rVal}/弾${pVal}×${amVal}`;
-      if (sv.my && sv.my[ck]) {
-        sv.my[ck] = Object.assign({}, C[ck]);
-      }
-      save();
+    let actId = 'tool-pen-5';
+    if (mode === 'bucket') actId = 'btn-gm-bucket';
+    else if (mode === 'eraser') actId = 'tool-eraser';
+    else if (mode === 'eyedropper') actId = 'tool-eyedropper';
+    else if (sizeVal === 2) actId = 'tool-pen-2';
+    else if (sizeVal === 10) actId = 'tool-pen-10';
+
+    const actEl = document.getElementById(actId);
+    if (actEl) { actEl.style.background = '#fde047'; actEl.style.color = '#000'; }
+  };
+
+  window.undoGmPaint = function() {
+    const pcv = document.getElementById('gm-paint-cv');
+    if (!pcv || !Array.isArray(window._gmUndoStack) || window._gmUndoStack.length === 0) return;
+    const prevUrl = window._gmUndoStack.pop();
+    const pctx = pcv.getContext('2d');
+    pctx.clearRect(0, 0, 128, 128);
+    if (prevUrl) {
+      const img = new Image();
+      img.onload = function() {
+        pctx.drawImage(img, 0, 0, 128, 128);
+        window._gmDrawBuffers[window._gmActiveLayer] = pcv.toDataURL('image/png');
+      };
+      img.src = prevUrl;
+    } else {
+      window._gmDrawBuffers[window._gmActiveLayer] = '';
     }
   };
 
-  // 3. 編集画面を開いたときに保存済みの射程・同時弾数・弾倉・リロード・特性もフォームに復元
-  const _origEditGmCharV16_2 = editGmCreatedChar;
-  editGmCreatedChar = function(cId) {
-    _origEditGmCharV16_2(cId);
+  window.editGmCreatedChar = function(cId) {
     const c = C[cId] || (sv.my && sv.my[cId]);
     if (!c) return;
-    setTimeout(() => {
-      if (document.getElementById('gmd-ch-r'))  document.getElementById('gmd-ch-r').value  = c.r || 56;
-      if (document.getElementById('gmd-ch-p'))  document.getElementById('gmd-ch-p').value  = c.p || 2;
-      if (document.getElementById('gmd-ch-am')) document.getElementById('gmd-ch-am').value = c.am || 4;
-      if (document.getElementById('gmd-ch-rs')) document.getElementById('gmd-ch-rs').value = c.rs || 1.3;
+    window._editingGmCharId = cId;
+    window._editingGmSkinId = null;
+    window._gmDrawBuffers = Object.assign({ body: '', atk: '', kill: '', respawn: '' }, c.customArt || {});
+    window._gmActiveLayer = 'body';
+    window._gmTab = 'creator';
+    window._gmCreateSub = 'draw';
+    openGmConsole();
+
+    setTimeout(function() {
+      if (document.getElementById('gmd-art-name')) document.getElementById('gmd-art-name').value = c.n || '';
+      if (document.getElementById('gmd-ch-hp')) document.getElementById('gmd-ch-hp').value = c.hp || 240;
+      if (document.getElementById('gmd-ch-d'))  document.getElementById('gmd-ch-d').value  = c.d || 32;
+      if (document.getElementById('gmd-ch-s'))  document.getElementById('gmd-ch-s').value  = c.s || 4.4;
+      if (document.getElementById('gmd-ch-t'))  document.getElementById('gmd-ch-t').value  = c.t || 'norm';
+      if (document.getElementById('gmd-ch-ut')) document.getElementById('gmd-ch-ut').value = c.ut || 'fan';
+      if (document.getElementById('gmd-ch-r'))  document.getElementById('gmd-ch-r').value  = c.r ?? 56;
+      if (document.getElementById('gmd-ch-p'))  document.getElementById('gmd-ch-p').value  = c.p ?? 2;
+      if (document.getElementById('gmd-ch-b'))  document.getElementById('gmd-ch-b').value  = c.b ?? 1;
+      if (document.getElementById('gmd-ch-sp')) document.getElementById('gmd-ch-sp').value = c.sp ?? 0.08;
+      if (document.getElementById('gmd-ch-am')) document.getElementById('gmd-ch-am').value = c.am ?? 4;
+      if (document.getElementById('gmd-ch-rs')) document.getElementById('gmd-ch-rs').value = c.rs ?? 1.3;
       if (document.getElementById('gmd-ch-tr')) document.getElementById('gmd-ch-tr').value = c.tr || 'life';
-    }, 60);
+      if (Array.isArray(c.gk)) {
+        if (document.getElementById('gmd-ch-g1')) document.getElementById('gmd-ch-g1').value = c.gk.at(0) || 'dash';
+        if (document.getElementById('gmd-ch-g2')) document.getElementById('gmd-ch-g2').value = c.gk.at(1) || 'heal70';
+      }
+      if (Array.isArray(c.uk)) {
+        if (document.getElementById('gmd-ch-u1')) document.getElementById('gmd-ch-u1').value = c.uk.at(0) || 'atk5';
+        if (document.getElementById('gmd-ch-u2')) document.getElementById('gmd-ch-u2').value = c.uk.at(1) || 'spd';
+      }
+    }, 50);
   };
 
-  // 4. バージョンを v16.2 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
-  const newVer = 'v16.2';
-  const v16_2Items = new Array(
-    '🎯【お絵描きキャラ作成の射程・弾数・リロード・特性設定追加】手描きキャラクター作成・編集時に「射程（16〜150）」「同時弾数」「弾倉（最大弾数）」「リロード速度」「特性（トレイト）」を自由にカスタマイズできるよう拡張しました！'
-  );
+  window.editGmCreatedSkin = function(skId) {
+    const s = skins[skId] || (sv.gmCustomSkins && sv.gmCustomSkins[skId]);
+    if (!s) return;
+    window._editingGmSkinId = skId;
+    window._editingGmCharId = null;
+    window._gmDrawBuffers = Object.assign({ body: '', atk: '', kill: '', respawn: '' }, s.customArt || {});
+    window._gmActiveLayer = 'body';
+    window._gmTab = 'creator';
+    window._gmCreateSub = 'draw';
+    openGmConsole();
 
-  if (typeof window.setGameVersion === 'function') {
-    window.setGameVersion(newVer, 'UPDATE', v16_2Items);
-  } else {
-    document.title = `MINI BRAWL ${newVer}`;
-    const verEl = document.getElementById('app-ver-disp');
-    if (verEl) verEl.textContent = newVer;
-  }
+    setTimeout(function() {
+      if (document.getElementById('gmd-art-name')) {
+        document.getElementById('gmd-art-name').value = (s.n || '').replace(/^\[[^\]]+\]🖌️?/, '');
+      }
+    }, 50);
+  };
 
-  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
-    window.gameUpdateLogs.unshift({
-      ver: `${newVer} 🎯 手描きキャラの射程・弾数・リロード・特性カスタマイズ追加`,
-      date: 'NEW',
-      items: v16_2Items
-    });
-  }
+  window.deleteGmCreatedItem = function(type, id) {
+    if (!confirm('本当に削除しますか？')) return;
+    if (type === 'char') {
+      delete C[id];
+      if (sv.my) delete sv.my[id];
+      if (Array.isArray(sv.unlocked)) sv.unlocked = sv.unlocked.filter(k => k !== id);
+      if (ck === id) ck = 'bal';
+    } else if (type === 'skin') {
+      delete skins[id];
+      if (sv.gmCustomSkins) delete sv.gmCustomSkins[id];
+      if (Array.isArray(sv.sk)) sv.sk = sv.sk.filter(k => k !== id);
+      if (skk === id) skk = 'def';
+    } else if (type === 'icon') {
+      if (Array.isArray(sv.gmCustomIcons)) sv.gmCustomIcons = sv.gmCustomIcons.filter(x => x !== id);
+      if (Array.isArray(sv.unlockedIcons)) sv.unlockedIcons = sv.unlockedIcons.filter(x => x !== id);
+      if (sv.photo === id) sv.photo = '😎';
+    }
+    save();
+    renderGmConsole();
+  };
 })();
 // =========================================================
-// ▼ v16.1 + v16.3 統合完全版【後半 2/2】 ▼
+// ▼ v16.9 🛠️ v16.1以降完全修復＆お絵描き全機能決定版【後半 2/2】 ▼
 // =========================================================
-(function applyUpdateV16_1_And_3_Part2() {
-  // 1. 手描きキャラ新規作成＆上書き保存（射程・弾数・連射・広がり角度・弾倉・リロ・特性すべて対応）
-  const _origSaveArtCharBase = saveArtAsChar;
+(function applyUpdateV16_9_Part2() {
   saveArtAsChar = function() {
     const pcv = document.getElementById('gm-paint-cv');
     if (pcv) window._gmDrawBuffers[window._gmActiveLayer] = pcv.toDataURL('image/png');
 
-    const rVal  = Math.max(16, Math.min(150, parseInt((document.getElementById('gmd-ch-r')  || {}).value, 10) || 56));
-    const pVal  = Math.max(1,  Math.min(10,  parseInt((document.getElementById('gmd-ch-p')  || {}).value, 10) || 2));
-    const bVal  = Math.max(1,  Math.min(10,  parseInt((document.getElementById('gmd-ch-b')  || {}).value, 10) || 1));
-    const spVal = Math.max(0,  Math.min(0.5, parseFloat((document.getElementById('gmd-ch-sp') || {}).value) || 0));
-    const amVal = Math.max(1,  Math.min(25,  parseInt((document.getElementById('gmd-ch-am') || {}).value, 10) || 4));
-    const rsVal = Math.max(0.5, Math.min(5.0, parseFloat((document.getElementById('gmd-ch-rs') || {}).value) || 1.3));
-    const trVal = (document.getElementById('gmd-ch-tr') || {}).value || 'life';
-
-    const editId = window._editingGmCharId;
-    if (!editId) {
-      _origSaveArtCharBase();
-    } else {
-      const nm = (document.getElementById('gmd-art-name').value || '手描きキャラ').trim();
-      const artPack = Object.assign({}, window._gmDrawBuffers);
-      const hp = Math.max(60, parseInt((document.getElementById('gmd-ch-hp') || {}).value, 10) || 240);
-      const d  = Math.max(5, parseInt((document.getElementById('gmd-ch-d') || {}).value, 10) || 32);
-      const s  = Math.max(2.5, parseFloat((document.getElementById('gmd-ch-s') || {}).value) || 4.4);
-      const t  = (document.getElementById('gmd-ch-t') || {}).value || 'norm';
-      const ut = (document.getElementById('gmd-ch-ut') || {}).value || 'fan';
-      const g1 = (document.getElementById('gmd-ch-g1') || {}).value || 'dash';
-      const g2 = (document.getElementById('gmd-ch-g2') || {}).value || 'heal70';
-      const u1 = (document.getElementById('gmd-ch-u1') || {}).value || 'atk5';
-      const u2 = (document.getElementById('gmd-ch-u2') || {}).value || 'spd';
-
-      const gNames = typeof mkGadNames !== 'undefined' ? mkGadNames : {};
-      const uNames = typeof mkSpNames !== 'undefined' ? mkSpNames : {};
-
-      C[editId] = Object.assign(C[editId] || {}, {
-        n: nm, hp, s, d, t, ut,
-        g: new Array(gNames[g1] || 'ダッシュ', gNames[g2] || 'HP70回復'),
-        gk: new Array(g1, g2),
-        u: new Array(uNames[u1] || '攻撃+5', uNames[u2] || '速度UP'),
-        uk: new Array(u1, u2),
-        customArt: artPack,
-        _tankBuffed: true
-      });
-      window._editingGmCharId = null;
-      ck = editId;
-      alert(`✅ 手描きキャラ「${nm}」を上書き保存しました！`);
-    }
-
-    if (ck && C[ck]) {
-      C[ck].r  = rVal;
-      C[ck].p  = pVal;
-      C[ck].b  = bVal;
-      C[ck].sp = spVal;
-      C[ck].am = amVal;
-      C[ck].rs = rsVal;
-      C[ck].tr = trVal;
-      C[ck].ds = `【手描き作成】HP${C[ck].hp}/攻${C[ck].d}/射程${rVal}/弾${pVal}×${bVal}連`;
-      if (!sv.my) sv.my = {};
-      sv.my[ck] = Object.assign({}, C[ck]);
-      save();
-    }
-  };
-
-  const _origSaveArtSkinBase = saveArtAsSkin;
-  saveArtAsSkin = function() {
-    const editId = window._editingGmSkinId;
-    if (!editId) {
-      _origSaveArtSkinBase();
+    const nm = (document.getElementById('gmd-art-name').value || '手描きキャラ').trim();
+    const artPack = Object.assign({}, window._gmDrawBuffers);
+    if (!artPack.body && !artPack.atk) {
+      alert('キャンバスに絵を描いてから押してください！');
       return;
     }
+    Object.values(artPack).forEach(src => { if (src) window.getReadyArtImg169(src); });
+
+    const hp    = Math.max(60, parseInt((document.getElementById('gmd-ch-hp') || {}).value, 10) || 240);
+    const d     = Math.max(5, parseInt((document.getElementById('gmd-ch-d') || {}).value, 10) || 32);
+    const s     = Math.max(2.5, parseFloat((document.getElementById('gmd-ch-s') || {}).value) || 4.4);
+    const rVal  = Math.max(16, Math.min(150, parseInt((document.getElementById('gmd-ch-r') || {}).value, 10) || 56));
+    const pVal  = Math.max(1, Math.min(10, parseInt((document.getElementById('gmd-ch-p') || {}).value, 10) || 2));
+    const bVal  = Math.max(1, Math.min(10, parseInt((document.getElementById('gmd-ch-b') || {}).value, 10) || 1));
+    const spVal = Math.max(0, Math.min(0.5, parseFloat((document.getElementById('gmd-ch-sp') || {}).value) || 0.08));
+    const amVal = Math.max(1, Math.min(25, parseInt((document.getElementById('gmd-ch-am') || {}).value, 10) || 4));
+    const rsVal = Math.max(0.5, Math.min(5.0, parseFloat((document.getElementById('gmd-ch-rs') || {}).value) || 1.3));
+    const trVal = (document.getElementById('gmd-ch-tr') || {}).value || 'life';
+    const t     = (document.getElementById('gmd-ch-t') || {}).value || 'norm';
+    const ut    = (document.getElementById('gmd-ch-ut') || {}).value || 'fan';
+    const g1    = (document.getElementById('gmd-ch-g1') || {}).value || 'dash';
+    const g2    = (document.getElementById('gmd-ch-g2') || {}).value || 'heal70';
+    const u1    = (document.getElementById('gmd-ch-u1') || {}).value || 'atk5';
+    const u2    = (document.getElementById('gmd-ch-u2') || {}).value || 'spd';
+
+    const gNames = typeof mkGadNames !== 'undefined' ? mkGadNames : {};
+    const uNames = typeof mkSpNames !== 'undefined' ? mkSpNames : {};
+
+    const isEdit = !!window._editingGmCharId;
+    const cId = isEdit ? window._editingGmCharId : ('cus_' + Date.now());
+    const cObj = {
+      n: nm, hp: hp, s: s, d: d, r: rVal, p: pVal, sp: spVal, b: bVal, am: amVal, rs: rsVal,
+      t: t, tr: trVal, ut: ut,
+      ds: `【手描き作成】HP${hp}/攻${d}/射程${rVal}/弾${pVal}×${bVal}連`,
+      g: new Array(gNames[g1] || 'ダッシュ', gNames[g2] || 'HP70回復'),
+      gk: new Array(g1, g2),
+      u: new Array(uNames[u1] || '攻撃+5', uNames[u2] || '速度UP'),
+      uk: new Array(u1, u2),
+      customArt: artPack,
+      _tankBuffed: true
+    };
+
+    C[cId] = cObj;
+    if (!sv.my) sv.my = {};
+    sv.my[cId] = cObj;
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+    if (!sv.unlocked.includes(cId)) sv.unlocked.push(cId);
+    window._editingGmCharId = null;
+    ck = cId; skk = 'def'; gi = 0; si = 0;
+    save();
+    alert(isEdit ? `✅ 手描きキャラ「${nm}」を上書き保存しました！` : `👊 手描きオリジナルキャラ「${nm}」を作成＆装備しました！`);
+  };
+
+  saveArtAsSkin = function() {
     const pcv = document.getElementById('gm-paint-cv');
     if (pcv) window._gmDrawBuffers[window._gmActiveLayer] = pcv.toDataURL('image/png');
 
     const nm = (document.getElementById('gmd-art-name').value || '手描きスキン').trim();
     const artPack = Object.assign({}, window._gmDrawBuffers);
-    const skObj = Object.assign(skins[editId] || {}, {
-      n: `[💠ULR]🖌️${nm}`,
-      customArt: artPack
-    });
+    if (!artPack.body && !artPack.atk) {
+      alert('キャンバスに絵を描いてから押してください！');
+      return;
+    }
+    Object.values(artPack).forEach(src => { if (src) window.getReadyArtImg169(src); });
 
-    skins[editId] = skObj;
+    const isEdit = !!window._editingGmSkinId;
+    const skId = isEdit ? window._editingGmSkinId : ('gmsk_' + Date.now());
+    const skObj = {
+      n: `[💠ULR]🖌️${nm}`,
+      col: '#00f2fe', subCol: '#fde047', shape: 'star8',
+      rar: 'ULR', customArt: artPack, cost: 99999
+    };
+
     if (!sv.gmCustomSkins) sv.gmCustomSkins = {};
-    sv.gmCustomSkins[editId] = skObj;
+    sv.gmCustomSkins[skId] = skObj;
+    skins[skId] = skObj;
+    if (!Array.isArray(sv.sk)) sv.sk = new Array('def');
+    if (!sv.sk.includes(skId)) sv.sk.push(skId);
     window._editingGmSkinId = null;
-    skk = editId;
+    skk = skId;
     save();
-    alert(`✅ 手描きスキン「${skObj.n}」を上書き保存しました！`);
+    alert(isEdit ? `✅ 手描きスキン「${skObj.n}」を上書き保存しました！` : `🎨 手描きULRスキン「${skObj.n}」を作成＆装備しました！`);
   };
 
-  // 2. GMコンソールUI統合（ツールボタン修正 ＋ 7項目攻撃パラメータ ＋ 「📋 編集・削除」管理画面）
-  const _origRenderGmCombined = renderGmConsole;
+  const _origRenderGmV16_9 = renderGmConsole;
   renderGmConsole = function() {
-    _origRenderGmCombined();
+    _origRenderGmV16_9();
     if (window._gmTab !== 'creator') return;
     const body = document.getElementById('gm-body');
     if (!body) return;
@@ -28491,58 +28553,65 @@ openEvent = function() {
       mBtn.className = 'sm';
       mBtn.style.cssText = `background:${window._gmCreateSub === 'manage' ? '#ff9f43;color:#000' : '#334155'};margin:0;padding:4px 8px;font-weight:bold;`;
       mBtn.textContent = '📋 編集・削除';
-      mBtn.onclick = () => { window._gmCreateSub = 'manage'; renderGmConsole(); };
+      mBtn.onclick = function() { window._gmCreateSub = 'manage'; renderGmConsole(); };
       subRow.appendChild(mBtn);
     }
 
     if (window._gmCreateSub === 'draw') {
+      const clearBtn = Array.from(body.querySelectorAll('button')).find(b => b.textContent.includes('全消去'));
+      if (clearBtn && !body.innerHTML.includes('undoGmPaint')) {
+        clearBtn.insertAdjacentHTML('beforebegin',
+          '<button class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:#0ea5e9;color:#fff;" onclick="undoGmPaint()">↩️1手戻す</button>' +
+          '<button id="tool-eyedropper" class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:#334155;color:#fff;" onclick="setGmBrushTool(\'eyedropper\')">🧪スポイト</button>'
+        );
+      }
+
       body.querySelectorAll('button').forEach(b => {
-        const txt = b.textContent || '';
-        if (txt === '細') { b.id = 'tool-pen-2'; b.onclick = () => setGmBrushTool('pen', 2); }
-        else if (txt === '中') { b.id = 'tool-pen-5'; b.onclick = () => setGmBrushTool('pen', 5); }
-        else if (txt === '太') { b.id = 'tool-pen-10'; b.onclick = () => setGmBrushTool('pen', 10); }
-        else if (txt.includes('消しゴム')) { b.id = 'tool-eraser'; b.onclick = () => setGmBrushTool('eraser'); }
-        else if (txt.includes('塗りつぶし')) { b.id = 'btn-gm-bucket'; b.onclick = () => setGmBrushTool('bucket'); }
+        const txt = (b.textContent || '').trim();
+        if (txt === '細') { b.id = 'tool-pen-2'; b.onclick = function() { setGmBrushTool('pen', 2); }; }
+        else if (txt === '中') { b.id = 'tool-pen-5'; b.onclick = function() { setGmBrushTool('pen', 5); }; }
+        else if (txt === '太') { b.id = 'tool-pen-10'; b.onclick = function() { setGmBrushTool('pen', 10); }; }
+        else if (txt.includes('塗りつぶし')) { b.id = 'btn-gm-bucket'; b.onclick = function() { setGmBrushTool('bucket'); }; }
+        else if (txt.includes('消しゴム')) { b.id = 'tool-eraser'; b.onclick = function() { setGmBrushTool('eraser'); }; }
+        else if (txt.includes('スポイト')) { b.id = 'tool-eyedropper'; b.onclick = function() { setGmBrushTool('eyedropper'); }; }
       });
 
-      const colInput = document.getElementById('gmd-col-pick');
-      if (colInput) {
-        colInput.onchange = function() {
-          window._gmBrushCol = this.value;
-          if (window._gmEraser) setGmBrushTool('pen', window._gmBrushSize || 5);
-        };
-      }
-
       const specBox = document.getElementById('gmd-char-spec-box');
-      if (specBox && !document.getElementById('gmd-full-atk-params')) {
+      if (specBox && !document.getElementById('gmd-ch-r')) {
         specBox.insertAdjacentHTML('beforeend',
-          `<div id="gmd-full-atk-params" style="display:flex;flex-direction:column;gap:4px;margin-top:2px;">` +
-            `<div>射程: <input id="gmd-ch-r" type="number" min="16" max="150" value="56" style="width:48px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
-            `同時弾数: <input id="gmd-ch-p" type="number" min="1" max="10" value="2" style="width:42px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">発 ` +
-            `連射(バースト): <input id="gmd-ch-b" type="number" min="1" max="10" value="1" style="width:42px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">回</div>` +
-            `<div>広がり角度: <input id="gmd-ch-sp" type="number" step="0.02" min="0" max="0.50" value="0.08" style="width:52px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
-            `弾倉: <input id="gmd-ch-am" type="number" min="1" max="25" value="4" style="width:42px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">発 ` +
-            `リロ速度: <input id="gmd-ch-rs" type="number" step="0.1" min="0.5" max="5.0" value="1.3" style="width:46px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">倍</div>` +
-            `<div>特性: <select id="gmd-ch-tr" style="padding:2px;border-radius:4px;">` +
-              `<option value="life">攻撃命中35%回復＆自動ウルト</option>` +
-              `<option value="none">なし</option>` +
-              `<option value="fastu">超高速ウルト回転</option>` +
-              `<option value="vmp">敵撃破でHP35回復</option>` +
-              `<option value="tank">被ダメージでウルト増加</option>` +
-              `<option value="auto">時間経過でウルト自動増加</option>` +
-              `<option value="snip">遠距離ほど威力UP</option>` +
-              `<option value="heal">味方回復時に自身も治癒</option>` +
-              `<option value="water">水上歩行</option>` +
-              `<option value="initg">Lv1からガジェ解放＆+2回</option>` +
-            `</select></div>` +
-          `</div>`
+          `<div>射程: <input id="gmd-ch-r" type="number" min="16" max="150" value="56" style="width:48px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+          `同時弾数: <input id="gmd-ch-p" type="number" min="1" max="10" value="2" style="width:42px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">発 ` +
+          `連射: <input id="gmd-ch-b" type="number" min="1" max="10" value="1" style="width:42px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">回</div>` +
+          `<div>拡散角: <input id="gmd-ch-sp" type="number" step="0.02" min="0" max="0.50" value="0.08" style="width:52px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+          `弾倉: <input id="gmd-ch-am" type="number" min="1" max="25" value="4" style="width:42px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">発 ` +
+          `リロ: <input id="gmd-ch-rs" type="number" step="0.1" min="0.5" max="5.0" value="1.3" style="width:46px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">倍</div>` +
+          `<div>特性: <select id="gmd-ch-tr" style="padding:2px;border-radius:4px;"><option value="life">攻撃命中35%回復＆自動ウルト</option><option value="none">なし</option><option value="fastu">超高速ウルト回転</option><option value="vmp">敵撃破でHP35回復</option><option value="tank">被ダメージでウルト増加</option><option value="auto">時間経過でウルト自動増加</option><option value="snip">遠距離ほど威力UP</option><option value="heal">味方回復時に自身も治癒</option><option value="water">水上歩行</option><option value="initg">Lv1からガジェ解放＆+2回</option></select></div>`
         );
       }
 
-      if (window._editingGmCharId || window._editingGmSkinId) {
-        body.insertAdjacentHTML('beforeend',
-          `<div style="margin-top:4px;font-size:10px;color:#fde047;">✏️ 編集モード中（保存ボタンを押すと上書きされます / <a href="#" style="color:#ff6b6b;" onclick="window._editingGmCharId=null;window._editingGmSkinId=null;renderGmConsole();return false;">新規作成に戻る</a>）</div>`
-        );
+      const pcv = document.getElementById('gm-paint-cv');
+      if (pcv && !pcv.dataset.v169Bound) {
+        pcv.dataset.v169Bound = '1';
+        window._gmUndoStack = new Array();
+        pcv.addEventListener('mousedown', function(e) {
+          if (window._gmEyedropperMode) {
+            e.stopImmediatePropagation();
+            const r = pcv.getBoundingClientRect();
+            const x = Math.max(0, Math.min(127, Math.floor(((e.clientX - r.left) / r.width) * 128)));
+            const y = Math.max(0, Math.min(127, Math.floor(((e.clientY - r.top) / r.height) * 128)));
+            const px = pcv.getContext('2d').getImageData(x, y, 1, 1).data;
+            if (px.at(3) > 0) {
+              const hex = '#' + new Array(px.at(0), px.at(1), px.at(2)).map(v => v.toString(16).padStart(2, '0')).join('');
+              window._gmBrushCol = hex;
+              const cp = document.getElementById('gmd-col-pick');
+              if (cp) cp.value = hex;
+            }
+            setGmBrushTool('pen', window._gmBrushSize || 5);
+            return;
+          }
+          if (window._gmUndoStack.length > 15) window._gmUndoStack.shift();
+          window._gmUndoStack.push(pcv.toDataURL('image/png'));
+        }, true);
       }
     } else if (window._gmCreateSub === 'manage') {
       const subBarHtml = subRow ? subRow.outerHTML : '';
@@ -28580,7 +28649,7 @@ openEvent = function() {
         const disp = isImg ? `<img src="${ic}" style="width:24px;height:24px;border-radius:50%;vertical-align:middle;"> 手描きアイコン#${idx + 1}` : `🖼️ ${ic}`;
         return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #475569;">` +
           `<div>${disp}</div>` +
-          `<button class="sm" style="background:#ef4444;color:#fff;margin:0;padding:2px 8px;" onclick="deleteGmCreatedItem('icon',sv.gmCustomIcons[${idx}])">🗑️削除</button>` +
+          `<button class="sm" style="background:#ef4444;color:#fff;margin:0;padding:2px 8px;" onclick="deleteGmCreatedItem('icon',sv.gmCustomIcons.at(${idx}))">🗑️削除</button>` +
         `</div>`;
       }).join('') || '作成したアイコンはありません';
 
@@ -28591,284 +28660,70 @@ openEvent = function() {
     }
   };
 
-  // バージョンを v16.3 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
-  const newVer = 'v16.3';
-  const v16_3Items = new Array(
-    '💥【手描き攻撃表示＆ツール切替修正】描いた攻撃絵が後ろの丸い玉なしで確実に飛び、ペンの太さ・消しゴム・塗りつぶしがスムーズに切り替わるよう修正！',
-    '🛠️【作成物の編集・削除＆全攻撃パラメータ統合】「📋 編集・削除」から作ったキャラ・スキンを上書き再編集・削除でき、射程・同時弾数・連射数・広がり角度・弾倉・リロ速度・特性の7項目もすべて設定可能に！'
-  );
+  // 手描き通常攻撃の確実描画（後ろの丸い玉なし）＆ ロビー台座立ち絵表示
+  const _prevDrw169 = drw;
+  drw = function() {
+    if (!play || !Array.isArray(bl)) {
+      _prevDrw169();
+      return;
+    }
+    const origBl = bl;
+    const artList = new Array();
+    const normList = new Array();
 
-  if (typeof window.setGameVersion === 'function') {
-    window.setGameVersion(newVer, 'COMPLETE', v16_3Items);
-  } else {
-    document.title = `MINI BRAWL ${newVer}`;
-    const verEl = document.getElementById('app-ver-disp');
-    if (verEl) verEl.textContent = newVer;
-  }
-
-  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
-    window.gameUpdateLogs.unshift({
-      ver: `${newVer} 💥 手描き攻撃・編集削除・全攻撃パラメータ統合完全版`,
-      date: 'NEW',
-      items: v16_3Items
-    });
-  }
-})();
-// =========================================================
-// ▼ v16.6 🛠️ 構文エラー完全修復・バージョン確実更新・お絵描き＆攻撃決定版 ▼
-// =========================================================
-(function applyUpdateV16_6_SafeRescue() {
-  try {
-    // 1. バージョン表記（タイトル・設定画面・アプデ履歴）を最優先で v16.6 に確実更新！
-    const newVer = 'v16.6';
-    const v16_6Items = new Array(
-      '🛠️【バージョン更新＆動作停止バグ完全修復】途中のコードの構文エラーで後ろのアップデートが止まっていた問題を完全に修復し、最新バージョンへ確実に更新されるよう修正しました！',
-      '💥【手描き攻撃（弾）の表示＆後ろの玉消去】描いた攻撃の絵が後ろの丸い玉なしで100%バトル中に飛んで見えるよう修復しました！',
-      '🎨【お絵描きツール全ボタン＆編集削除の完全復旧】細・中・太・塗りつぶし・スポイト・消しゴム・1手戻すと、「📋 編集・削除」からの再編集が確実に動くよう修復しました！'
-    );
-
-    document.title = 'MINI BRAWL ' + newVer;
-    const verEl = document.getElementById('app-ver-disp');
-    if (verEl) verEl.textContent = newVer;
-    try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
-
-    if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
-      window.gameUpdateLogs.unshift({
-        ver: newVer + ' 🛠️ 動作停止バグ修復＆お絵描き・手描き攻撃完全復旧版',
-        date: 'NEW',
-        items: v16_6Items
-      });
+    for (let i = 0; i < origBl.length; i++) {
+      const b = origBl.at(i);
+      const pack = (b && b.sh)
+        ? ((b.sh.sk && skins[b.sh.sk] && skins[b.sh.sk].customArt) || (b.sh.c && b.sh.c.customArt))
+        : null;
+      if (pack && pack.atk) artList.push({ b: b, src: pack.atk });
+      else normList.push(b);
     }
 
-    // 2. 画像キャッシュ＆事前ロード
-    window._v166ImgMap = {};
-    function getArtImgSafe(src) {
-      if (!src || typeof src !== 'string' || !src.startsWith('data:image')) return null;
-      let img = window._v166ImgMap[src];
-      if (!img) {
-        img = new Image();
-        img.src = src;
-        window._v166ImgMap[src] = img;
-      }
-      return (img.complete && img.naturalWidth > 0) ? img : null;
-    }
+    bl = normList;
+    _prevDrw169();
+    bl = origBl;
 
-    // 3. 手描き攻撃（弾）の確実描画（後ろの丸い玉なし）
-    if (typeof drw === 'function') {
-      const _prevDrw166 = drw;
-      drw = function() {
-        if (!play || !Array.isArray(bl)) {
-          _prevDrw166();
-          return;
-        }
-        const origBl = bl;
-        const artList = new Array();
-        const normList = new Array();
-
-        for (let i = 0; i < origBl.length; i++) {
-          const b = origBl[i];
-          const pack = (b && b.sh)
-            ? ((b.sh.sk && skins[b.sh.sk] && skins[b.sh.sk].customArt) || (b.sh.c && b.sh.c.customArt))
-            : null;
-          if (pack && pack.atk) artList.push({ b: b, src: pack.atk });
-          else normList.push(b);
-        }
-
-        bl = normList;
-        _prevDrw166();
-        bl = origBl;
-
-        if (artList.length > 0 && !over) {
-          ctx.save();
-          ctx.translate(-cam.x, -cam.y);
-          for (let i = 0; i < artList.length; i++) {
-            const b = artList[i].b;
-            const img = getArtImgSafe(artList[i].src);
-            ctx.save();
-            ctx.translate(b.x, b.y);
-            ctx.rotate(b.ang || Math.atan2(b.vy, b.vx));
-            if (img) {
-              const sz = Math.max(28, (b.r || 6) * 4.0);
-              ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
-            } else {
-              ctx.font = '20px sans-serif';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText('✨', 0, 0);
-            }
-            ctx.restore();
-          }
-          ctx.restore();
-        }
-      };
-    }
-
-    // 4. お絵描きツール切替（細・中・太・バケツ・スポイト・消しゴム・1手戻す）
-    window._gmUndoStack = window._gmUndoStack || new Array();
-    window._gmEyedropperMode = false;
-
-    window.setGmBrushTool = function(mode, sizeVal) {
-      window._gmBucketMode = (mode === 'bucket');
-      window._gmEraser = (mode === 'eraser');
-      window._gmEyedropperMode = (mode === 'eyedropper');
-      if (typeof sizeVal === 'number') window._gmBrushSize = sizeVal;
-
-      new Array('tool-pen-2', 'tool-pen-5', 'tool-pen-10', 'btn-gm-bucket', 'tool-eraser', 'tool-eyedropper').forEach(id => {
-        const el = document.getElementById(id);
-        if (el) { el.style.background = '#334155'; el.style.color = '#fff'; }
-      });
-
-      let actId = 'tool-pen-5';
-      if (mode === 'bucket') actId = 'btn-gm-bucket';
-      else if (mode === 'eraser') actId = 'tool-eraser';
-      else if (mode === 'eyedropper') actId = 'tool-eyedropper';
-      else if (sizeVal === 2) actId = 'tool-pen-2';
-      else if (sizeVal === 10) actId = 'tool-pen-10';
-
-      const actEl = document.getElementById(actId);
-      if (actEl) { actEl.style.background = '#fde047'; actEl.style.color = '#000'; }
-    };
-
-    window.undoGmPaint = function() {
-      const pcv = document.getElementById('gm-paint-cv');
-      if (!pcv || !Array.isArray(window._gmUndoStack) || window._gmUndoStack.length === 0) return;
-      const prevUrl = window._gmUndoStack.pop();
-      const pctx = pcv.getContext('2d');
-      pctx.clearRect(0, 0, 128, 128);
-      if (prevUrl) {
-        const img = new Image();
-        img.onload = function() {
-          pctx.drawImage(img, 0, 0, 128, 128);
-          window._gmDrawBuffers[window._gmActiveLayer] = pcv.toDataURL('image/png');
-        };
-        img.src = prevUrl;
-      } else {
-        window._gmDrawBuffers[window._gmActiveLayer] = '';
-      }
-    };
-
-    // 5. 作成済みキャラ・スキンの編集＆削除の補完
-    window.editGmCreatedChar = function(cId) {
-      const c = C[cId] || (sv.my && sv.my[cId]);
-      if (!c) return;
-      window._editingGmCharId = cId;
-      window._editingGmSkinId = null;
-      window._gmDrawBuffers = Object.assign({ body: '', atk: '', kill: '', respawn: '' }, c.customArt || {});
-      window._gmActiveLayer = 'body';
-      window._gmTab = 'creator';
-      window._gmCreateSub = 'draw';
-      openGmConsole();
-    };
-
-    window.editGmCreatedSkin = function(skId) {
-      const s = skins[skId] || (sv.gmCustomSkins && sv.gmCustomSkins[skId]);
-      if (!s) return;
-      window._editingGmSkinId = skId;
-      window._editingGmCharId = null;
-      window._gmDrawBuffers = Object.assign({ body: '', atk: '', kill: '', respawn: '' }, s.customArt || {});
-      window._gmActiveLayer = 'body';
-      window._gmTab = 'creator';
-      window._gmCreateSub = 'draw';
-      openGmConsole();
-    };
-
-    window.deleteGmCreatedItem = function(type, id) {
-      if (!confirm('本当に削除しますか？')) return;
-      if (type === 'char') {
-        delete C[id];
-        if (sv.my) delete sv.my[id];
-        if (Array.isArray(sv.unlocked)) sv.unlocked = sv.unlocked.filter(k => k !== id);
-        if (ck === id) ck = 'bal';
-      } else if (type === 'skin') {
-        delete skins[id];
-        if (sv.gmCustomSkins) delete sv.gmCustomSkins[id];
-        if (Array.isArray(sv.sk)) sv.sk = sv.sk.filter(k => k !== id);
-        if (skk === id) skk = 'def';
-      } else if (type === 'icon') {
-        if (Array.isArray(sv.gmCustomIcons)) sv.gmCustomIcons = sv.gmCustomIcons.filter(x => x !== id);
-        if (Array.isArray(sv.unlockedIcons)) sv.unlockedIcons = sv.unlockedIcons.filter(x => x !== id);
-        if (sv.photo === id) sv.photo = '😎';
-      }
-      save();
-      renderGmConsole();
-    };
-
-    // 6. GMコンソール描画時のツールボタン・アンドゥ・スポイト再バインド
-    if (typeof renderGmConsole === 'function') {
-      const _prevRenderGm166 = renderGmConsole;
-      renderGmConsole = function() {
-        _prevRenderGm166();
-        if (window._gmTab !== 'creator' || window._gmCreateSub !== 'draw') return;
-        const body = document.getElementById('gm-body');
-        if (!body) return;
-
-        const clearBtn = Array.from(body.querySelectorAll('button')).find(b => b.textContent.includes('全消去'));
-        if (clearBtn && !body.innerHTML.includes('undoGmPaint')) {
-          clearBtn.insertAdjacentHTML('beforebegin',
-            '<button class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:#0ea5e9;color:#fff;" onclick="undoGmPaint()">↩️1手戻す</button>' +
-            '<button id="tool-eyedropper" class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:#334155;color:#fff;" onclick="setGmBrushTool(\'eyedropper\')">🧪スポイト</button>'
-          );
-        }
-
-        body.querySelectorAll('button').forEach(b => {
-          const txt = (b.textContent || '').trim();
-          if (txt === '細') { b.id = 'tool-pen-2'; b.onclick = function() { setGmBrushTool('pen', 2); }; }
-          else if (txt === '中') { b.id = 'tool-pen-5'; b.onclick = function() { setGmBrushTool('pen', 5); }; }
-          else if (txt === '太') { b.id = 'tool-pen-10'; b.onclick = function() { setGmBrushTool('pen', 10); }; }
-          else if (txt.includes('塗りつぶし')) { b.id = 'btn-gm-bucket'; b.onclick = function() { setGmBrushTool('bucket'); }; }
-          else if (txt.includes('消しゴム')) { b.id = 'tool-eraser'; b.onclick = function() { setGmBrushTool('eraser'); }; }
-          else if (txt.includes('スポイト')) { b.id = 'tool-eyedropper'; b.onclick = function() { setGmBrushTool('eyedropper'); }; }
-        });
-
-        const pcv = document.getElementById('gm-paint-cv');
-        if (pcv && !pcv.dataset.v166Bound) {
-          pcv.dataset.v166Bound = '1';
-          window._gmUndoStack = new Array();
-          pcv.addEventListener('mousedown', function(e) {
-            if (window._gmEyedropperMode) {
-              e.stopImmediatePropagation();
-              const rect = pcv.getBoundingClientRect();
-              const x = Math.max(0, Math.min(127, Math.floor(((e.clientX - rect.left) / rect.width) * 128)));
-              const y = Math.max(0, Math.min(127, Math.floor(((e.clientY - rect.top) / rect.height) * 128)));
-              const px = pcv.getContext('2d').getImageData(x, y, 1, 1).data;
-              if (px[3] > 0) {
-                const hex = '#' + [px[0], px[1], px[2]].map(v => v.toString(16).padStart(2, '0')).join('');
-                window._gmBrushCol = hex;
-                const cp = document.getElementById('gmd-col-pick');
-                if (cp) cp.value = hex;
-              }
-              setGmBrushTool('pen', window._gmBrushSize || 5);
-              return;
-            }
-            if (window._gmUndoStack.length > 15) window._gmUndoStack.shift();
-            window._gmUndoStack.push(pcv.toDataURL('image/png'));
-          }, true);
-        }
-      };
-    }
-
-    // 7. ロビー台座の手描き立ち絵表示
-    if (typeof applyPrefs === 'function') {
-      const _prevApplyPrefs166 = applyPrefs;
-      applyPrefs = function() {
-        _prevApplyPrefs166();
-        const av = document.getElementById('lob-avatar');
-        if (!av) return;
-        const pack = (skk && skins[skk] && skins[skk].customArt) || (ck && C[ck] && C[ck].customArt);
-        if (pack && pack.body) {
-          av.textContent = '';
-          av.style.backgroundImage = 'url(' + pack.body + ')';
-          av.style.backgroundSize = 'cover';
-          av.style.backgroundPosition = 'center';
+    if (artList.length > 0 && !over) {
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+      for (let i = 0; i < artList.length; i++) {
+        const b = artList.at(i).b;
+        const img = window.getReadyArtImg169(artList.at(i).src);
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.ang || Math.atan2(b.vy, b.vx));
+        if (img) {
+          const sz = Math.max(28, (b.r || 6) * 4.0);
+          ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
         } else {
-          av.style.backgroundImage = '';
+          ctx.font = '20px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('✨', 0, 0);
         }
-      };
-      applyPrefs();
+        ctx.restore();
+      }
+      ctx.restore();
     }
-  } catch (err) {
-    console.error('v16.6 rescue error:', err);
-  }
+  };
+
+  const _prevApplyPrefs169 = applyPrefs;
+  applyPrefs = function() {
+    _prevApplyPrefs169();
+    const av = document.getElementById('lob-avatar');
+    if (!av) return;
+    const pack = (skk && skins[skk] && skins[skk].customArt) || (ck && C[ck] && C[ck].customArt);
+    if (pack && pack.body) {
+      av.textContent = '';
+      av.style.backgroundImage = 'url(' + pack.body + ')';
+      av.style.backgroundSize = 'cover';
+      av.style.backgroundPosition = 'center';
+    } else {
+      av.style.backgroundImage = '';
+    }
+  };
+  applyPrefs();
 })();
 
 // 起動時に毎日ログボをチェック
