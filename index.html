@@ -27576,6 +27576,444 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v15.9 🖌️ 開発者お絵描きスタジオ（立ち絵・攻撃・キル・復活・スキン・アイコン描画） ▼
+// =========================================================
+(function applyUpdateV15_9_DeveloperDrawStudio() {
+  // 1. 描いた画像データのキャッシュ管理（高速描画用）
+  window._gmImgCache = {};
+  function getCachedDrawImg(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) return null;
+    if (!window._gmImgCache[dataUrl]) {
+      const img = new Image();
+      img.src = dataUrl;
+      window._gmImgCache[dataUrl] = img;
+    }
+    const cached = window._gmImgCache[dataUrl];
+    return (cached && cached.complete && cached.naturalWidth > 0) ? cached : null;
+  }
+
+  // 一時描き溜めバッファ（立ち絵・攻撃・キル・復活の4レイヤー）
+  window._gmDrawBuffers = {
+    body: '',
+    atk: '',
+    kill: '',
+    respawn: ''
+  };
+  window._gmActiveLayer = 'body';
+  window._gmBrushCol = '#00f2fe';
+  window._gmBrushSize = 4;
+  window._gmEraser = false;
+
+  // 2. お絵描きキャンバス＆保存ボタンUIの構築
+  function renderDrawStudioUI() {
+    const layerTabs = new Array(
+      { id: 'body',    label: '🧍 立ち絵(本体)' },
+      { id: 'atk',     label: '💥 攻撃(弾)' },
+      { id: 'kill',    label: '💀 キル演出' },
+      { id: 'respawn', label: '✨ 復活演出' }
+    );
+
+    const tabsHtml = layerTabs.map(t => {
+      const act = window._gmActiveLayer === t.id;
+      const hasArt = !!window._gmDrawBuffers[t.id];
+      return `<button class="sm" style="margin:0;padding:4px 7px;font-size:10px;background:${act ? '#fde047' : '#1e293b'};color:${act ? '#000' : '#fff'};border:1.5px solid ${hasArt ? '#4ade80' : '#475569'};" onclick="switchGmDrawLayer('${t.id}')">${t.label}${hasArt ? '✔' : ''}</button>`;
+    }).join('');
+
+    const paletteCols = new Array('#000000', '#ffffff', '#ff4757', '#ff9f43', '#fde047', '#2ecc71', '#00f2fe', '#3b82f6', '#a855f7', '#ff9ff3');
+    const palHtml = paletteCols.map(c =>
+      `<span onclick="window._gmEraser=false;window._gmBrushCol='${c}';document.getElementById('gmd-col-pick').value='${c}';" style="display:inline-block;width:20px;height:20px;border-radius:50%;background:${c};border:2px solid #fff;cursor:pointer;"></span>`
+    ).join('');
+
+    return (
+      `<div style="background:#0f172a;border:2px solid #fde047;border-radius:10px;padding:8px;text-align:center;">` +
+        `<div style="font-size:12px;font-weight:bold;color:#fde047;margin-bottom:4px;">🖌️ 見た目お絵描きキャンバス（各パーツ描き分け）</div>` +
+        `<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-bottom:6px;">${tabsHtml}</div>` +
+        `<div style="display:flex;justify-content:center;align-items:center;gap:8px;margin-bottom:6px;">` +
+          `<canvas id="gm-paint-cv" width="128" height="128" style="width:148px;height:148px;background:repeating-conic-gradient(#334155 0% 25%, #1e293b 0% 50%) 50% / 16px 16px;border:3px solid #38bdf8;border-radius:10px;touch-action:none;cursor:crosshair;"></canvas>` +
+          `<div style="display:flex;flex-direction:column;gap:4px;text-align:left;font-size:10px;">` +
+            `<div>色: <input id="gmd-col-pick" type="color" value="${window._gmBrushCol}" onchange="window._gmEraser=false;window._gmBrushCol=this.value;" style="width:36px;height:22px;border:none;vertical-align:middle;"></div>` +
+            `<div style="display:flex;gap:2px;flex-wrap:wrap;max-width:115px;">${palHtml}</div>` +
+            `<div style="display:flex;gap:3px;margin-top:2px;">` +
+              `<button class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:#334155;" onclick="window._gmEraser=false;window._gmBrushSize=2;">細</button>` +
+              `<button class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:#334155;" onclick="window._gmEraser=false;window._gmBrushSize=5;">中</button>` +
+              `<button class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:#334155;" onclick="window._gmEraser=false;window._gmBrushSize=10;">太</button>` +
+              `<button class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:#ef4444;" onclick="window._gmEraser=true;">消しゴム</button>` +
+            `</div>` +
+            `<div style="display:flex;gap:3px;">` +
+              `<button class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:#475569;" onclick="clearGmPaintCanvas()">全消去</button>` +
+              `<button class="sm" style="margin:0;padding:3px 6px;font-size:9px;background:#0284c7;" onclick="copyBodyToCurrentLayer()">立ち絵コピー</button>` +
+            `</div>` +
+          `</div>` +
+        `</div>` +
+        `<div style="display:flex;flex-direction:column;gap:5px;font-size:11px;border-top:1px solid #334155;padding-top:6px;">` +
+          `<div>名前: <input id="gmd-art-name" type="text" value="手描きオリジナル" style="padding:3px 6px;background:#1e293b;color:#fff;border:1px solid #fde047;border-radius:4px;width:145px;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;">` +
+            `<button class="sm" style="background:#38bdf8;color:#000;margin:0;padding:5px 9px;font-weight:bold;" onclick="saveArtAsChar()">👊 この絵でキャラ作成</button>` +
+            `<button class="sm" style="background:#f472b6;color:#000;margin:0;padding:5px 9px;font-weight:bold;" onclick="saveArtAsSkin()">🎨 この絵でULRスキン作成</button>` +
+            `<button class="sm" style="background:#fde047;color:#000;margin:0;padding:5px 9px;font-weight:bold;" onclick="saveArtAsIcon()">🖼️ この絵でアイコン作成</button>` +
+          `</div>` +
+        `</div>` +
+      `</div>`
+    );
+  }
+
+  function bindGmPaintEvents() {
+    const pcv = document.getElementById('gm-paint-cv');
+    if (!pcv) return;
+    const pctx = pcv.getContext('2d');
+
+    // 現在のレイヤーに保存済みの絵があれば復元
+    pctx.clearRect(0, 0, 128, 128);
+    const savedUrl = window._gmDrawBuffers[window._gmActiveLayer];
+    if (savedUrl) {
+      const img = new Image();
+      img.onload = () => pctx.drawImage(img, 0, 0, 128, 128);
+      img.src = savedUrl;
+    }
+
+    let drawing = false;
+    let lastX = 0, lastY = 0;
+
+    const getPos = (clientX, clientY) => {
+      const rect = pcv.getBoundingClientRect();
+      return {
+        x: ((clientX - rect.left) / rect.width) * 128,
+        y: ((clientY - rect.top) / rect.height) * 128
+      };
+    };
+
+    const drawLine = (x1, y1, x2, y2) => {
+      pctx.save();
+      pctx.lineCap = 'round';
+      pctx.lineJoin = 'round';
+      pctx.lineWidth = window._gmBrushSize || 4;
+      if (window._gmEraser) {
+        pctx.globalCompositeOperation = 'destination-out';
+        pctx.strokeStyle = 'rgba(0,0,0,1)';
+      } else {
+        pctx.globalCompositeOperation = 'source-over';
+        pctx.strokeStyle = window._gmBrushCol || '#00f2fe';
+      }
+      pctx.beginPath();
+      pctx.moveTo(x1, y1);
+      pctx.lineTo(x2, y2);
+      pctx.stroke();
+      pctx.restore();
+    };
+
+    const saveCurrentBuffer = () => {
+      window._gmDrawBuffers[window._gmActiveLayer] = pcv.toDataURL('image/png');
+    };
+
+    pcv.onmousedown = e => {
+      drawing = true;
+      const pos = getPos(e.clientX, e.clientY);
+      lastX = pos.x; lastY = pos.y;
+      drawLine(lastX, lastY, lastX + 0.1, lastY + 0.1);
+    };
+    pcv.onmousemove = e => {
+      if (!drawing) return;
+      const pos = getPos(e.clientX, e.clientY);
+      drawLine(lastX, lastY, pos.x, pos.y);
+      lastX = pos.x; lastY = pos.y;
+    };
+    window.addEventListener('mouseup', () => {
+      if (drawing) { drawing = false; saveCurrentBuffer(); }
+    });
+
+    pcv.addEventListener('touchstart', e => {
+      e.preventDefault();
+      const t = e.changedTouches.item(0);
+      drawing = true;
+      const pos = getPos(t.clientX, t.clientY);
+      lastX = pos.x; lastY = pos.y;
+      drawLine(lastX, lastY, lastX + 0.1, lastY + 0.1);
+    }, { passive: false });
+
+    pcv.addEventListener('touchmove', e => {
+      e.preventDefault();
+      if (!drawing) return;
+      const t = e.changedTouches.item(0);
+      const pos = getPos(t.clientX, t.clientY);
+      drawLine(lastX, lastY, pos.x, pos.y);
+      lastX = pos.x; lastY = pos.y;
+    }, { passive: false });
+
+    pcv.addEventListener('touchend', e => {
+      e.preventDefault();
+      if (drawing) { drawing = false; saveCurrentBuffer(); }
+    }, { passive: false });
+  }
+
+  window.switchGmDrawLayer = function(layerId) {
+    const pcv = document.getElementById('gm-paint-cv');
+    if (pcv) window._gmDrawBuffers[window._gmActiveLayer] = pcv.toDataURL('image/png');
+    window._gmActiveLayer = layerId;
+    renderGmConsole();
+  };
+
+  window.clearGmPaintCanvas = function() {
+    const pcv = document.getElementById('gm-paint-cv');
+    if (pcv) pcv.getContext('2d').clearRect(0, 0, 128, 128);
+    window._gmDrawBuffers[window._gmActiveLayer] = '';
+  };
+
+  window.copyBodyToCurrentLayer = function() {
+    if (!window._gmDrawBuffers.body) { alert('先に「🧍 立ち絵(本体)」を描いてください！'); return; }
+    window._gmDrawBuffers[window._gmActiveLayer] = window._gmDrawBuffers.body;
+    renderGmConsole();
+  };
+
+  // 3. 描いた絵を「キャラ」「スキン」「アイコン」として保存する関数
+  function flushActiveCanvas() {
+    const pcv = document.getElementById('gm-paint-cv');
+    if (pcv) window._gmDrawBuffers[window._gmActiveLayer] = pcv.toDataURL('image/png');
+  }
+
+  window.saveArtAsChar = function() {
+    flushActiveCanvas();
+    const nm = (document.getElementById('gmd-art-name').value || '手描きキャラ').trim();
+    const artPack = Object.assign({}, window._gmDrawBuffers);
+    if (!artPack.body && !artPack.atk) {
+      alert('キャンバスに絵を描いてから押してください！');
+      return;
+    }
+
+    const cId = 'cus_' + Date.now();
+    const cObj = {
+      n: nm, hp: 260, s: 4.5, d: 34, r: 58, p: 2, sp: 0.08, b: 1, am: 4, rs: 1.35,
+      t: 'norm', tr: 'life', ut: 'nova',
+      ds: `【手描き作成】カスタム立ち絵・攻撃・キル・復活演出付き！`,
+      g: new Array('ダッシュ', 'HP70回復'), gk: new Array('dash', 'heal70'),
+      u: new Array('攻撃+5', '速度UP'), uk: new Array('atk5', 'spd'),
+      customArt: artPack,
+      _tankBuffed: true
+    };
+
+    C[cId] = cObj;
+    if (!sv.my) sv.my = {};
+    sv.my[cId] = cObj;
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+    sv.unlocked.push(cId);
+    ck = cId; skk = 'def';
+    save();
+    alert(`👊 手描きオリジナルキャラ「${nm}」を作成＆装備しました！\n（「🎁 コード化＆ショップ出品」タブから配布やショップ追加もできます）`);
+  };
+
+  window.saveArtAsSkin = function() {
+    flushActiveCanvas();
+    const nm = (document.getElementById('gmd-art-name').value || '手描きスキン').trim();
+    const artPack = Object.assign({}, window._gmDrawBuffers);
+    if (!artPack.body && !artPack.atk) {
+      alert('キャンバスに絵を描いてから押してください！');
+      return;
+    }
+
+    const skId = 'gmsk_' + Date.now();
+    const skObj = {
+      n: `[💠ULR]🖌️${nm}`,
+      col: '#00f2fe', subCol: '#fde047', shape: 'star8',
+      rar: 'ULR', customArt: artPack, cost: 99999
+    };
+
+    if (!sv.gmCustomSkins) sv.gmCustomSkins = {};
+    sv.gmCustomSkins[skId] = skObj;
+    skins[skId] = skObj;
+    if (!Array.isArray(sv.sk)) sv.sk = new Array('def');
+    sv.sk.push(skId);
+    skk = skId;
+    save();
+    alert(`🎨 手描きULRスキン「${skObj.n}」を作成＆装備しました！`);
+  };
+
+  window.saveArtAsIcon = function() {
+    flushActiveCanvas();
+    const dataUrl = window._gmDrawBuffers.body;
+    if (!dataUrl) {
+      alert('「🧍 立ち絵(本体)」キャンバスに絵を描いてから押してください！');
+      return;
+    }
+    if (!Array.isArray(sv.gmCustomIcons)) sv.gmCustomIcons = new Array();
+    sv.gmCustomIcons.push(dataUrl);
+    if (!Array.isArray(sv.unlockedIcons)) sv.unlockedIcons = new Array();
+    sv.unlockedIcons.push(dataUrl);
+    sv.photo = dataUrl;
+    save();
+    alert('🖼️ 描いた絵をプロフィールアイコンに設定しました！');
+  };
+
+  // GMコンソール「🎨 作成＆配布」タブに「🖌️ お絵描き作成」サブタブを追加
+  const _origRenderGmDrawTab = renderGmConsole;
+  renderGmConsole = function() {
+    _origRenderGmDrawTab();
+    if (window._gmTab !== 'creator') return;
+    const body = document.getElementById('gm-body');
+    if (!body) return;
+
+    const subRow = body.firstElementChild;
+    if (subRow && !subRow.innerHTML.includes('draw')) {
+      const dBtn = document.createElement('button');
+      dBtn.className = 'sm';
+      dBtn.style.cssText = `background:${window._gmCreateSub === 'draw' ? '#fde047;color:#000' : '#334155'};margin:0;padding:4px 8px;font-weight:bold;`;
+      dBtn.textContent = '🖌️ 絵を描いて作成';
+      dBtn.onclick = () => { window._gmCreateSub = 'draw'; renderGmConsole(); };
+      subRow.insertBefore(dBtn, subRow.firstElementChild);
+    }
+
+    if (window._gmCreateSub === 'draw') {
+      const subBarHtml = subRow ? subRow.outerHTML : '';
+      body.innerHTML = subBarHtml + renderDrawStudioUI();
+      setTimeout(bindGmPaintEvents, 20);
+    }
+  };
+
+  // 4. バトル中の手描きグラフィック描画（立ち絵・攻撃弾・キル演出・復活演出）
+  function getCharArtPack(c) {
+    if (!c) return null;
+    if (c.sk && skins[c.sk] && skins[c.sk].customArt) return skins[c.sk].customArt;
+    if (c.c && c.c.customArt) return c.c.customArt;
+    return null;
+  }
+
+  window._gmCustomFxList = new Array();
+
+  // キル＆復活時の手描き演出トリガー
+  const _origHitCustomArt = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitCustomArt(att, tgt, raw);
+    if (wasAlive && tgt && tgt.dead && att) {
+      const pack = getCharArtPack(att);
+      if (pack && pack.kill) {
+        window._gmCustomFxList.push({ type: 'kill', x: tgt.x, y: tgt.y, src: pack.kill, l: 42 });
+      }
+    }
+  };
+
+  const _origUpdCustomArt = upd;
+  upd = function() {
+    const prevDead = new Map();
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => { if (c) prevDead.set(c, !!c.dead); });
+    }
+    _origUpdCustomArt();
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c || c.dead) return;
+        if (prevDead.get(c) === true && !c.dead) {
+          const pack = getCharArtPack(c);
+          if (pack && pack.respawn) {
+            window._gmCustomFxList.push({ type: 'respawn', x: c.x, y: c.y, src: pack.respawn, l: 48 });
+          }
+        }
+      });
+    }
+  };
+
+  // 立ち絵・攻撃弾・キル演出・復活演出のキャンバス描画
+  const _origDrwCustomArt = drw;
+  drw = function() {
+    _origDrwCustomArt();
+    if (!play || over) return;
+
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // ① 立ち絵（本体）の手描き画像描画
+    if (Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c || c.dead) return;
+        const pack = getCharArtPack(c);
+        if (!pack || !pack.body) return;
+
+        const al = (curMd === 'royale' || curMd === 'color_br' || curMd === 'duo_br' || curMd === 'duel') ? c.isP : (pl ? c.tm === pl.tm : c.tm === 'blue');
+        if (!al && inB(c) && !(pl && (hasGr(pl, 'vis') || pl.visT > 0))) return;
+
+        const img = getCachedDrawImg(pack.body);
+        if (img) {
+          ctx.save();
+          if (inB(c) || c.inv > 0) ctx.globalAlpha = 0.45;
+          const sz = (c.r || 18) * 2.5;
+          ctx.drawImage(img, c.x - sz / 2, c.y - sz / 2, sz, sz);
+          ctx.restore();
+        }
+      });
+    }
+
+    // ② 攻撃（弾）の手描き画像描画
+    if (Array.isArray(bl)) {
+      bl.forEach(b => {
+        if (!b || !b.sh) return;
+        const pack = getCharArtPack(b.sh);
+        if (!pack || !pack.atk) return;
+
+        const img = getCachedDrawImg(pack.atk);
+        if (img) {
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          ctx.rotate(b.ang || Math.atan2(b.vy, b.vx));
+          const sz = Math.max(22, (b.r || 6) * 3.4);
+          ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+          ctx.restore();
+        }
+      });
+    }
+
+    // ③ キル演出＆復活演出の手描き画像アニメーション
+    if (Array.isArray(window._gmCustomFxList)) {
+      for (let i = window._gmCustomFxList.length - 1; i >= 0; i--) {
+        const fx = window._gmCustomFxList.at(i);
+        fx.l--;
+        if (fx.l <= 0) {
+          window._gmCustomFxList.splice(i, 1);
+          continue;
+        }
+        const img = getCachedDrawImg(fx.src);
+        if (img) {
+          const maxL = fx.type === 'kill' ? 42 : 48;
+          const prog = 1 - (fx.l / maxL);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - prog);
+          if (fx.type === 'kill') {
+            const sz = 44 + prog * 70;
+            ctx.drawImage(img, fx.x - sz / 2, fx.y - sz / 2 - prog * 18, sz, sz);
+          } else {
+            const sz = 54;
+            ctx.drawImage(img, fx.x - sz / 2, fx.y - sz / 2 - prog * 36, sz, sz);
+          }
+          ctx.restore();
+        }
+      }
+    }
+
+    ctx.restore();
+  };
+
+  // 5. バージョンを v15.9 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v15.9';
+  const v15_9Items = new Array(
+    '🖌️【開発者お絵描きスタジオ実装】指やマウスで直接絵を描いて、オリジナルの「キャラクター」「ULRスキン」「プロフィールアイコン」を作成できるペイント機能を追加！',
+    '🎬【4パーツ別々の手描き演出対応】「🧍立ち絵（本体）」「💥攻撃（弾）」「💀キル演出」「✨復活演出」をそれぞれ描き分けてバトル中に表示可能！'
+  );
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'CREATOR', v15_9Items);
+  } else {
+    document.title = `MINI BRAWL ${newVer}`;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: `${newVer} 🖌️ 開発者お絵描きスタジオ（立ち絵・攻撃・キル・復活描画）実装`,
+      date: 'NEW',
+      items: v15_9Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
