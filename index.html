@@ -30165,7 +30165,53 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v17.7 📍 「📢 新ギミック・アプデ」ボタンを名前欄の下へ移動（3本線被り解消） ▼
+// =========================================================
+(function applyUpdateV17_7_MoveNewsBtnUnderName() {
+  function relocateNewsBtnUnderName() {
+    const newsBtn = document.getElementById('lob-news-btn');
+    const ttEl = document.getElementById('tt');
+    // 名前欄のすぐ下にあるトロフィーバッジ（#tt の親要素）の隣へ移動する
+    const trpBadge = ttEl ? ttEl.parentElement : null;
+    const underNameArea = trpBadge ? trpBadge.parentElement : null;
 
+    if (newsBtn && underNameArea && newsBtn.parentElement !== underNameArea) {
+      newsBtn.style.marginLeft = '4px';
+      newsBtn.style.padding = '2px 7px';
+      newsBtn.style.fontSize = '10px';
+      newsBtn.style.verticalAlign = 'middle';
+      underNameArea.appendChild(newsBtn);
+    }
+  }
+
+  // applyPrefs が呼ばれるたびに名前の下へ配置を維持
+  const _origApplyPrefsReloc177 = applyPrefs;
+  applyPrefs = function() {
+    _origApplyPrefsReloc177();
+    relocateNewsBtnUnderName();
+  };
+  relocateNewsBtnUnderName();
+
+  // バージョンを v17.7 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v17.7';
+  const v17_7Items = new Array(
+    '📍【ロビーボタン配置調整】「📢 新ギミック・アプデ」ボタンを右上の3本線（☰）の横から、プレイヤー名前欄の下（トロフィーの隣）へ移動し、誤タップを防いで押しやすく改善しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 📍 新ギミック・アプデボタン配置調整（名前の下へ移動）',
+      date: 'NEW',
+      items: v17_7Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
