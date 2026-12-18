@@ -30465,6 +30465,217 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v18.0 🗄️ アプデ＆再起動でも絶対に消えない永続データ保護システム ▼
+// =========================================================
+(function applyUpdateV18_0_PermanentDataVault() {
+  const DB_NAME = 'MiniBrawlPermanentVault';
+  const DB_STORE = 'saveVault';
+  const DB_KEY = 'masterSaveV1';
+
+  // 1. 所持キャラ・スキン・自作データ・通貨が絶対に減らないように安全マージする関数
+  function safeMergeSaveData(targetSv, backupSv) {
+    if (!backupSv || typeof backupSv !== 'object') return targetSv;
+    if (!targetSv || typeof targetSv !== 'object') return Object.assign({}, backupSv);
+
+    // 数値系は「大きい方（進んでいる方）」を優先して保護（通貨∞モード中を除く）
+    new Array('t', 'rkPt', 'psXp', 'evPt').forEach(k => {
+      const v1 = Number(targetSv[k] || 0);
+      const v2 = Number(backupSv[k] || 0);
+      if (v2 > v1) targetSv[k] = v2;
+    });
+
+    if (backupSv.infCurrency) targetSv.infCurrency = true;
+    if (backupSv.gmUnlocked) targetSv.gmUnlocked = true;
+    if (backupSv.passPlus) targetSv.passPlus = true;
+
+    if (!targetSv.infCurrency) {
+      new Array('cn', 'pp', 'cred', 'bling', 'emerald').forEach(k => {
+        const v1 = Number(targetSv[k] || 0);
+        const v2 = Number(backupSv[k] || 0);
+        // 初期値のままならバックアップ側の数値を復元
+        if (v1 <= 500 && v2 > v1) targetSv[k] = v2;
+      });
+    }
+
+    // 配列系（所持キャラ・所持スキン・称号・アイコン・ピンズ・ペット・トレイル）は和集合で絶対に消さない！
+    new Array('unlocked', 'sk', 'ttl', 'unlockedIcons', 'pins', 'ownedPets', 'ownedTrails', 'ownedNameCols', 'gmCustomIcons').forEach(arrKey => {
+      const a1 = Array.isArray(targetSv[arrKey]) ? targetSv[arrKey] : new Array();
+      const a2 = Array.isArray(backupSv[arrKey]) ? backupSv[arrKey] : new Array();
+      if (a2.length > 0) {
+        targetSv[arrKey] = Array.from(new Set(a1.concat(a2)));
+      }
+    });
+
+    // オブジェクト系（キャラLv・転生★・キャラ別トロ・自作キャラ・自作スキン・バフィー・スキルツリー・カスタムコード）をマージ
+    new Array('c', 'lv', 'prst', 'csk', 'my', 'gmCustomSkins', 'bfyOwn', 'bfyEq', 'skillTree', 'customCodes', 'eqSkins', 'eqGads', 'eqSps', 'codes', 'cmDone', 'ttDone', 'msDone', 'psDone').forEach(objKey => {
+      const o1 = (targetSv[objKey] && typeof targetSv[objKey] === 'object') ? targetSv[objKey] : {};
+      const o2 = (backupSv[objKey] && typeof backupSv[objKey] === 'object') ? backupSv[objKey] : {};
+      const merged = Object.assign({}, o2, o1);
+      // レベルと転生★は高い方を保持
+      if (objKey === 'lv' || objKey === 'prst' || objKey === 'c') {
+        Object.keys(o2).forEach(subK => {
+          if ((Number(o2[subK]) || 0) > (Number(merged[subK]) || 0)) {
+            merged[subK] = o2[subK];
+          }
+        });
+      }
+      targetSv[objKey] = merged;
+    });
+
+    // 自作ショップ商品も重複なしで復元
+    new Array('customShopItems', 'gmEmShopItems').forEach(listKey => {
+      const l1 = Array.isArray(targetSv[listKey]) ? targetSv[listKey] : new Array();
+      const l2 = Array.isArray(backupSv[listKey]) ? backupSv[listKey] : new Array();
+      const mapById = new Map();
+      l2.forEach(it => { if (it && it.id) mapById.set(it.id, it); });
+      l1.forEach(it => { if (it && it.id) mapById.set(it.id, it); });
+      targetSv[listKey] = Array.from(mapById.values());
+    });
+
+    if (backupSv.curCk && !targetSv.curCk) targetSv.curCk = backupSv.curCk;
+    if (backupSv.curSk && !targetSv.curSk) targetSv.curSk = backupSv.curSk;
+    if (backupSv.photo && (!targetSv.photo || targetSv.photo === '😎')) targetSv.photo = backupSv.photo;
+
+    return targetSv;
+  }
+
+  // 2. IndexedDB（大容量永続データベース）への読み書き関数
+  function openVaultDB(cb) {
+    if (!window.indexedDB) return;
+    try {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = function(e) {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) {
+          db.createObjectStore(DB_STORE);
+        }
+      };
+      req.onsuccess = function(e) { cb(e.target.result); };
+      req.onerror = function() {};
+    } catch (e) {}
+  }
+
+  window.writeToPermanentVault = function(jsonStr) {
+    openVaultDB(db => {
+      try {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(jsonStr, DB_KEY);
+      } catch (e) {}
+    });
+  };
+
+  window.restoreFromPermanentVault = function(showToast = false) {
+    openVaultDB(db => {
+      try {
+        const tx = db.transaction(DB_STORE, 'readonly');
+        const req = tx.objectStore(DB_STORE).get(DB_KEY);
+        req.onsuccess = function() {
+          const raw = req.result;
+          if (!raw || typeof raw !== 'string') return;
+          try {
+            const parsed = JSON.parse(raw);
+            sv = safeMergeSaveData(sv, parsed);
+
+            // 復元された自作キャラ・自作スキンをゲーム辞書へ即座に登録
+            if (sv.my && typeof sv.my === 'object') {
+              Object.keys(sv.my).forEach(cId => {
+                if (sv.my[cId]) C[cId] = Object.assign({}, sv.my[cId]);
+              });
+            }
+            if (sv.gmCustomSkins && typeof sv.gmCustomSkins === 'object') {
+              Object.keys(sv.gmCustomSkins).forEach(skId => {
+                if (sv.gmCustomSkins[skId]) skins[skId] = Object.assign({}, sv.gmCustomSkins[skId]);
+              });
+            }
+            if (sv.curCk && C[sv.curCk]) ck = sv.curCk;
+            if (sv.curSk && (sv.curSk === 'char_m' || skins[sv.curSk])) skk = sv.curSk;
+
+            try { localStorage.setItem('mbSv3', JSON.stringify(sv)); } catch (e) {}
+            if (typeof applyPrefs === 'function') applyPrefs();
+            if (showToast) {
+              alert(`✅ 永続バックアップからデータを完全復元しました！\n・所持キャラ: ${(sv.unlocked || []).length}体\n・所持スキン: ${(sv.sk || []).length}種`);
+            }
+          } catch (e) {}
+        };
+      } catch (e) {}
+    });
+  };
+
+  // 3. save() 実行時に localStorage と IndexedDB の両方へ自動保存（容量超過時も自動保護）
+  const _origSaveVault180 = save;
+  save = function() {
+    _origSaveVault180();
+    try {
+      const fullJson = JSON.stringify(sv);
+      // 大容量永続DBへ必ず保存
+      window.writeToPermanentVault(fullJson);
+      // localStorage にもバックアップキーを二重保存
+      try {
+        localStorage.setItem('mbSv3', fullJson);
+        localStorage.setItem('mbSv3_backup', fullJson);
+      } catch (storageErr) {
+        //万が一 localStorage の5MB上限に達した場合は、画像文字列を除いた軽量版を localStorage に入れ、画像込み完全版は IndexedDB に保持する
+        const lightSv = Object.assign({}, sv, { gmCustomSkins: {}, my: {}, gmCustomIcons: new Array() });
+        try { localStorage.setItem('mbSv3', JSON.stringify(lightSv)); } catch (e2) {}
+      }
+    } catch (e) {}
+  };
+
+  // 4. 起動時に localStorage バックアップ ＆ IndexedDB から自動復元を実行
+  try {
+    const bakRaw = localStorage.getItem('mbSv3_backup');
+    if (bakRaw) {
+      sv = safeMergeSaveData(sv, JSON.parse(bakRaw));
+      if (sv.my) Object.assign(C, sv.my);
+      if (sv.gmCustomSkins) Object.assign(skins, sv.gmCustomSkins);
+    }
+  } catch (e) {}
+  window.restoreFromPermanentVault(false);
+
+  // ページを閉じる・リロードする直前にも最終自動保存を実行
+  window.addEventListener('beforeunload', () => {
+    try { window.writeToPermanentVault(JSON.stringify(sv)); } catch (e) {}
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      try { window.writeToPermanentVault(JSON.stringify(sv)); } catch (e) {}
+    }
+  });
+
+  // 5. 設定画面（#s-set）に「🗄️ 永続バックアップ復元」ボタンを追加
+  const _origOpenSetVault180 = openSet;
+  openSet = function() {
+    _origOpenSetVault180();
+    const accBox = document.getElementById('acc-code-box');
+    if (accBox && accBox.parentElement && !document.getElementById('btn-vault-restore')) {
+      accBox.parentElement.insertAdjacentHTML('beforeend',
+        `<div style="margin-top:6px;">` +
+          `<button id="btn-vault-restore" class="sm" style="background:#38bdf8;color:#0f172a;width:100%;margin:0;padding:5px;font-weight:bold;" onclick="restoreFromPermanentVault(true)">🗄️ 永続バックアップから手動復元（キャラ・スキン保護）</button>` +
+        `</div>`
+      );
+    }
+  };
+
+  // 6. バージョンを v18.0 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v18.0';
+  const v18_0Items = new Array(
+    '🗄️【永続データ保護＆二重バックアップ実装】アプデや端末再起動をしても、解放した全キャラ・全スキン・お絵描き自作データ・通貨・トロフィーが絶対に消えないよう大容量データベース（IndexedDB）への自動二重保存＆安全マージ復元機能を実装しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 🗄️ アプデ・再起動でも消えない永続データ保護システム',
+      date: 'NEW',
+      items: v18_0Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
