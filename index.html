@@ -28920,6 +28920,141 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v17.1 🗑️ ショップ商品（エメラルド・コイン・自作）削除機能の完全修正 ▼
+// =========================================================
+(function applyUpdateV17_1_FixShopDelete() {
+  // 1. 自作商品の完全削除（コイン商品・エメラルド商品どちらにも対応）
+  window.gmRemoveCustomShopItem = function(id) {
+    if (Array.isArray(sv.customShopItems)) {
+      sv.customShopItems = sv.customShopItems.filter(x => x.id !== id);
+    }
+    if (Array.isArray(sv.gmEmShopItems)) {
+      sv.gmEmShopItems = sv.gmEmShopItems.filter(x => x.id !== id);
+    }
+    if (typeof shopItems !== 'undefined' && Array.isArray(shopItems)) {
+      const idx = shopItems.findIndex(x => x.id === id);
+      if (idx >= 0) shopItems.splice(idx, 1);
+    }
+    if (!Array.isArray(sv.hiddenShopIds)) sv.hiddenShopIds = new Array();
+    if (!sv.hiddenShopIds.includes(id)) sv.hiddenShopIds.push(id);
+
+    save();
+    renderGmConsole();
+  };
+
+  // 2. GMコンソールの「🛒 ショップ編集」タブに全商品（エメラルド商品含む）を表示＆確実に削除できるようにする
+  const _origRenderGmShop171 = renderGmConsole;
+  renderGmConsole = function() {
+    if (window._gmTab !== 'shop') {
+      _origRenderGmShop171();
+      return;
+    }
+
+    const body = document.getElementById('gm-body');
+    if (!body) return;
+    if (!Array.isArray(sv.hiddenShopIds)) sv.hiddenShopIds = new Array();
+
+    // ① 自作エメラルド商品一覧
+    const emItems = Array.isArray(sv.gmEmShopItems) ? sv.gmEmShopItems : new Array();
+    const emHtml = emItems.map(it =>
+      `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #475569;background:rgba(16,185,129,0.12);">` +
+        `<div style="font-size:11px;"><b style="color:#4ade80;">[エメ商品] ${it.n}</b> <span style="color:#fde047;">(💚${it.cost})</span></div>` +
+        `<button class="sm" style="background:#ef4444;color:#fff;margin:0;padding:2px 8px;" onclick="gmRemoveCustomShopItem('${it.id}')">完全削除</button>` +
+      `</div>`
+    ).join('');
+
+    // ② 自作コイン商品一覧
+    const cnCustomItems = Array.isArray(sv.customShopItems) ? sv.customShopItems : new Array();
+    const cnCustomHtml = cnCustomItems.map(it =>
+      `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #475569;background:rgba(56,189,248,0.12);">` +
+        `<div style="font-size:11px;"><b style="color:#38bdf8;">[自作商品] ${it.n}</b> <span style="color:#fde047;">(🪙${it.cost})</span></div>` +
+        `<button class="sm" style="background:#ef4444;color:#fff;margin:0;padding:2px 8px;" onclick="gmRemoveCustomShopItem('${it.id}')">完全削除</button>` +
+      `</div>`
+    ).join('');
+
+    // ③ 標準ショップ商品一覧（価格変更・非表示削除／復活）
+    const customIds = new Set(cnCustomItems.map(x => x.id));
+    const stdItems = (typeof shopItems !== 'undefined' ? shopItems : new Array()).filter(it => !customIds.has(it.id));
+    const stdHtml = stdItems.map(it => {
+      const isHidden = sv.hiddenShopIds.includes(it.id);
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #475569;opacity:${isHidden ? '0.45' : '1'};">` +
+        `<div style="font-size:11px;"><b>${it.n}</b> <span style="color:#fde047;">(現在: 🪙${it.cost})</span></div>` +
+        `<div style="display:flex;gap:3px;">` +
+          `<button class="sm" style="background:#38bdf8;color:#000;margin:0;padding:2px 6px;" onclick="gmEditShopPrice('${it.id}')">価格変更</button>` +
+          `<button class="sm" style="background:${isHidden ? '#2ecc71' : '#ef4444'};color:${isHidden ? '#000' : '#fff'};margin:0;padding:2px 6px;" onclick="gmToggleShopHide('${it.id}')">${isHidden ? '復活' : '削除'}</button>` +
+        `</div>` +
+      `</div>`;
+    }).join('');
+
+    body.innerHTML =
+      `<h4>🛒 ショップに新商品を追加</h4>` +
+      `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">` +
+        `<input id="gm-sh-name" type="text" placeholder="商品名(例: 超エメパック)" style="padding:4px;border-radius:5px;border:1px solid #38bdf8;background:#0f172a;color:#fff;width:130px;user-select:auto;-webkit-user-select:auto;">` +
+        `<select id="gm-sh-type" style="padding:4px;border-radius:5px;font-weight:bold;">` +
+          `<option value="em">💚 エメラルド</option>` +
+          `<option value="bling">💎 ジュエル</option>` +
+          `<option value="pp">⚡ PP</option>` +
+          `<option value="cn">🪙 コイン</option>` +
+          `<option value="char">👊 キャラ確定</option>` +
+        `</select>` +
+        `<input id="gm-sh-val" type="number" value="50" placeholder="付与量" style="padding:4px;border-radius:5px;background:#0f172a;color:#fff;width:65px;user-select:auto;-webkit-user-select:auto;">` +
+        `<input id="gm-sh-cost" type="number" value="100" placeholder="価格🪙" style="padding:4px;border-radius:5px;background:#0f172a;color:#fff;width:65px;user-select:auto;-webkit-user-select:auto;">` +
+        `<button class="sm" style="background:#4ade80;color:#000;margin:0;" onclick="gmAddShopItem()">＋ ショップ追加</button>` +
+      `</div>` +
+      (emHtml || cnCustomHtml ? `<h4>✨ 追加した限定商品（完全削除可能）</h4>${emHtml}${cnCustomHtml}` : '') +
+      `<h4>📋 標準ショップ商品管理（価格変更・非表示削除）</h4>${stdHtml}`;
+  };
+
+  // 3. ショップ画面描画時：削除（hiddenShopIds）に登録された商品をショップリストから確実に除外
+  const _origOpenShop171 = openShop;
+  openShop = function() {
+    // 描画前に shopItems から非表示IDの要素を一時退避して描画させない
+    const hiddenSet = new Set(Array.isArray(sv.hiddenShopIds) ? sv.hiddenShopIds : new Array());
+    let backupList = null;
+
+    if (typeof shopItems !== 'undefined' && Array.isArray(shopItems) && hiddenSet.size > 0) {
+      backupList = shopItems.slice();
+      for (let i = shopItems.length - 1; i >= 0; i--) {
+        if (hiddenSet.has(shopItems[i].id)) {
+          shopItems.splice(i, 1);
+        }
+      }
+    }
+
+    _origOpenShop171();
+
+    // 描画が終わったら裏側の配列を復元（GMコンソールで「復活」できるようにするため）
+    if (backupList && typeof shopItems !== 'undefined') {
+      shopItems.length = 0;
+      backupList.forEach(item => shopItems.push(item));
+    }
+  };
+
+  // 4. クラウド同期（v17.0）の受信側でも、削除された自作商品が復活しないよう反映
+  if (typeof window.publishGmChangesToAllPlayers === 'function' && sv && sv.gmUnlocked) {
+    setTimeout(() => window.publishGmChangesToAllPlayers(false), 300);
+  }
+
+  // 5. バージョンを v17.1 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v17.1';
+  const v17_1Items = new Array(
+    '🗑️【ショップ商品削除機能の完全修正】GMコンソールの「🛒 ショップ編集」から追加したエメラルド商品・コイン商品・標準商品のすべてを確実に削除・非表示にできるよう修正しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 🗑️ ショップ商品削除・非表示機能完全修正版',
+      date: 'NEW',
+      items: v17_1Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
