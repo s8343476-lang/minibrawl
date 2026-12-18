@@ -30397,6 +30397,74 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v17.9 🖌️ 「絵を描いて作成」ボタンのクリック反応不具合完全修正 ▼
+// =========================================================
+(function applyUpdateV17_9_FixDrawTabClick() {
+  // サブタブ切替用のグローバル関数を確実に定義
+  window.openGmCreatorSubTab = function(subName) {
+    window._gmTab = 'creator';
+    window._gmCreateSub = subName;
+    if (typeof renderGmConsole === 'function') {
+      renderGmConsole();
+    }
+  };
+
+  // renderGmConsole 実行後に、サブタブ全ボタンへ確実に onclick を再接続する
+  const _origRenderGmV179 = renderGmConsole;
+  renderGmConsole = function() {
+    _origRenderGmV179();
+    if (window._gmTab !== 'creator') return;
+
+    const body = document.getElementById('gm-body');
+    if (!body) return;
+
+    const subRow = body.firstElementChild;
+    if (subRow) {
+      Array.from(subRow.querySelectorAll('button')).forEach(btn => {
+        const txt = (btn.textContent || '').trim();
+        if (txt.includes('絵を描いて')) {
+          btn.setAttribute('onclick', "openGmCreatorSubTab('draw')");
+          btn.onclick = function() { window.openGmCreatorSubTab('draw'); };
+        } else if (txt.includes('スキン作成')) {
+          btn.setAttribute('onclick', "openGmCreatorSubTab('skin')");
+          btn.onclick = function() { window.openGmCreatorSubTab('skin'); };
+        } else if (txt.includes('キャラ作成')) {
+          btn.setAttribute('onclick', "openGmCreatorSubTab('char')");
+          btn.onclick = function() { window.openGmCreatorSubTab('char'); };
+        } else if (txt.includes('アイコン作成')) {
+          btn.setAttribute('onclick', "openGmCreatorSubTab('icon')");
+          btn.onclick = function() { window.openGmCreatorSubTab('icon'); };
+        } else if (txt.includes('コード化')) {
+          btn.setAttribute('onclick', "openGmCreatorSubTab('dist')");
+          btn.onclick = function() { window.openGmCreatorSubTab('dist'); };
+        } else if (txt.includes('編集・削除')) {
+          btn.setAttribute('onclick', "openGmCreatorSubTab('manage')");
+          btn.onclick = function() { window.openGmCreatorSubTab('manage'); };
+        }
+      });
+    }
+  };
+
+  // バージョンを v17.9 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v17.9';
+  const v17_9Items = new Array(
+    '🖌️【「絵を描いて作成」ボタン反応修正】GMコンソールの「🎨 作成＆配布」内にある「🖌️ 絵を描いて作成」タブがタップで確実に開くよう修正しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 🖌️ 「絵を描いて作成」ボタン反応修正パッチ',
+      date: 'NEW',
+      items: v17_9Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
