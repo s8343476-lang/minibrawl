@@ -30212,6 +30212,191 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v17.8 🛒 他のプレイヤーも開発者作成キャラ・スキン・商品をショップで購入可能に ▼
+// =========================================================
+(function applyUpdateV17_8_PublicShopBuyable() {
+  const MASTER_TOPIC_V178 = 'minibrawl/global_gm_master_v3';
+
+  // 1. 開発者作成のキャラ・スキン・アイコンを辞書(C / skins)へ確実に復元し、購入処理を結びつける
+  function syncAndBindGmShopAssets() {
+    if (!sv || typeof sv !== 'object') return;
+
+    // 自作スキンの復元
+    if (sv.gmCustomSkins && typeof sv.gmCustomSkins === 'object') {
+      Object.keys(sv.gmCustomSkins).forEach(skId => {
+        const s = sv.gmCustomSkins[skId];
+        if (s) skins[skId] = Object.assign({}, s);
+      });
+    }
+
+    // 自作キャラの復元
+    if (sv.my && typeof sv.my === 'object') {
+      Object.keys(sv.my).forEach(cId => {
+        const c = sv.my[cId];
+        if (c) C[cId] = Object.assign({}, c);
+      });
+    }
+
+    // コイン価格の自作ショップ商品の購入関数（fn）を一般プレイヤー向けに確実に再バインド
+    if (Array.isArray(sv.customShopItems) && typeof shopItems !== 'undefined' && Array.isArray(shopItems)) {
+      sv.customShopItems.forEach(cit => {
+        if (!cit || !cit.id) return;
+        let target = shopItems.find(x => x.id === cit.id);
+        if (!target) {
+          target = { id: cit.id, n: cit.n, desc: cit.desc, cost: cit.cost, oneTime: !!cit.oneTime };
+          shopItems.unshift(target);
+        }
+        target.n = cit.n;
+        target.desc = cit.desc;
+        target.cost = cit.cost;
+        target.oneTime = !!cit.oneTime;
+
+        target.fn = function() {
+          if (cit.rType === 'gm_skin' && cit.assetId) {
+            if (!Array.isArray(sv.sk)) sv.sk = new Array('def');
+            if (!sv.sk.includes(cit.assetId)) sv.sk.push(cit.assetId);
+            if (skins[cit.assetId] && skins[cit.assetId].target && Array.isArray(sv.unlocked) && sv.unlocked.includes(skins[cit.assetId].target)) {
+              ck = skins[cit.assetId].target;
+            }
+            skk = cit.assetId;
+            alert(`🎨 限定スキン「${skins[cit.assetId] ? skins[cit.assetId].n : cit.n}」を獲得＆装備しました！`);
+          } else if (cit.rType === 'gm_char' && cit.assetId) {
+            if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+            if (!sv.unlocked.includes(cit.assetId)) sv.unlocked.push(cit.assetId);
+            ck = cit.assetId;
+            skk = 'def';
+            alert(`👊 限定キャラクター「${C[cit.assetId] ? C[cit.assetId].n : cit.n}」を獲得＆装備しました！`);
+          } else if (cit.rType === 'gm_icon' && cit.assetId) {
+            if (!Array.isArray(sv.unlockedIcons)) sv.unlockedIcons = new Array();
+            if (!sv.unlockedIcons.includes(cit.assetId)) sv.unlockedIcons.push(cit.assetId);
+            sv.photo = cit.assetId;
+            alert(`🖼️ 限定アイコンを獲得＆プロフィールに装備しました！`);
+          } else if (cit.rType === 'cn') {
+            sv.cn = (sv.cn || 0) + (cit.rVal || 0);
+          } else if (cit.rType === 'pp') {
+            sv.pp = (sv.pp || 0) + (cit.rVal || 0);
+          } else if (cit.rType === 'em') {
+            sv.emerald = (sv.emerald || 0) + (cit.rVal || 0);
+          } else if (cit.rType === 'bling') {
+            sv.bling = (sv.bling || 0) + (cit.rVal || 0);
+          } else if (cit.rType === 'char') {
+            const k = unlockRandomChar(true);
+            alert(k ? `🎉 新キャラ「${C[k].n}」を解放しました！` : '全キャラ所持済です！');
+          }
+          save();
+        };
+      });
+    }
+  }
+  syncAndBindGmShopAssets();
+
+  // 2. エメラルド価格の限定商品（gmEmShopItems）も、他の人が買えるよう購入処理を強化
+  const _origBuyEmShop178 = buyGmEmeraldShopItem;
+  buyGmEmeraldShopItem = function(idx) {
+    syncAndBindGmShopAssets();
+    const list = Array.isArray(sv.gmEmShopItems) ? sv.gmEmShopItems : new Array();
+    const it = list.at(idx);
+    if (!it) return;
+
+    const isOne = !!(it.oneTime || (sv.shopOneTimeMap && sv.shopOneTimeMap[it.id]));
+    if (isOne && sv.shopBoughtOnce && sv.shopBoughtOnce[it.id]) {
+      alert('この商品は【1回きり限定】のためすでに購入済みです！');
+      return;
+    }
+    if ((sv.emerald || 0) < it.cost) {
+      alert(`💚 エメラルドが足りません！（必要: 💚${it.cost} / 現在: 💚${sv.emerald || 0}）`);
+      return;
+    }
+
+    sv.emerald -= it.cost;
+    let getMsg = `「${it.n}」を獲得しました！`;
+
+    if (it.assetType === 'skin' && it.assetId) {
+      if (!Array.isArray(sv.sk)) sv.sk = new Array('def');
+      if (!sv.sk.includes(it.assetId)) sv.sk.push(it.assetId);
+      skk = it.assetId;
+      getMsg = `🎨 限定スキン「${skins[it.assetId] ? skins[it.assetId].n : it.n}」を獲得＆装備しました！`;
+    } else if (it.assetType === 'char' && it.assetId) {
+      if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+      if (!sv.unlocked.includes(it.assetId)) sv.unlocked.push(it.assetId);
+      ck = it.assetId;
+      skk = 'def';
+      getMsg = `👊 限定キャラクター「${C[it.assetId] ? C[it.assetId].n : it.n}」を獲得＆装備しました！`;
+    } else if (it.assetType === 'icon' && it.assetId) {
+      if (!Array.isArray(sv.unlockedIcons)) sv.unlockedIcons = new Array();
+      if (!sv.unlockedIcons.includes(it.assetId)) sv.unlockedIcons.push(it.assetId);
+      sv.photo = it.assetId;
+      getMsg = `🖼️ 限定アイコンを獲得＆プロフィールに装備しました！`;
+    }
+
+    if (isOne) {
+      if (!sv.shopBoughtOnce) sv.shopBoughtOnce = {};
+      sv.shopBoughtOnce[it.id] = true;
+    }
+
+    save();
+    openShop();
+    alert(`💚 エメラルド購入完了！\n${getMsg}`);
+  };
+
+  // 3. ショップ画面を開いたとき、毎回最新アセットを同期＆一般プレイヤー用にサーバーから最新商品を取得
+  const _origOpenShop178 = openShop;
+  openShop = function() {
+    syncAndBindGmShopAssets();
+    _origOpenShop178();
+
+    // 一般プレイヤーがショップを開いたとき、サーバー上の最新商品を即座に取り寄せる
+    if ((!sv || !sv.gmUnlocked) && typeof mqtt !== 'undefined') {
+      try {
+        const fetchCl = mqtt.connect('wss://' + 'broker.emqx.io' + ':8084/mqtt', { connectTimeout: 3500 });
+        fetchCl.on('connect', () => {
+          fetchCl.subscribe(MASTER_TOPIC_V178);
+          setTimeout(() => { try { fetchCl.end(true); } catch (e) {} }, 1800);
+        });
+        fetchCl.on('message', (tpc, msgBuf) => {
+          if (tpc === MASTER_TOPIC_V178) {
+            try {
+              const data = JSON.parse(msgBuf.toString());
+              if (data) {
+                if (data.gmCustomSkins) Object.assign(sv.gmCustomSkins || (sv.gmCustomSkins = {}), data.gmCustomSkins);
+                if (data.myChars) Object.assign(sv.my || (sv.my = {}), data.myChars);
+                if (Array.isArray(data.customShopItems)) sv.customShopItems = data.customShopItems.slice();
+                if (Array.isArray(data.gmEmShopItems)) sv.gmEmShopItems = data.gmEmShopItems.slice();
+                if (Array.isArray(data.hiddenShopIds)) sv.hiddenShopIds = data.hiddenShopIds.slice();
+                if (data.shopOneTimeMap) sv.shopOneTimeMap = Object.assign({}, data.shopOneTimeMap);
+                syncAndBindGmShopAssets();
+                try { localStorage.setItem('mbSv3', JSON.stringify(sv)); } catch (e) {}
+                if (document.getElementById('s-shop').classList.contains('on')) {
+                  _origOpenShop178();
+                }
+              }
+            } catch (e) {}
+          }
+        });
+      } catch (e) {}
+    }
+  };
+
+  // 4. バージョンを v17.8 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v17.8';
+  const v17_8Items = new Array(
+    '🛒【限定アイテムの一般プレイヤー購入対応】ショップに出品されたオリジナルキャラクター・限定スキン・限定アイコンを、他のプレイヤーもコインやエメラルドで自由に購入・装備できるようになりました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 🛒 開発者作成キャラ・スキン・商品の全プレイヤー購入対応',
+      date: 'NEW',
+      items: v17_8Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
