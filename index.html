@@ -30676,6 +30676,133 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v18.1 ✍️ 入力中の文字消失＆突然の再起動初期化バグ完全修正 ▼
+// =========================================================
+(function applyUpdateV18_1_ProtectInputsAndPreventReload() {
+  // 1. 入力欄に文字を打つたびに自動退避し、画面再描画や別画面移動でも消えないようにする
+  window._draftInputValues = window._draftInputValues || {};
+
+  document.addEventListener('input', function(e) {
+    const el = e.target;
+    if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+    if (el.id) {
+      window._draftInputValues[el.id] = el.value;
+    }
+    // ロビーや設定の名前欄は打っている最中も即座に sv.nm へ反映（ただし重い全体再描画はしない）
+    if (el.id === 'p-name' || el.id === 'set-name') {
+      const trimmed = el.value.trim();
+      if (trimmed) {
+        sv.nm = trimmed;
+        window._draftInputValues['p-name'] = el.value;
+        window._draftInputValues['set-name'] = el.value;
+      }
+    }
+  }, true);
+
+  // Enterキー押下によるブラウザの意図しないフォームリロードを完全にブロック
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') {
+      e.preventDefault();
+      e.target.blur();
+    }
+  }, true);
+
+  // 2. 編集中（フォーカス中）は applyPrefs() で入力欄の値を古い値に巻き戻さない
+  const _origApplyPrefsSafeInput = applyPrefs;
+  applyPrefs = function() {
+    const activeEl = document.activeElement;
+    const isEditingName = activeEl && (activeEl.id === 'p-name' || activeEl.id === 'set-name');
+    const typedDraft = isEditingName ? activeEl.value : null;
+
+    _origApplyPrefsSafeInput();
+
+    const pNameEl = document.getElementById('p-name');
+    if (pNameEl) {
+      if (isEditingName && typedDraft !== null) {
+        pNameEl.value = typedDraft;
+      } else if (window._draftInputValues['p-name'] !== undefined && window._draftInputValues['p-name'] !== '') {
+        pNameEl.value = window._draftInputValues['p-name'];
+      }
+    }
+  };
+
+  // 3. GMコンソールやキャラ作成画面で別タブ・別場所へ移動しても、入力した名前・数値を復元キープ
+  const _origRenderGmKeepDraft = renderGmConsole;
+  renderGmConsole = function() {
+    // 再描画前に今画面にある入力欄の値をすべて退避
+    const gmBody = document.getElementById('gm-body');
+    if (gmBody) {
+      gmBody.querySelectorAll('input, select').forEach(el => {
+        if (el.id) window._draftInputValues[el.id] = el.value;
+      });
+    }
+
+    _origRenderGmKeepDraft();
+
+    // 再描画後、退避していた入力値があればそのまま復元する（編集モード新規オープン時は除く）
+    if (gmBody && !window._editingGmCharId && !window._editingGmSkinId) {
+      gmBody.querySelectorAll('input').forEach(el => {
+        if (el.id && window._draftInputValues[el.id] !== undefined && el.type !== 'color') {
+          el.value = window._draftInputValues[el.id];
+        }
+      });
+    }
+  };
+
+  // 4. スマホのキーボード開閉（高さだけ変わる resize）で画面がリセット・ガタつくのを防止
+  let lastInnerW = window.innerWidth;
+  const _origFitScreenSafe = fitScreen;
+  fitScreen = function() {
+    const activeTag = document.activeElement ? document.activeElement.tagName : '';
+    // 文字入力中にキーボードが出ただけのときは、キャンバス再計算をスキップしてタブ落ちを防ぐ
+    if (!play && (activeTag === 'INPUT' || activeTag === 'TEXTAREA')) {
+      return;
+    }
+    lastInnerW = window.innerWidth;
+    _origFitScreenSafe();
+  };
+
+  // 5. 万が一ブラウザが再起動しても「初期データ(トロ0・3体)」で既存の進行データを絶対に上書きしないガード
+  const _origSaveGuard181 = save;
+  save = function() {
+    try {
+      const existingRaw = localStorage.getItem('mbSv3_backup') || localStorage.getItem('mbSv3');
+      if (existingRaw) {
+        const oldSv = JSON.parse(existingRaw);
+        const oldUnlCnt = Array.isArray(oldSv.unlocked) ? oldSv.unlocked.length : 0;
+        const curUnlCnt = Array.isArray(sv.unlocked) ? sv.unlocked.length : 0;
+        // 既存データに4体以上キャラがいて、今のメモリが初期3体かつトロ0にリセットされていたら上書きせず復元する！
+        if (oldUnlCnt >= 4 && curUnlCnt <= 3 && (sv.t || 0) === 0 && (oldSv.t || 0) > 0) {
+          sv = Object.assign(sv, oldSv);
+          if (sv.my) Object.assign(C, sv.my);
+          if (sv.gmCustomSkins) Object.assign(skins, sv.gmCustomSkins);
+        }
+      }
+    } catch (e) {}
+    _origSaveGuard181();
+  };
+
+  // 6. バージョンを v18.1 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v18.1';
+  const v18_1Items = new Array(
+    '✍️【入力中の文字消失＆リセット防止】プレイヤー名やキャラ名・スキン名などを入力中に画面再描画や別タブ移動をしても、入力した文字が消えず保持されるよう修正！',
+    '🛡️【入力中の突然の再起動・初期化バグ修正】スマホのキーボード開閉時の負荷と初期データ誤上書きを完全にブロックし、途中で最初からに戻る不具合を解消！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' ✍️ 入力文字キープ＆再起動初期化バグ完全修正版',
+      date: 'NEW',
+      items: v18_1Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
