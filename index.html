@@ -29694,6 +29694,478 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v17.5 1️⃣ ショップ商品の「1回きり購入限定（SOLD OUT）」設定機能 ▼
+// =========================================================
+(function applyUpdateV17_5_OneTimeShopLimit() {
+  if (!sv.shopOneTimeMap || typeof sv.shopOneTimeMap !== 'object') sv.shopOneTimeMap = {};
+  if (!sv.shopBoughtOnce || typeof sv.shopBoughtOnce !== 'object') sv.shopBoughtOnce = {};
+
+  // 1. 既存・新規商品の「1回きり限定」フラグ切り替え関数
+  window.gmToggleShopOneTime = function(id) {
+    if (!sv.shopOneTimeMap) sv.shopOneTimeMap = {};
+    sv.shopOneTimeMap[id] = !sv.shopOneTimeMap[id];
+
+    // 自作コイン商品・エメラルド商品配列内のオブジェクトにも直接反映
+    if (Array.isArray(sv.customShopItems)) {
+      const it = sv.customShopItems.find(x => x.id === id);
+      if (it) it.oneTime = !!sv.shopOneTimeMap[id];
+    }
+    if (Array.isArray(sv.gmEmShopItems)) {
+      const it = sv.gmEmShopItems.find(x => x.id === id);
+      if (it) it.oneTime = !!sv.shopOneTimeMap[id];
+    }
+
+    save();
+    renderGmConsole();
+  };
+
+  // 2. GMコンソールの「🛒 ショップ編集」＆「🎁 コード化＆出品」に回数制限プルダウンを追加
+  const _origRenderGmOneTime = renderGmConsole;
+  renderGmConsole = function() {
+    _origRenderGmOneTime();
+    const body = document.getElementById('gm-body');
+    if (!body) return;
+
+    // (A) 「🛒 ショップ編集」タブの追加フォーム＆一覧に1回限定切替を追加
+    if (window._gmTab === 'shop') {
+      const addBtn = Array.from(body.querySelectorAll('button')).find(b => b.textContent.includes('ショップ追加'));
+      if (addBtn && !document.getElementById('gm-sh-onetime')) {
+        addBtn.insertAdjacentHTML('beforebegin',
+          `<select id="gm-sh-onetime" style="padding:4px;border-radius:5px;font-weight:bold;background:#1e293b;color:#fde047;">` +
+            `<option value="0">♾️ 何回でも可</option>` +
+            `<option value="1">1️⃣ 1回きり限定</option>` +
+          `</select> `
+        );
+      }
+
+      // 既存の全商品行に「1回限定 / 無制限」切替ボタンを挿入
+      body.querySelectorAll('div').forEach(row => {
+        const delBtn = Array.from(row.querySelectorAll('button')).find(b => {
+          const oc = b.getAttribute('onclick') || '';
+          return oc.includes('gmRemoveCustomShopItem') || oc.includes('gmToggleShopHide');
+        });
+        if (!delBtn || row.innerHTML.includes('gmToggleShopOneTime')) return;
+
+        const oc = delBtn.getAttribute('onclick') || '';
+        const m = oc.match(/'([^']+)'/);
+        if (m && m[1]) {
+          const id = m[1];
+          const isOne = !!(sv.shopOneTimeMap && sv.shopOneTimeMap[id]);
+          delBtn.insertAdjacentHTML('beforebegin',
+            `<button class="sm" style="background:${isOne ? '#f59e0b;color:#000' : '#475569;color:#fff'};margin:0;padding:2px 6px;font-size:10px;" onclick="gmToggleShopOneTime('${id}')">${isOne ? '1️⃣1回限定' : '♾️無制限'}</button>`
+          );
+        }
+      });
+    }
+
+    // (B) 「🎨 作成＆配布」＞「🎁 コード化＆出品」タブのショップ出品欄にも回数制限プルダウンを追加
+    if (window._gmTab === 'creator' && window._gmCreateSub === 'dist') {
+      const pubShopBtn = Array.from(body.querySelectorAll('button')).find(b => b.textContent.includes('ショップに追加'));
+      if (pubShopBtn && !document.getElementById('gmd-onetime')) {
+        pubShopBtn.insertAdjacentHTML('beforebegin',
+          `<select id="gmd-onetime" style="padding:3px;border-radius:4px;background:#0f172a;color:#fde047;">` +
+            `<option value="0">♾️ 何回でも</option>` +
+            `<option value="1">1️⃣ 1回きり限定</option>` +
+          `</select> `
+        );
+      }
+    }
+  };
+
+  // 3. 商品追加関数（gmAddShopItem / gmPublishToShop）で「1回きり限定」設定を保存
+  const _origGmAddShopOneTime = gmAddShopItem;
+  gmAddShopItem = function() {
+    const isOne = (document.getElementById('gm-sh-onetime') || {}).value === '1';
+    const prevCustomLen = Array.isArray(sv.customShopItems) ? sv.customShopItems.length : 0;
+    _origGmAddShopOneTime();
+
+    if (Array.isArray(sv.customShopItems) && sv.customShopItems.length > prevCustomLen) {
+      const added = sv.customShopItems.at(-1);
+      if (added) {
+        added.oneTime = isOne;
+        if (!sv.shopOneTimeMap) sv.shopOneTimeMap = {};
+        sv.shopOneTimeMap[added.id] = isOne;
+        save();
+        renderGmConsole();
+      }
+    }
+  };
+
+  const _origGmPubShopOneTime = gmPublishToShop;
+  gmPublishToShop = function() {
+    const isOne = (document.getElementById('gmd-onetime') || {}).value === '1';
+    const pay = (document.getElementById('gmd-pay') || {}).value || 'cn';
+    const prevEmLen = Array.isArray(sv.gmEmShopItems) ? sv.gmEmShopItems.length : 0;
+    const prevCnLen = Array.isArray(sv.customShopItems) ? sv.customShopItems.length : 0;
+
+    _origGmPubShopOneTime();
+
+    if (!sv.shopOneTimeMap) sv.shopOneTimeMap = {};
+    if (pay === 'em' && Array.isArray(sv.gmEmShopItems) && sv.gmEmShopItems.length > prevEmLen) {
+      const added = sv.gmEmShopItems.at(-1);
+      if (added) { added.oneTime = isOne; sv.shopOneTimeMap[added.id] = isOne; save(); }
+    } else if (Array.isArray(sv.customShopItems) && sv.customShopItems.length > prevCnLen) {
+      const added = sv.customShopItems.at(-1);
+      if (added) { added.oneTime = isOne; sv.shopOneTimeMap[added.id] = isOne; save(); }
+    }
+  };
+
+  // 4. ショップ画面（openShop）＆ エメラルド商品購入で「1回きり限定」の売り切れ表示と再購入防止を適用
+  const _origBuyGmEmOneTime = buyGmEmeraldShopItem;
+  buyGmEmeraldShopItem = function(idx) {
+    const list = sv.gmEmShopItems || new Array();
+    const it = list.at(idx);
+    if (!it) return;
+    const isOne = !!(it.oneTime || (sv.shopOneTimeMap && sv.shopOneTimeMap[it.id]));
+    if (isOne && sv.shopBoughtOnce && sv.shopBoughtOnce[it.id]) {
+      alert('この商品は【1回きり限定】のためすでに購入済みです！');
+      return;
+    }
+    const prevEm = sv.emerald || 0;
+    _origBuyGmEmOneTime(idx);
+    if ((sv.emerald || 0) < prevEm && isOne) {
+      if (!sv.shopBoughtOnce) sv.shopBoughtOnce = {};
+      sv.shopBoughtOnce[it.id] = true;
+      save();
+      openShop();
+    }
+  };
+
+  const _origOpenShopOneTime = openShop;
+  openShop = function() {
+    if (!sv.shopOneTimeMap) sv.shopOneTimeMap = {};
+    if (!sv.shopBoughtOnce) sv.shopBoughtOnce = {};
+
+    // コイン商品の fn をラップし、1回限定商品の購入済み記録＆ブロックを行う
+    if (typeof shopItems !== 'undefined' && Array.isArray(shopItems)) {
+      shopItems.forEach(it => {
+        if (!it || it._oneTimeWrapped) return;
+        it._oneTimeWrapped = true;
+        const origFn = it.fn;
+        it.fn = function() {
+          const isOne = !!(it.oneTime || (sv.shopOneTimeMap && sv.shopOneTimeMap[it.id]));
+          if (isOne && sv.shopBoughtOnce && sv.shopBoughtOnce[it.id]) {
+            alert('この商品は【1回きり限定】のためすでに購入済みです！');
+            return;
+          }
+          if (typeof origFn === 'function') origFn();
+          if (isOne) {
+            if (!sv.shopBoughtOnce) sv.shopBoughtOnce = {};
+            sv.shopBoughtOnce[it.id] = true;
+          }
+        };
+      });
+    }
+
+    _origOpenShopOneTime();
+
+    const sl = document.getElementById('shop-list');
+    if (!sl) return;
+
+    // 1. エメラルド商品のボタンを「1回限定 / ✔購入済」へ書き換え
+    if (Array.isArray(sv.gmEmShopItems)) {
+      sv.gmEmShopItems.forEach((it, idx) => {
+        const isOne = !!(it.oneTime || sv.shopOneTimeMap[it.id]);
+        if (!isOne) return;
+        const bought = !!sv.shopBoughtOnce[it.id];
+        const btn = sl.querySelector(`button[onclick="buyGmEmeraldShopItem(${idx})"]`);
+        if (btn) {
+          if (bought) {
+            btn.textContent = '✔購入済(1回限定)';
+            btn.style.background = '#576574';
+            btn.style.color = '#fff';
+            btn.onclick = function() { alert('この商品は【1回きり限定】のためすでに購入済みです！'); };
+          } else {
+            btn.textContent = `💚${it.cost} (1回限定)`;
+          }
+        }
+      });
+    }
+
+    // 2. コイン商品カードのボタンを「1回限定 / ✔購入済」へ書き換え
+    if (typeof shopItems !== 'undefined' && Array.isArray(shopItems)) {
+      Array.from(sl.children).forEach(card => {
+        const titleDiv = card.firstElementChild;
+        const btn = card.querySelector('button');
+        if (!titleDiv || !btn) return;
+        const itemName = (titleDiv.textContent || '').trim();
+        const matched = shopItems.find(x => x && x.n === itemName);
+        if (!matched) return;
+
+        const isOne = !!(matched.oneTime || sv.shopOneTimeMap[matched.id]);
+        if (!isOne) return;
+        const bought = !!sv.shopBoughtOnce[matched.id];
+        if (bought) {
+          btn.textContent = '✔購入済(1回限定)';
+          btn.className = 'opt sel';
+          btn.style.background = '#576574';
+          btn.style.color = '#fff';
+          btn.onclick = function() { alert('この商品は【1回きり限定】のためすでに購入済みです！'); };
+        } else if (!btn.textContent.includes('所持済') && !btn.textContent.includes('装備')) {
+          btn.textContent = `🪙${matched.cost} (1回限定)`;
+        }
+      });
+    }
+  };
+
+  // 5. バージョンを v17.5 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v17.5';
+  const v17_5Items = new Array(
+    '1️⃣【ショップ商品の「1回きり購入限定」設定】GMパネルの「🛒 ショップ編集」および「🎁 コード化＆出品」から、商品を「1回きり限定（SOLD OUT）」に設定できるようになりました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 1️⃣ ショップ「1回きり限定（SOLD OUT）」設定機能追加',
+      date: 'NEW',
+      items: v17_5Items
+    });
+  }
+})();
+// =========================================================
+// ▼ v17.6 🛡️ 開発者共有データの消去防止・軽量圧縮・3サーバー多重保存 ▼
+// =========================================================
+(function applyUpdateV17_6_SafeMultiBrokerSync() {
+  const MASTER_TOPIC = 'minibrawl/global_gm_master_v3';
+  const myDevNodeId = 'dev_' + Math.random().toString(36).slice(2, 9);
+  const brokerUrls = new Array(
+    'wss://' + 'broker.emqx.io' + ':8084/mqtt',
+    'wss://' + 'broker.' + 'hivemq.' + 'com' + ':8884/mqtt',
+    'wss://' + 'test.mosquitto.org' + ':8081'
+  );
+
+  // 起動直後は「サーバーから最新を受信するまで上書き配信を禁止」するロック
+  window._gmInitialSyncDone = false;
+  window._lastMasterSeq = Number(localStorage.getItem('mbGmSeq') || '0');
+  setTimeout(() => { window._gmInitialSyncDone = true; }, 4500);
+
+  // 1. お絵描き画像（data:image）を通信サーバーで確実に通る軽量サイズに圧縮する
+  function compressDataUrlSync(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) return dataUrl;
+    if (dataUrl.length < 9000) return dataUrl;
+    try {
+      const img = window._v169ImgCache && window._v169ImgCache[dataUrl];
+      if (img && img.complete && img.naturalWidth > 0) {
+        const cnv = document.createElement('canvas');
+        cnv.width = 64; cnv.height = 64;
+        cnv.getContext('2d').drawImage(img, 0, 0, 64, 64);
+        return cnv.toDataURL('image/png');
+      }
+    } catch (e) {}
+    return dataUrl;
+  }
+
+  function compactArtPack(pack) {
+    if (!pack || typeof pack !== 'object') return pack;
+    const out = {};
+    new Array('body', 'atk', 'kill', 'respawn').forEach(k => {
+      if (pack[k]) out[k] = compressDataUrlSync(pack[k]);
+    });
+    return out;
+  }
+
+  // 2. 開発者全員の共通マスターデータを生成（1回きり設定・削除状態・軽量化画像含む）
+  function createMasterPayloadV176() {
+    if (!sv || typeof sv !== 'object') return null;
+    const nextSeq = Math.max(Date.now(), (window._lastMasterSeq || 0) + 1);
+    window._lastMasterSeq = nextSeq;
+    try { localStorage.setItem('mbGmSeq', String(nextSeq)); } catch (e) {}
+
+    const cleanSkins = {};
+    Object.keys(sv.gmCustomSkins || {}).forEach(skId => {
+      const s = sv.gmCustomSkins[skId];
+      if (s) {
+        cleanSkins[skId] = Object.assign({}, s, s.customArt ? { customArt: compactArtPack(s.customArt) } : {});
+      }
+    });
+
+    const cleanChars = {};
+    Object.keys(sv.my || {}).forEach(cId => {
+      const c = sv.my[cId];
+      if (c) {
+        cleanChars[cId] = Object.assign({}, c, c.customArt ? { customArt: compactArtPack(c.customArt) } : {});
+      }
+    });
+
+    const cleanIcons = (Array.isArray(sv.gmCustomIcons) ? sv.gmCustomIcons : new Array()).map(ic => compressDataUrlSync(ic));
+
+    return {
+      sender: myDevNodeId,
+      seq: nextSeq,
+      customCodes: sv.customCodes || {},
+      customShopItems: Array.isArray(sv.customShopItems) ? sv.customShopItems : new Array(),
+      gmEmShopItems: Array.isArray(sv.gmEmShopItems) ? sv.gmEmShopItems : new Array(),
+      hiddenShopIds: Array.isArray(sv.hiddenShopIds) ? sv.hiddenShopIds : new Array(),
+      shopPriceMap: sv.shopPriceMap || {},
+      shopOneTimeMap: sv.shopOneTimeMap || {},
+      gmCustomSkins: cleanSkins,
+      gmCustomIcons: cleanIcons,
+      myChars: cleanChars
+    };
+  }
+
+  // 3. 受信した最新マスターデータを自分の端末へ安全に適用（削除された項目も正確に同期）
+  let isApplyingV176 = false;
+  function receiveMasterPayloadV176(data) {
+    if (!data || typeof data !== 'object' || !sv) return;
+    if (data.sender === myDevNodeId) return;
+    const seq = Number(data.seq || 0);
+    if (seq > 0 && seq < (window._lastMasterSeq || 0)) return;
+
+    isApplyingV176 = true;
+    try {
+      if (seq > 0) {
+        window._lastMasterSeq = seq;
+        try { localStorage.setItem('mbGmSeq', String(seq)); } catch (e) {}
+      }
+      window._gmInitialSyncDone = true;
+
+      if (data.customCodes && typeof data.customCodes === 'object') {
+        sv.customCodes = Object.assign({}, data.customCodes);
+      }
+      if (Array.isArray(data.customShopItems)) {
+        sv.customShopItems = data.customShopItems.slice();
+      }
+      if (Array.isArray(data.gmEmShopItems)) {
+        sv.gmEmShopItems = data.gmEmShopItems.slice();
+      }
+      if (Array.isArray(data.hiddenShopIds)) {
+        sv.hiddenShopIds = data.hiddenShopIds.slice();
+      }
+      if (data.shopPriceMap && typeof data.shopPriceMap === 'object') {
+        sv.shopPriceMap = Object.assign({}, data.shopPriceMap);
+        if (typeof shopItems !== 'undefined' && Array.isArray(shopItems)) {
+          shopItems.forEach(it => {
+            if (sv.shopPriceMap[it.id] !== undefined) it.cost = sv.shopPriceMap[it.id];
+          });
+        }
+      }
+      if (data.shopOneTimeMap && typeof data.shopOneTimeMap === 'object') {
+        sv.shopOneTimeMap = Object.assign({}, data.shopOneTimeMap);
+      }
+      if (data.gmCustomSkins && typeof data.gmCustomSkins === 'object') {
+        Object.keys(sv.gmCustomSkins || {}).forEach(oldSk => {
+          if (!data.gmCustomSkins[oldSk]) delete skins[oldSk];
+        });
+        sv.gmCustomSkins = Object.assign({}, data.gmCustomSkins);
+        Object.keys(sv.gmCustomSkins).forEach(skId => {
+          if (sv.gmCustomSkins[skId]) skins[skId] = Object.assign({}, sv.gmCustomSkins[skId]);
+        });
+      }
+      if (Array.isArray(data.gmCustomIcons)) {
+        sv.gmCustomIcons = data.gmCustomIcons.slice();
+      }
+      if (data.myChars && typeof data.myChars === 'object') {
+        Object.keys(sv.my || {}).forEach(oldCh => {
+          if (!data.myChars[oldCh]) delete C[oldCh];
+        });
+        sv.my = Object.assign({}, data.myChars);
+        Object.keys(sv.my).forEach(cId => {
+          if (sv.my[cId]) C[cId] = Object.assign({}, sv.my[cId]);
+        });
+      }
+
+      try { localStorage.setItem('mbSv3', JSON.stringify(sv)); } catch (e) {}
+
+      const sShop = document.getElementById('s-shop');
+      if (sShop && sShop.classList.contains('on') && typeof openShop === 'function') openShop();
+      const sGm = document.getElementById('s-gm');
+      if (sGm && sGm.classList.contains('on') && typeof renderGmConsole === 'function') renderGmConsole();
+    } finally {
+      isApplyingV176 = false;
+    }
+  }
+
+  // 4. 3つのMQTTサーバーへ同時に retain 配信（1つが混雑していても絶対に消えない）
+  window.publishGmChangesToAllPlayers = function(showAlert = false) {
+    if (!sv || !sv.gmUnlocked) return;
+    const payload = createMasterPayloadV176();
+    if (!payload) return;
+    const jsonStr = JSON.stringify(payload);
+
+    let sentOk = 0;
+    brokerUrls.forEach(url => {
+      if (typeof mqtt === 'undefined') return;
+      try {
+        const cl = mqtt.connect(url, { connectTimeout: 4500 });
+        cl.on('connect', () => {
+          cl.publish(MASTER_TOPIC, jsonStr, { retain: true }, () => {
+            sentOk++;
+            if (showAlert && sentOk === 1) {
+              alert('👑 開発者全員＆全プレイヤーへ最新データを保存・配信しました！\n（他の開発者が開いても消えずにそのまま反映されます）');
+            }
+            setTimeout(() => { try { cl.end(true); } catch (e) {} }, 500);
+          });
+        });
+        cl.on('error', () => { try { cl.end(true); } catch (e) {} });
+      } catch (e) {}
+    });
+  };
+
+  // 5. 起動時に3サーバーから最新マスターデータを受信する常駐リスナー
+  function connectAllMasterBrokers() {
+    if (typeof mqtt === 'undefined') {
+      setTimeout(connectAllMasterBrokers, 1000);
+      return;
+    }
+    brokerUrls.forEach(url => {
+      try {
+        const subCl = mqtt.connect(url, { connectTimeout: 5000 });
+        subCl.on('connect', () => {
+          subCl.subscribe(MASTER_TOPIC);
+        });
+        subCl.on('message', (tpc, msgBuf) => {
+          if (tpc === MASTER_TOPIC) {
+            try {
+              const parsed = JSON.parse(msgBuf.toString());
+              receiveMasterPayloadV176(parsed);
+            } catch (e) {}
+          }
+        });
+        subCl.on('error', () => { try { subCl.end(true); } catch (e) {} });
+      } catch (e) {}
+    });
+  }
+  setTimeout(connectAllMasterBrokers, 300);
+
+  // 6. 初期受信完了後に開発者が変更を行ったときのみ自動配信
+  const _origSaveV17_6 = save;
+  save = function() {
+    _origSaveV17_6();
+    if (!isApplyingV176 && window._gmInitialSyncDone && sv && sv.gmUnlocked) {
+      clearTimeout(window._gmV176PubTimer);
+      window._gmV176PubTimer = setTimeout(() => {
+        window.publishGmChangesToAllPlayers(false);
+      }, 450);
+    }
+  };
+
+  // 7. バージョンを v17.6 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v17.6';
+  const v17_6Items = new Array(
+    '🛡️【開発者共有データの消去防止・3サーバー多重保存】他の開発者がアプリを開いた際に古いデータで上書き消去される不具合を修正し、3つのクラウドサーバーへ自動多重保存するよう強化しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 🛡️ 開発者共有データ消去防止＆3サーバー多重同期パッチ',
+      date: 'NEW',
+      items: v17_6Items
+    });
+  }
+})();
+
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
