@@ -29250,6 +29250,125 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v17.3 ↩️ お絵描き「1手戻す（アンドゥ）」スマホ＆PC完全対応修正 ▼
+// =========================================================
+(function applyUpdateV17_3_FixUndoTouchAndMouse() {
+  window._gmUndoStack = window._gmUndoStack || new Array();
+
+  // 1. 履歴保存＆ボタンの残り回数バッジ更新ヘルパー
+  function updateUndoBtnCount() {
+    const btn = document.getElementById('btn-gm-undo');
+    if (btn) {
+      const cnt = Array.isArray(window._gmUndoStack) ? window._gmUndoStack.length : 0;
+      btn.textContent = `↩️1手戻す(${cnt})`;
+      btn.style.opacity = cnt > 0 ? '1' : '0.55';
+    }
+  }
+
+  window.pushGmUndoSnapshot = function() {
+    const pcv = document.getElementById('gm-paint-cv');
+    if (!pcv) return;
+    if (!Array.isArray(window._gmUndoStack)) window._gmUndoStack = new Array();
+    if (window._gmUndoStack.length >= 20) window._gmUndoStack.shift();
+    window._gmUndoStack.push(pcv.toDataURL('image/png'));
+    updateUndoBtnCount();
+  };
+
+  // 2. 「↩️ 1手戻す」実行関数（スマホ・PC共通）
+  window.undoGmPaint = function() {
+    const pcv = document.getElementById('gm-paint-cv');
+    if (!pcv || !Array.isArray(window._gmUndoStack) || window._gmUndoStack.length === 0) return;
+
+    const prevUrl = window._gmUndoStack.pop();
+    updateUndoBtnCount();
+
+    const pctx = pcv.getContext('2d');
+    pctx.clearRect(0, 0, 128, 128);
+    if (prevUrl) {
+      const img = new Image();
+      img.onload = function() {
+        pctx.clearRect(0, 0, 128, 128);
+        pctx.drawImage(img, 0, 0, 128, 128);
+        if (window._gmDrawBuffers && window._gmActiveLayer) {
+          window._gmDrawBuffers[window._gmActiveLayer] = pcv.toDataURL('image/png');
+        }
+      };
+      img.src = prevUrl;
+    } else if (window._gmDrawBuffers && window._gmActiveLayer) {
+      window._gmDrawBuffers[window._gmActiveLayer] = '';
+    }
+  };
+
+  // 3. お絵描き画面が開かれたとき、touchstart と mousedown の両方で確実に履歴を積む
+  const _origRenderGmUndo173 = renderGmConsole;
+  renderGmConsole = function() {
+    _origRenderGmUndo173();
+    if (window._gmTab !== 'creator' || window._gmCreateSub !== 'draw') return;
+
+    const body = document.getElementById('gm-body');
+    if (!body) return;
+
+    // ボタンにIDを付与して確実な onclick を再設定
+    const undoBtn = Array.from(body.querySelectorAll('button')).find(b => b.textContent.includes('1手戻す'));
+    if (undoBtn) {
+      undoBtn.id = 'btn-gm-undo';
+      undoBtn.onclick = function() { window.undoGmPaint(); };
+      updateUndoBtnCount();
+    }
+
+    const pcv = document.getElementById('gm-paint-cv');
+    if (pcv && !pcv.dataset.undoV173Bound) {
+      pcv.dataset.undoV173Bound = '1';
+
+      // スマホで指が触れた瞬間に「描く前の状態」を履歴に保存
+      pcv.addEventListener('touchstart', function() {
+        if (!window._gmEyedropperMode) {
+          window.pushGmUndoSnapshot();
+        }
+      }, { capture: true, passive: true });
+
+      // PCでマウスを押した瞬間に「描く前の状態」を履歴に保存
+      pcv.addEventListener('mousedown', function() {
+        if (!window._gmEyedropperMode) {
+          window.pushGmUndoSnapshot();
+        }
+      }, true);
+    }
+  };
+
+  // レイヤー切り替え時や全消去時は履歴スタックをリセット
+  const _origSwitchLayerUndo = switchGmDrawLayer;
+  switchGmDrawLayer = function(layerId) {
+    window._gmUndoStack = new Array();
+    _origSwitchLayerUndo(layerId);
+  };
+
+  const _origClearCanvasUndo = clearGmPaintCanvas;
+  clearGmPaintCanvas = function() {
+    window.pushGmUndoSnapshot(); // 全消去も「1手戻す」で復活できるようにする！
+    _origClearCanvasUndo();
+  };
+
+  // 4. バージョンを v17.3 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v17.3';
+  const v17_3Items = new Array(
+    '↩️【お絵描き「1手戻す（アンドゥ）」のスマホ＆PC完全対応】タッチ操作（スマホ・タブレット）でも描き始める前の履歴を自動保存するよう修正し、いつでも1手前の状態へ戻せるように改善しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' ↩️ お絵描き「1手戻す」スマホ＆PC完全対応修正版',
+      date: 'NEW',
+      items: v17_3Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
