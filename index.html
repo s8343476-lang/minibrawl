@@ -31171,6 +31171,64 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v18.3 📱 スマホクリア（リザルト）画面の縦スクロール完全対応 ▼
+// =========================================================
+(function applyUpdateV18_3_ResultScreenScroll() {
+  const resScrollStyle = document.createElement('style');
+  resScrollStyle.textContent = `
+    #msg {
+      max-height: 86dvh !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch !important;
+      overscroll-behavior: contain !important;
+      touch-action: pan-y !important;
+      padding: 12px !important;
+    }
+    #msg button {
+      touch-action: manipulation !important;
+    }
+  `;
+  document.head.appendChild(resScrollStyle);
+
+  // リザルト画面上でのタッチスワイプがキャンバス側の無効化処理に吸われないよう保護
+  const msgEl = document.getElementById('msg');
+  if (msgEl && !msgEl.dataset.v183ScrollBound) {
+    msgEl.dataset.v183ScrollBound = '1';
+    msgEl.addEventListener('touchstart', function(e) {
+      e.stopPropagation();
+    }, { passive: true });
+    msgEl.addEventListener('touchmove', function(e) {
+      e.stopPropagation();
+    }, { passive: true });
+  }
+
+  // リザルト表示時に必ず一番上から表示されるようスクロール位置を初期化
+  const _origEndScrollTop183 = end;
+  end = function(txt, rank) {
+    _origEndScrollTop183(txt, rank);
+    if (msg) msg.scrollTop = 0;
+  };
+
+  // バージョンを v18.3 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v18.3';
+  const v18_3Items = new Array(
+    '📱【スマホクリア（リザルト）画面のスクロール対応】バトル終了後のリザルト画面で、チーム戦績や詳細スタッツ比較を開いた際もスマホで指スワイプして上下スクロールできるよう修正しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 📱 スマホクリア（リザルト）画面スクロール対応',
+      date: 'NEW',
+      items: v18_3Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
