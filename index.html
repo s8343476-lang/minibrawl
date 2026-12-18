@@ -29055,6 +29055,201 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v17.2 👑 開発者全員共通リアルタイム双方向同期（作成・編集・削除完全共有） ▼
+// =========================================================
+(function applyUpdateV17_2_SharedDeveloperSync() {
+  const GM_SHARED_TOPIC = 'minibrawl/global_gm_master_v2';
+  const myDevInstanceId = 'dev_' + Math.random().toString(36).slice(2, 9);
+  let sharedGmClient = null;
+  window._lastAppliedGmTs = window._lastAppliedGmTs || 0;
+
+  // 1. 開発者全員で共通管理するマスターデータを構築（削除結果もそのまま反映される完全スナップショット）
+  function buildMasterGmSnapshot() {
+    if (!sv || typeof sv !== 'object') return null;
+    const nowTs = Date.now();
+    window._lastAppliedGmTs = nowTs;
+    return {
+      sender: myDevInstanceId,
+      ts: nowTs,
+      customCodes: sv.customCodes || {},
+      customShopItems: Array.isArray(sv.customShopItems) ? sv.customShopItems : new Array(),
+      gmEmShopItems: Array.isArray(sv.gmEmShopItems) ? sv.gmEmShopItems : new Array(),
+      hiddenShopIds: Array.isArray(sv.hiddenShopIds) ? sv.hiddenShopIds : new Array(),
+      shopPriceMap: sv.shopPriceMap || {},
+      gmCustomSkins: sv.gmCustomSkins || {},
+      gmCustomIcons: Array.isArray(sv.gmCustomIcons) ? sv.gmCustomIcons : new Array(),
+      myChars: sv.my || {}
+    };
+  }
+
+  // 2. 他の開発者が更新したマスターデータを自分の端末（開発者・一般プレイヤー共通）へ完全同期
+  function applyMasterGmSnapshot(data) {
+    if (!data || typeof data !== 'object' || !sv) return;
+    if (data.sender === myDevInstanceId) return; // 自分が今送ったパケットの跳ね返りは無視
+    if (typeof data.ts === 'number' && data.ts <= (window._lastAppliedGmTs || 0)) return;
+    if (typeof data.ts === 'number') window._lastAppliedGmTs = data.ts;
+
+    // 最新のマスター状態で上書き同期（削除されたコード・商品・キャラ・スキンも全員から消える）
+    if (data.customCodes && typeof data.customCodes === 'object') {
+      sv.customCodes = Object.assign({}, data.customCodes);
+    }
+    if (Array.isArray(data.customShopItems)) {
+      sv.customShopItems = data.customShopItems.slice();
+    }
+    if (Array.isArray(data.gmEmShopItems)) {
+      sv.gmEmShopItems = data.gmEmShopItems.slice();
+    }
+    if (Array.isArray(data.hiddenShopIds)) {
+      sv.hiddenShopIds = data.hiddenShopIds.slice();
+    }
+    if (data.shopPriceMap && typeof data.shopPriceMap === 'object') {
+      sv.shopPriceMap = Object.assign({}, data.shopPriceMap);
+      if (typeof shopItems !== 'undefined' && Array.isArray(shopItems)) {
+        shopItems.forEach(it => {
+          if (sv.shopPriceMap[it.id] !== undefined) it.cost = sv.shopPriceMap[it.id];
+        });
+      }
+    }
+    if (data.gmCustomSkins && typeof data.gmCustomSkins === 'object') {
+      // 古い自作スキンを辞書から一旦整理して最新と同期
+      Object.keys(sv.gmCustomSkins || {}).forEach(oldSk => {
+        if (!data.gmCustomSkins[oldSk]) delete skins[oldSk];
+      });
+      sv.gmCustomSkins = Object.assign({}, data.gmCustomSkins);
+      Object.keys(sv.gmCustomSkins).forEach(skId => {
+        if (sv.gmCustomSkins[skId]) skins[skId] = Object.assign({}, sv.gmCustomSkins[skId]);
+      });
+    }
+    if (Array.isArray(data.gmCustomIcons)) {
+      sv.gmCustomIcons = data.gmCustomIcons.slice();
+    }
+    if (data.myChars && typeof data.myChars === 'object') {
+      Object.keys(sv.my || {}).forEach(oldCh => {
+        if (!data.myChars[oldCh]) delete C[oldCh];
+      });
+      sv.my = Object.assign({}, data.myChars);
+      Object.keys(sv.my).forEach(cId => {
+        if (sv.my[cId]) C[cId] = Object.assign({}, sv.my[cId]);
+      });
+    }
+
+    try { localStorage.setItem('mbSv3', JSON.stringify(sv)); } catch (e) {}
+
+    // ショップ画面またはGMコンソールを開いている最中なら即座に最新表示へ再描画
+    const sShop = document.getElementById('s-shop');
+    if (sShop && sShop.classList.contains('on') && typeof openShop === 'function') {
+      openShop();
+    }
+    const sGm = document.getElementById('s-gm');
+    if (sGm && sGm.classList.contains('on') && typeof renderGmConsole === 'function') {
+      renderGmConsole();
+    }
+  }
+
+  // 3. 開発者全員＆全プレイヤーへの共通配信関数
+  window.publishGmChangesToAllPlayers = function(showAlert = false) {
+    if (!sv || !sv.gmUnlocked) return;
+    const snap = buildMasterGmSnapshot();
+    if (!snap) return;
+    const jsonStr = JSON.stringify(snap);
+
+    const doPub = (cObj) => {
+      if (cObj && cObj.connected) {
+        cObj.publish(GM_SHARED_TOPIC, jsonStr, { retain: true });
+        if (showAlert) {
+          alert('👑 開発者全員 ＆ 全プレイヤーの端末へ最新データを共通配信しました！');
+        }
+      }
+    };
+
+    if (sharedGmClient && sharedGmClient.connected) {
+      doPub(sharedGmClient);
+    } else if (typeof mqtt !== 'undefined') {
+      const tmp = mqtt.connect('wss://' + 'broker.emqx.io' + ':8084/mqtt', { connectTimeout: 4500 });
+      tmp.on('connect', () => {
+        doPub(tmp);
+        setTimeout(() => { try { tmp.end(true); } catch (e) {} }, 700);
+      });
+    }
+  };
+
+  // 4. 双方向リスナー（開発者同士でも他の開発者の変更・削除を自動受信する）
+  function startSharedGmListener() {
+    if (typeof mqtt === 'undefined') {
+      setTimeout(startSharedGmListener, 1200);
+      return;
+    }
+    if (sharedGmClient && sharedGmClient.connected) return;
+
+    sharedGmClient = mqtt.connect('wss://' + 'broker.emqx.io' + ':8084/mqtt', { connectTimeout: 5000 });
+    sharedGmClient.on('connect', () => {
+      // まずサーバー上の最新マスターデータを受信して、他の開発者の変更を取り込む
+      sharedGmClient.subscribe(GM_SHARED_TOPIC);
+    });
+    sharedGmClient.on('message', (tpc, msgBuf) => {
+      if (tpc === GM_SHARED_TOPIC) {
+        try {
+          const parsed = JSON.parse(msgBuf.toString());
+          applyMasterGmSnapshot(parsed);
+        } catch (e) {}
+      }
+    });
+  }
+  setTimeout(startSharedGmListener, 600);
+
+  // 5. 開発者が何か変更・削除して save() したときは自動配信（受信反映中のループは除外）
+  let isApplyingRemote = false;
+  const _origApplySnapGuard = applyMasterGmSnapshot;
+  applyMasterGmSnapshot = function(data) {
+    isApplyingRemote = true;
+    try {
+      _origApplySnapGuard(data);
+    } finally {
+      isApplyingRemote = false;
+    }
+  };
+
+  const _origSaveV17_2 = save;
+  save = function() {
+    _origSaveV17_2();
+    if (!isApplyingRemote && sv && sv.gmUnlocked) {
+      clearTimeout(window._gmSharedPubTmr);
+      window._gmSharedPubTmr = setTimeout(() => {
+        window.publishGmChangesToAllPlayers(false);
+      }, 350);
+    }
+  };
+
+  // GMコンソール上部の配信ボタン文言を「開発者全員＆全プレイヤーに共通配信」に更新
+  const _origRenderGmV17_2 = renderGmConsole;
+  renderGmConsole = function() {
+    _origRenderGmV17_2();
+    const pushBtn = document.getElementById('btn-gm-cloud-push');
+    if (pushBtn) {
+      pushBtn.textContent = '👑 開発者全員＆全プレイヤーへ共通配信（最新同期）';
+    }
+  };
+
+  // 6. バージョンを v17.2 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v17.2';
+  const v17_2Items = new Array(
+    '👑【開発者全員共通リアルタイム同期】複数の開発者端末・アカウント間で、あいことば作成・ショップ追加/削除・手描きキャラ＆スキンが双方向で自動共有されるようアップグレードしました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 👑 開発者全員共通リアルタイム双方向同期アップデート',
+      date: 'NEW',
+      items: v17_2Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
