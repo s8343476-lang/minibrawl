@@ -28725,6 +28725,201 @@ openEvent = function() {
   };
   applyPrefs();
 })();
+// =========================================================
+// ▼ v17.0 ☁️ 開発者GM変更内容の全プレイヤーリアルタイム同期配信 ▼
+// =========================================================
+(function applyUpdateV17_0_CloudGmSync() {
+  const GM_SYNC_TOPIC = 'minibrawl/global_gm_config_v1';
+  let gmSyncClient = null;
+
+  // 1. 開発者が変更した最新データ（自作コード・ショップ追加/価格/非表示・自作キャラ/スキン）をまとめる
+  function buildGmGlobalPayload() {
+    if (!sv || typeof sv !== 'object') return null;
+    return {
+      ts: Date.now(),
+      customCodes: sv.customCodes || {},
+      customShopItems: sv.customShopItems || new Array(),
+      gmEmShopItems: sv.gmEmShopItems || new Array(),
+      hiddenShopIds: sv.hiddenShopIds || new Array(),
+      shopPriceMap: sv.shopPriceMap || {},
+      gmCustomSkins: sv.gmCustomSkins || {},
+      myChars: sv.my || {}
+    };
+  }
+
+  // 2. 受信した開発者データを自分のゲーム（全プレイヤー端末）に即時適用する
+  function applyReceivedGmPayload(data) {
+    if (!data || typeof data !== 'object' || !sv) return;
+    let changed = false;
+
+    if (data.customCodes && typeof data.customCodes === 'object') {
+      sv.customCodes = Object.assign({}, sv.customCodes || {}, data.customCodes);
+      changed = true;
+    }
+    if (Array.isArray(data.customShopItems)) {
+      if (!Array.isArray(sv.customShopItems)) sv.customShopItems = new Array();
+      data.customShopItems.forEach(item => {
+        if (item && item.id && !sv.customShopItems.some(x => x.id === item.id)) {
+          sv.customShopItems.push(item);
+        }
+      });
+      changed = true;
+    }
+    if (Array.isArray(data.gmEmShopItems)) {
+      if (!Array.isArray(sv.gmEmShopItems)) sv.gmEmShopItems = new Array();
+      data.gmEmShopItems.forEach(item => {
+        if (item && item.id && !sv.gmEmShopItems.some(x => x.id === item.id)) {
+          sv.gmEmShopItems.push(item);
+        }
+      });
+      changed = true;
+    }
+    if (Array.isArray(data.hiddenShopIds)) {
+      sv.hiddenShopIds = Array.from(new Set((sv.hiddenShopIds || new Array()).concat(data.hiddenShopIds)));
+      changed = true;
+    }
+    if (data.shopPriceMap && typeof data.shopPriceMap === 'object') {
+      sv.shopPriceMap = Object.assign({}, sv.shopPriceMap || {}, data.shopPriceMap);
+      if (typeof shopItems !== 'undefined' && Array.isArray(shopItems)) {
+        shopItems.forEach(it => {
+          if (sv.shopPriceMap[it.id] !== undefined) it.cost = sv.shopPriceMap[it.id];
+        });
+      }
+      changed = true;
+    }
+    if (data.gmCustomSkins && typeof data.gmCustomSkins === 'object') {
+      if (!sv.gmCustomSkins) sv.gmCustomSkins = {};
+      Object.keys(data.gmCustomSkins).forEach(skId => {
+        const s = data.gmCustomSkins[skId];
+        if (s) {
+          sv.gmCustomSkins[skId] = s;
+          skins[skId] = Object.assign({}, s);
+        }
+      });
+      changed = true;
+    }
+    if (data.myChars && typeof data.myChars === 'object') {
+      if (!sv.my) sv.my = {};
+      Object.keys(data.myChars).forEach(cId => {
+        const c = data.myChars[cId];
+        if (c) {
+          sv.my[cId] = c;
+          C[cId] = Object.assign({}, c);
+        }
+      });
+      changed = true;
+    }
+
+    if (changed) {
+      try { localStorage.setItem('mbSv3', JSON.stringify(sv)); } catch (e) {}
+      if (document.getElementById('s-shop') && document.getElementById('s-shop').classList.contains('on')) {
+        openShop();
+      }
+    }
+  }
+
+  // 3. MQTTサーバーへ接続（開発者なら変更を retain 配信、一般プレイヤーは自動受信）
+  window.publishGmChangesToAllPlayers = function(showAlert = false) {
+    if (!sv || !sv.gmUnlocked) return;
+    const payload = buildGmGlobalPayload();
+    if (!payload) return;
+    const jsonStr = JSON.stringify(payload);
+
+    const doPub = (cObj) => {
+      if (cObj && cObj.connected) {
+        cObj.publish(GM_SYNC_TOPIC, jsonStr, { retain: true });
+        if (showAlert) alert('☁️ 開発者の変更内容（コード・ショップ・キャラ・スキン）を全プレイヤーに配信しました！');
+      }
+    };
+
+    if (gmSyncClient && gmSyncClient.connected) {
+      doPub(gmSyncClient);
+    } else if (typeof mqtt !== 'undefined') {
+      const tmp = mqtt.connect('wss://' + 'broker.emqx.io' + ':8084/mqtt', { connectTimeout: 4500 });
+      tmp.on('connect', () => {
+        doPub(tmp);
+        setTimeout(() => { try { tmp.end(true); } catch (e) {} }, 700);
+      });
+    }
+  };
+
+  function startGlobalGmSyncListener() {
+    if (typeof mqtt === 'undefined') {
+      setTimeout(startGlobalGmSyncListener, 1200);
+      return;
+    }
+    if (gmSyncClient && gmSyncClient.connected) return;
+
+    gmSyncClient = mqtt.connect('wss://' + 'broker.emqx.io' + ':8084/mqtt', { connectTimeout: 5000 });
+    gmSyncClient.on('connect', () => {
+      gmSyncClient.subscribe(GM_SYNC_TOPIC);
+      // 開発者権限を持っている場合は最新の変更状態を即座にサーバーへ同期
+      if (sv && sv.gmUnlocked) {
+        window.publishGmChangesToAllPlayers(false);
+      }
+    });
+    gmSyncClient.on('message', (tpc, msgBuf) => {
+      if (tpc === GM_SYNC_TOPIC) {
+        try {
+          const parsed = JSON.parse(msgBuf.toString());
+          // 自分が開発者として編集直後でなければ、サーバー側の最新状態を反映
+          if (!sv || !sv.gmUnlocked) {
+            applyReceivedGmPayload(parsed);
+          }
+        } catch (e) {}
+      }
+    });
+  }
+  setTimeout(startGlobalGmSyncListener, 800);
+
+  // 4. 開発者がGM操作（コード作成・ショップ追加/価格変更/削除・キャラ/スキン保存）をした瞬間に自動配信！
+  const _origSaveGmSync = save;
+  save = function() {
+    _origSaveGmSync();
+    if (sv && sv.gmUnlocked) {
+      clearTimeout(window._gmAutoPubTimer);
+      window._gmAutoPubTimer = setTimeout(() => {
+        window.publishGmChangesToAllPlayers(false);
+      }, 400);
+    }
+  };
+
+  // GMコンソール上部に「☁️ 全プレイヤーに今すぐ配信」ボタンを追加
+  const _origRenderGmSyncBtn = renderGmConsole;
+  renderGmConsole = function() {
+    _origRenderGmSyncBtn();
+    const gmScr = document.getElementById('s-gm');
+    if (gmScr && !document.getElementById('btn-gm-cloud-push')) {
+      const h3 = gmScr.querySelector('h3');
+      if (h3) {
+        h3.insertAdjacentHTML('afterend',
+          `<div style="margin-bottom:4px;">` +
+            `<button id="btn-gm-cloud-push" class="sm" style="background:linear-gradient(135deg,#38bdf8,#4ade80);color:#000;padding:4px 12px;margin:0;font-size:11px;font-weight:bold;" onclick="publishGmChangesToAllPlayers(true)">☁️ 変更を全プレイヤーに今すぐ配信（同期）</button>` +
+          `</div>`
+        );
+      }
+    }
+  };
+
+  // 5. バージョンを v17.0 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v17.0';
+  const v17_0Items = new Array(
+    '☁️【リアルタイム全プレイヤー同期機能】ショップの商品更新・あいことば・新キャラクター・新スキンが全プレイヤーの端末へ自動的に反映されるようシステムをアップグレードしました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' ☁️ 全プレイヤーリアルタイム同期アップデート',
+      date: 'NEW',
+      items: v17_0Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
