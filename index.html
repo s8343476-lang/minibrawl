@@ -29369,6 +29369,331 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v17.4 🎨 スキンの弾変更強化 ＆ 絵を描かないキャラ作成の全技・ガジェ拡充 ▼
+// =========================================================
+(function applyUpdateV17_4_SkinBulletAndFullTextCreator() {
+  const fullGadOptionsHtml =
+    '<option value="dash">ダッシュ</option>' +
+    '<option value="heal55">HP55回復</option>' +
+    '<option value="heal70">HP70回復</option>' +
+    '<option value="aheal">周囲50回復</option>' +
+    '<option value="shd">半減シールド</option>' +
+    '<option value="invis">4秒透明</option>' +
+    '<option value="bjump">後方ジャンプ</option>' +
+    '<option value="ammo">弾薬+2</option>' +
+    '<option value="rldall">全リロード</option>' +
+    '<option value="ult50">ウルト+50%</option>' +
+    '<option value="cure">状態異常解除＆回復</option>' +
+    '<option value="mine">足元地雷</option>' +
+    '<option value="nova">冷気爆発</option>' +
+    '<option value="fring">周囲炎の輪</option>' +
+    '<option value="stnwv">時空停止波</option>' +
+    '<option value="poison">毒ガス拡散</option>' +
+    '<option value="vis">草むら透視</option>' +
+    '<option value="g_clone">分身デコイ生成</option>' +
+    '<option value="aim_snipe">🎯貫通スナイプ弾(狙い撃ち)</option>' +
+    '<option value="aim_cluster">💣壁越しクラスター爆弾(狙い撃ち)</option>' +
+    '<option value="aim_freeze">❄️氷結ショック弾(狙い撃ち)</option>';
+
+  const fullSpOptionsHtml =
+    '<option value="atk5">攻撃+5</option>' +
+    '<option value="hp30">HP+30</option>' +
+    '<option value="hp25">HP+25</option>' +
+    '<option value="spd">速度UP</option>' +
+    '<option value="rld">リロード加速</option>' +
+    '<option value="regen">自動再生</option>' +
+    '<option value="vmp5">命中HP5回復</option>' +
+    '<option value="killfull">撃破時全回復</option>' +
+    '<option value="def15">被ダメ15%減</option>' +
+    '<option value="rng">射程UP</option>' +
+    '<option value="big">爆風拡大</option>' +
+    '<option value="heal2">治癒2倍</option>' +
+    '<option value="bush15">草攻撃+15</option>' +
+    '<option value="bspd">弾速UP</option>' +
+    '<option value="fire2">炎上延長</option>' +
+    '<option value="slw10">鈍足敵+10</option>' +
+    '<option value="stn2">停止延長</option>' +
+    '<option value="psn2">猛毒強化</option>' +
+    '<option value="ult20">ウルト+20%</option>' +
+    '<option value="pinch">ピンチ加速</option>';
+
+  const fullAtkOptionsHtml =
+    '<option value="norm">通常ショット</option>' +
+    '<option value="slash">三日月斬撃波</option>' +
+    '<option value="spin">高速回転バレエ斬り</option>' +
+    '<option value="dashatk">突進ステップ斬り</option>' +
+    '<option value="ray">即着弾ビーム光線</option>' +
+    '<option value="ray_pierce">壁貫通即着弾レーザー</option>' +
+    '<option value="split">6分裂クラスター弾</option>' +
+    '<option value="lob">壁越し爆弾</option>' +
+    '<option value="las">貫通レーザー</option>' +
+    '<option value="quake">全周囲波動(ジャッキー型)</option>' +
+    '<option value="heal">味方回復弾</option>' +
+    '<option value="fire">炎上ショット</option>' +
+    '<option value="ice">氷結ショット</option>' +
+    '<option value="stn">時空フリーズ弾</option>' +
+    '<option value="chn">連鎖ライトニング</option>' +
+    '<option value="psn">猛毒エリア弾</option>';
+
+  const fullUltOptionsHtml =
+    '<option value="fan">5方向一斉射撃</option>' +
+    '<option value="beam">極太貫通ビーム</option>' +
+    '<option value="meteor">超巨大隕石爆撃</option>' +
+    '<option value="nova">全方位16連ノヴァ</option>' +
+    '<option value="dash">無敵神速突進斬り</option>' +
+    '<option value="heal">味方全体大回復</option>' +
+    '<option value="pull">敵引き寄せ重力弾</option>' +
+    '<option value="storm">広範囲雷撃嵐</option>' +
+    '<option value="clone">味方分身デコイ召喚</option>' +
+    '<option value="tp">指定地点ワープ衝撃波</option>' +
+    '<option value="aegis">無敵聖域＆全回復</option>' +
+    '<option value="slowfield">時空減速フィールド</option>' +
+    '<option value="rapid">無限リロード連射状態</option>' +
+    '<option value="drain">生命吸収デスビーム</option>' +
+    '<option value="turret">自動迎撃タレット召喚</option>' +
+    '<option value="nuke">画面全体メテオ大爆発</option>';
+
+  const fullTraitOptionsHtml =
+    '<option value="none">なし</option>' +
+    '<option value="life">攻撃命中35%回復＆自動ウルト</option>' +
+    '<option value="vmp">敵撃破でHP35回復</option>' +
+    '<option value="tank">被ダメージでウルト増加</option>' +
+    '<option value="auto">時間経過でウルト自動増加</option>' +
+    '<option value="fastu">超高速ウルト回転</option>' +
+    '<option value="snip">遠距離ほど威力UP</option>' +
+    '<option value="heal">味方回復時に自身も治癒</option>' +
+    '<option value="water">水上歩行</option>' +
+    '<option value="initg">Lv1からガジェ解放＆+2回</option>';
+
+  const bulletEmojiChoices = new Array(
+    '🔥', '❄️', '⚡', '🗡️', '🌸', '🌟', '💀', '💣', '🐉', '💎', '🍌', '🍔',
+    '🍟', '🥤', '🚀', '🪐', '🌀', '👻', '👑', '🎃', '🎄', '🎆', '🦈', '🦊'
+  );
+
+  // 名称辞書の補完
+  if (typeof mkGadNames !== 'undefined') {
+    Object.assign(mkGadNames, {
+      cure: '状態異常解除＆回復', stnwv: '時空停止波', poison: '毒ガス拡散', vis: '草むら透視',
+      aim_snipe: '🎯貫通スナイプ弾', aim_cluster: '💣壁越しクラスター爆弾', aim_freeze: '❄️氷結ショック弾'
+    });
+  }
+  if (typeof mkSpNames !== 'undefined') {
+    Object.assign(mkSpNames, {
+      heal2: '治癒2倍', bush15: '草攻撃+15', bspd: '弾速UP', fire2: '炎上延長',
+      slw10: '鈍足敵+10', stn2: '停止延長', psn2: '猛毒強化', ult20: 'ウルト+20%', pinch: 'ピンチ加速'
+    });
+  }
+
+  // -------------------------------------------------------
+  // 1. 通常の「＋作成（マイキャラ）」画面（#s4）の選択肢を全種類へ拡充
+  // -------------------------------------------------------
+  function upgradeNormalCharMakerSelects() {
+    const map = new Array(
+      new Array('mk-t', fullAtkOptionsHtml),
+      new Array('mk-tr', fullTraitOptionsHtml),
+      new Array('mk-ut', fullUltOptionsHtml),
+      new Array('mk-g1', fullGadOptionsHtml),
+      new Array('mk-g2', fullGadOptionsHtml),
+      new Array('mk-u1', fullSpOptionsHtml),
+      new Array('mk-u2', fullSpOptionsHtml)
+    );
+    map.forEach(pair => {
+      const el = document.getElementById(pair.at(0));
+      if (el && !el.dataset.v174Upgraded) {
+        const curVal = el.value;
+        el.innerHTML = pair.at(1);
+        if (curVal) el.value = curVal;
+        el.dataset.v174Upgraded = '1';
+      }
+    });
+
+    // 見た目タブの弾アイコン選択も24種類すべてに拡充
+    const atkIcSel = document.getElementById('mk-atkicon');
+    if (atkIcSel && !atkIcSel.dataset.v174Upgraded) {
+      atkIcSel.innerHTML = '<option value="">通常弾（色のみ反映）</option>' +
+        bulletEmojiChoices.map(em => `<option value="${em}">${em} ${em}弾</option>`).join('');
+      atkIcSel.dataset.v174Upgraded = '1';
+    }
+  }
+  upgradeNormalCharMakerSelects();
+
+  // -------------------------------------------------------
+  // 2. GMコンソールの「🎨 スキン作成」＆「👊 キャラ作成」（絵を描かない版）を大幅強化
+  // -------------------------------------------------------
+  window.gmBuildSkin = function() {
+    const nm    = (document.getElementById('gmc-sk-name').value || 'カスタムスキン').trim();
+    const rar   = document.getElementById('gmc-sk-rar').value || 'ULR';
+    const c1    = document.getElementById('gmc-sk-c1').value || '#00f2fe';
+    const c2    = document.getElementById('gmc-sk-c2').value || '#fde047';
+    const shp   = document.getElementById('gmc-sk-shp').value || 'star8';
+    const ic    = (document.getElementById('gmc-sk-ic').value || '🔥').trim();
+    const orbIc = (document.getElementById('gmc-sk-orbit') ? document.getElementById('gmc-sk-orbit').value : ic).trim() || ic;
+
+    const skId = 'gmsk_' + Date.now();
+    const badge = rar === 'ULR' ? '💠ULR' : (rar === 'LR' ? '🌈LR' : (rar === 'UR' ? '🌟UR' : (rar === 'SR' ? '🟣SR' : '🟢R')));
+    const skObj = {
+      n: `[${badge}]${nm}`,
+      col: c1, subCol: c2, shape: shp,
+      rar: rar, icon: ic, orbitIcon: orbIc, cost: 99999
+    };
+
+    if (!sv.gmCustomSkins) sv.gmCustomSkins = {};
+    sv.gmCustomSkins[skId] = skObj;
+    skins[skId] = skObj;
+    if (!Array.isArray(sv.sk)) sv.sk = new Array('def');
+    sv.sk.push(skId);
+    skk = skId;
+    save();
+    alert(`🎨 スキン「${skObj.n}」（弾: ${ic} / 公転: ${orbIc}）を作成＆装備しました！`);
+  };
+
+  window.gmBuildChar = function() {
+    const nm    = (document.getElementById('gmc-ch-name').value || 'オリジナル神').trim();
+    const hp    = Math.max(60, parseInt(document.getElementById('gmc-ch-hp').value, 10) || 250);
+    const d     = Math.max(5, parseInt(document.getElementById('gmc-ch-d').value, 10) || 35);
+    const s     = Math.max(2.5, parseFloat(document.getElementById('gmc-ch-s').value) || 4.5);
+    const rVal  = Math.max(16, Math.min(150, parseInt((document.getElementById('gmc-ch-r') || {}).value, 10) || 58));
+    const pVal  = Math.max(1, Math.min(10, parseInt((document.getElementById('gmc-ch-p') || {}).value, 10) || 2));
+    const bVal  = Math.max(1, Math.min(10, parseInt((document.getElementById('gmc-ch-b') || {}).value, 10) || 1));
+    const spVal = Math.max(0, Math.min(0.5, parseFloat((document.getElementById('gmc-ch-sp') || {}).value) || 0.08));
+    const amVal = Math.max(1, Math.min(25, parseInt((document.getElementById('gmc-ch-am') || {}).value, 10) || 4));
+    const rsVal = Math.max(0.5, Math.min(5.0, parseFloat((document.getElementById('gmc-ch-rs') || {}).value) || 1.35));
+    const t     = document.getElementById('gmc-ch-t').value || 'ray_pierce';
+    const ut    = document.getElementById('gmc-ch-ut').value || 'nuke';
+    const tr    = (document.getElementById('gmc-ch-tr') || {}).value || 'life';
+    const g1    = (document.getElementById('gmc-ch-g1') || {}).value || 'dash';
+    const g2    = (document.getElementById('gmc-ch-g2') || {}).value || 'heal70';
+    const u1    = (document.getElementById('gmc-ch-u1') || {}).value || 'atk5';
+    const u2    = (document.getElementById('gmc-ch-u2') || {}).value || 'spd';
+    const ic    = (document.getElementById('gmc-ch-ic').value || '⚡').trim();
+    const col   = (document.getElementById('gmc-ch-col') || {}).value || '#00f2fe';
+
+    const gNames = typeof mkGadNames !== 'undefined' ? mkGadNames : {};
+    const uNames = typeof mkSpNames !== 'undefined' ? mkSpNames : {};
+
+    const cId = 'cus_' + Date.now();
+    const cObj = {
+      n: nm, hp: hp, s: s, d: d, r: rVal, p: pVal, sp: spVal, b: bVal, am: amVal, rs: rsVal,
+      t: t, tr: tr, ut: ut,
+      ds: `【GM作成】HP${hp}/攻${d}/射程${rVal}/弾${pVal}×${bVal}連`,
+      g: new Array(gNames[g1] || 'ダッシュ', gNames[g2] || 'HP70回復'),
+      gk: new Array(g1, g2),
+      u: new Array(uNames[u1] || '攻撃+5', uNames[u2] || '速度UP'),
+      uk: new Array(u1, u2),
+      evIcon: ic, evCol: col, _tankBuffed: true
+    };
+
+    C[cId] = cObj;
+    if (!sv.my) sv.my = {};
+    sv.my[cId] = cObj;
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+    sv.unlocked.push(cId);
+    ck = cId; skk = 'def'; gi = 0; si = 0;
+    save();
+    alert(`👊 オリジナルキャラ「${nm}」を作成＆装備しました！`);
+  };
+
+  // GMコンソールの「🎨 スキン作成」＆「👊 キャラ作成」画面をフル項目UIへ差し替え
+  const _origRenderGmV17_4 = renderGmConsole;
+  renderGmConsole = function() {
+    _origRenderGmV17_4();
+    if (window._gmTab !== 'creator') return;
+    const body = document.getElementById('gm-body');
+    if (!body) return;
+
+    const subBarHtml = body.firstElementChild ? body.firstElementChild.outerHTML : '';
+
+    if (window._gmCreateSub === 'skin') {
+      const quickBtns = bulletEmojiChoices.map(em =>
+        `<button type="button" class="sm" style="margin:1px;padding:2px 5px;font-size:13px;background:#1e293b;" onclick="document.getElementById('gmc-sk-ic').value='${em}';">${em}</button>`
+      ).join('');
+
+      body.innerHTML = subBarHtml +
+        `<h4>🎨 オリジナルスキンを作成（弾の玉・色・形状カスタム）</h4>` +
+        `<div style="display:flex;flex-direction:column;gap:5px;font-size:11px;">` +
+          `<div>スキン名: <input id="gmc-sk-name" type="text" value="神話の究極スキン" style="padding:3px;background:#0f172a;color:#fff;border:1px solid #f472b6;border-radius:4px;width:155px;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<div>レア度: <select id="gmc-sk-rar" style="padding:3px;border-radius:4px;font-weight:bold;"><option value="ULR">💠 ULR (シルエット＆公転付き)</option><option value="LR">🌈 LR (虹色オーラ)</option><option value="UR">🌟 UR (二重オーラ)</option><option value="SR">🟣 SR</option><option value="R">🟢 R</option></select></div>` +
+          `<div>メイン色: <input id="gmc-sk-c1" type="color" value="#00f2fe"> サブ色: <input id="gmc-sk-c2" type="color" value="#fde047"></div>` +
+          `<div>形状(ULR): <select id="gmc-sk-shp" style="padding:3px;border-radius:4px;"><option value="star8">🌟 八芒星</option><option value="crown">👑 王冠</option><option value="angel">👼 天使翼</option><option value="dragon">🐉 竜角</option><option value="shuriken">💠 手裏剣</option><option value="gear">⚙️ 歯車</option><option value="bat">🦇 悪魔翼</option><option value="blade">⚔️ 十字刃</option></select></div>` +
+          `<div>💥 攻撃の玉（弾アイコン）: <input id="gmc-sk-ic" type="text" value="🔥" maxlength="2" style="width:45px;padding:3px;background:#0f172a;color:#fff;text-align:center;font-size:14px;user-select:auto;-webkit-user-select:auto;"> ` +
+          `🪐 公転アイコン: <input id="gmc-sk-orbit" type="text" value="⚡" maxlength="2" style="width:45px;padding:3px;background:#0f172a;color:#fff;text-align:center;font-size:14px;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<div style="background:#1e293b;padding:4px;border-radius:6px;max-height:70px;overflow-y:auto;">弾アイコン簡単選択:<br>${quickBtns}</div>` +
+          `<button class="btn" style="margin:4px 0 0 0;padding:6px;font-size:13px;" onclick="gmBuildSkin()">✨ スキンを作成して装備！</button>` +
+        `</div>`;
+
+    } else if (window._gmCreateSub === 'char') {
+      body.innerHTML = subBarHtml +
+        `<h4>👊 オリジナルキャラクター作成（絵なし・全性能＆全ガジェ対応）</h4>` +
+        `<div style="display:flex;flex-direction:column;gap:4px;font-size:11px;">` +
+          `<div>キャラ名: <input id="gmc-ch-name" type="text" value="創世神オリジン" style="padding:3px;background:#0f172a;color:#fff;border:1px solid #38bdf8;border-radius:4px;width:140px;user-select:auto;-webkit-user-select:auto;"> ` +
+          `色: <input id="gmc-ch-col" type="color" value="#00f2fe" style="vertical-align:middle;"></div>` +
+          `<div>HP: <input id="gmc-ch-hp" type="number" value="250" style="width:55px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+          `攻撃: <input id="gmc-ch-d" type="number" value="35" style="width:48px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+          `速度: <input id="gmc-ch-s" type="number" step="0.1" value="4.5" style="width:46px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<div>射程: <input id="gmc-ch-r" type="number" min="16" max="150" value="58" style="width:48px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+          `同時弾: <input id="gmc-ch-p" type="number" min="1" max="10" value="2" style="width:42px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">発 ` +
+          `連射: <input id="gmc-ch-b" type="number" min="1" max="10" value="1" style="width:42px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">回</div>` +
+          `<div>拡散角: <input id="gmc-ch-sp" type="number" step="0.02" min="0" max="0.50" value="0.08" style="width:50px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+          `弾倉: <input id="gmc-ch-am" type="number" min="1" max="25" value="4" style="width:42px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">発 ` +
+          `リロ: <input id="gmc-ch-rs" type="number" step="0.1" min="0.5" max="5.0" value="1.35" style="width:46px;padding:2px;background:#0f172a;color:#fff;user-select:auto;-webkit-user-select:auto;">倍</div>` +
+          `<div>通常攻撃: <select id="gmc-ch-t" style="padding:2px;border-radius:4px;">${fullAtkOptionsHtml}</select></div>` +
+          `<div>必殺技: <select id="gmc-ch-ut" style="padding:2px;border-radius:4px;">${fullUltOptionsHtml}</select> 弾アイコン: <input id="gmc-ch-ic" type="text" value="⚡" maxlength="2" style="width:40px;padding:2px;background:#0f172a;color:#fff;text-align:center;user-select:auto;-webkit-user-select:auto;"></div>` +
+          `<div>特性: <select id="gmc-ch-tr" style="padding:2px;border-radius:4px;">${fullTraitOptionsHtml}</select></div>` +
+          `<div>🟢ガジェ①/②: <select id="gmc-ch-g1" style="padding:2px;border-radius:4px;">${fullGadOptionsHtml}</select> <select id="gmc-ch-g2" style="padding:2px;border-radius:4px;">${fullGadOptionsHtml}</select></div>` +
+          `<div>🟡スタパ①/②: <select id="gmc-ch-u1" style="padding:2px;border-radius:4px;">${fullSpOptionsHtml}</select> <select id="gmc-ch-u2" style="padding:2px;border-radius:4px;">${fullSpOptionsHtml}</select></div>` +
+          `<button class="btn" style="margin:4px 0 0 0;padding:6px;font-size:13px;" onclick="gmBuildChar()">✨ キャラを作成して装備！</button>` +
+        `</div>`;
+    }
+  };
+
+  // -------------------------------------------------------
+  // 3. 自作スキン（gmsk_）装備時に、そのスキンの「弾アイコン（icon）」が確実に飛ぶように描画対応
+  // -------------------------------------------------------
+  const _origDrwGmSkinBullet = drw;
+  drw = function() {
+    _origDrwGmSkinBullet();
+    if (!play || over || !Array.isArray(bl)) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = 0; i < bl.length; i++) {
+      const b = bl.at(i);
+      if (!b || !b.sh || !b.sh.sk) continue;
+      const skObj = skins[b.sh.sk];
+      if (skObj && !skObj.target && skObj.icon && !skObj.customArt) {
+        ctx.font = b.isU ? '28px sans-serif' : '21px sans-serif';
+        ctx.fillText(skObj.icon, b.x, b.y);
+      }
+    }
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // 4. バージョンを v17.4 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v17.4';
+  const v17_4Items = new Array(
+    '🎨【スキン作成の「攻撃の玉（弾）」カスタム強化】GMパネルの「🎨 スキン作成」から、24種類のプリセットまたは好きな絵文字で攻撃の玉と公転アイコンを自由に変更できるよう強化！',
+    '👊【絵なしキャラ作成の全ガジェ・全スタパ・全技対応】GMの「👊 キャラ作成」と通常の「＋作成（マイキャラ）」の両方で、狙い撃ちガジェ3種を含む全ガジェット21種・全スタパ20種・全攻撃16種・全ウルト16種を選択可能に！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 🎨 スキン弾カスタム＆キャラ作成全ガジェ・スタパ拡充',
+      date: 'NEW',
+      items: v17_4Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
