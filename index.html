@@ -30803,6 +30803,374 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v18.2 🐾 オリジナル「ミニキャラ（相棒ペット）」作成・攻撃＆回復設定 ▼
+// =========================================================
+(function applyUpdateV18_2_CustomMiniPetCreator() {
+  // 1. 自作ミニキャラデータの初期化＆画像キャッシュ復元
+  function ensureCustomPetsStore() {
+    if (!sv || typeof sv !== 'object') return;
+    if (!sv.gmCustomPets || typeof sv.gmCustomPets !== 'object') sv.gmCustomPets = {};
+    if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+
+    Object.keys(sv.gmCustomPets).forEach(pid => {
+      const p = sv.gmCustomPets[pid];
+      if (p) {
+        if (p.bodyArt && typeof window.getReadyArtImg169 === 'function') window.getReadyArtImg169(p.bodyArt);
+        if (p.atkArt  && typeof window.getReadyArtImg169 === 'function') window.getReadyArtImg169(p.atkArt);
+      }
+    });
+  }
+  ensureCustomPetsStore();
+
+  // 2. ミニキャラ作成保存処理
+  window.gmBuildCustomPet = function(useCanvasArt) {
+    ensureCustomPetsStore();
+    const nm       = (document.getElementById('gmp-name').value || 'オリジナルミニキャラ').trim();
+    const iconEm   = (document.getElementById('gmp-icon').value || '🐾').trim();
+    const atkDmg   = Math.max(0, parseInt(document.getElementById('gmp-atk-dmg').value, 10) || 0);
+    const atkSec   = Math.max(0.5, parseFloat(document.getElementById('gmp-atk-sec').value) || 2.0);
+    const atkRng   = Math.max(150, parseInt(document.getElementById('gmp-atk-rng').value, 10) || 440);
+    const atkType  = document.getElementById('gmp-atk-type').value || 'norm';
+    const healAmt  = Math.max(0, parseInt(document.getElementById('gmp-heal-amt').value, 10) || 0);
+    const healSec  = Math.max(0.5, parseFloat(document.getElementById('gmp-heal-sec').value) || 3.0);
+    const ultBonus = Math.max(0, parseInt(document.getElementById('gmp-ult-add').value, 10) || 0);
+
+    // お絵描きキャンバスの絵を使う場合
+    let bodyArt = '';
+    let atkArt = '';
+    if (useCanvasArt && window._gmDrawBuffers) {
+      if (typeof flushActiveCanvas === 'function') flushActiveCanvas();
+      bodyArt = window._gmDrawBuffers.body || '';
+      atkArt  = window._gmDrawBuffers.atk || '';
+      if (!bodyArt) {
+        alert('「🖌️ 絵を描いて作成」タブの「🧍 立ち絵(本体)」に絵を描いてから押してください！');
+        return;
+      }
+    }
+
+    const pid = 'gmpet_' + Date.now();
+    const descParts = new Array();
+    if (atkDmg > 0) descParts.push(`${atkSec}秒毎に攻撃(${atkDmg})`);
+    if (healAmt > 0) descParts.push(`${healSec}秒毎にHP+${healAmt}回復`);
+    if (ultBonus > 0) descParts.push(`ウルト+${ultBonus}%`);
+
+    const petObj = {
+      id: pid,
+      name: nm,
+      icon: iconEm,
+      bodyArt: bodyArt,
+      atkArt: atkArt,
+      atkDmg: atkDmg,
+      atkSec: atkSec,
+      atkRng: atkRng,
+      atkType: atkType,
+      healAmt: healAmt,
+      healSec: healSec,
+      ultBonus: ultBonus,
+      desc: descParts.join(' / ') || 'かわいい相棒ミニキャラ'
+    };
+
+    sv.gmCustomPets[pid] = petObj;
+    if (!sv.ownedPets.includes(pid)) sv.ownedPets.push(pid);
+    sv.eqPet = pid;
+    save();
+    alert(`🐾 オリジナルミニキャラ「${nm}」を作成＆同行セットしました！\n（${petObj.desc}）`);
+  };
+
+  // 3. GMコンソールの「🎨 作成＆配布」に「🐾 ミニキャラ作成」サブタブを追加
+  const _origRenderGmPetTab = renderGmConsole;
+  renderGmConsole = function() {
+    _origRenderGmPetTab();
+    if (window._gmTab !== 'creator') return;
+
+    const body = document.getElementById('gm-body');
+    if (!body) return;
+
+    const subRow = body.firstElementChild;
+    if (subRow && !subRow.innerHTML.includes('pet')) {
+      const pBtn = document.createElement('button');
+      pBtn.className = 'sm';
+      pBtn.style.cssText = `background:${window._gmCreateSub === 'pet' ? '#4ade80;color:#000' : '#334155'};margin:0;padding:4px 7px;font-weight:bold;`;
+      pBtn.textContent = '🐾 ミニキャラ作成';
+      pBtn.setAttribute('onclick', "openGmCreatorSubTab('pet')");
+      pBtn.onclick = function() { window.openGmCreatorSubTab('pet'); };
+      subRow.insertBefore(pBtn, subRow.children.item(4) || null);
+    }
+
+    if (window._gmCreateSub === 'pet') {
+      const subBarHtml = subRow ? subRow.outerHTML : '';
+      const hasBodyArt = !!(window._gmDrawBuffers && window._gmDrawBuffers.body);
+
+      body.innerHTML = subBarHtml +
+        `<h4>🐾 オリジナル「ミニキャラ（相棒ペット）」作成</h4>` +
+        `<div style="display:flex;flex-direction:column;gap:5px;font-size:11px;text-align:left;background:#0f172a;padding:8px;border-radius:8px;border:1.5px solid #4ade80;">` +
+          `<div>名前: <input id="gmp-name" type="text" value="ちびドラゴン" style="padding:3px;background:#1e293b;color:#fff;border:1px solid #4ade80;border-radius:4px;width:135px;user-select:auto;-webkit-user-select:auto;"> ` +
+          `見た目アイコン: <input id="gmp-icon" type="text" value="🐲" maxlength="2" style="width:42px;padding:3px;background:#1e293b;color:#fff;text-align:center;font-size:14px;user-select:auto;-webkit-user-select:auto;"></div>` +
+
+          `<div style="border-top:1px solid #334155;padding-top:4px;color:#ff9f43;font-weight:bold;">⚔️ 攻撃性能の設定（0で攻撃なし）</div>` +
+          `<div>攻撃ダメージ: <input id="gmp-atk-dmg" type="number" min="0" max="500" value="25" style="width:55px;padding:2px;background:#1e293b;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+          `攻撃間隔: <input id="gmp-atk-sec" type="number" step="0.5" min="0.5" max="15" value="2.0" style="width:48px;padding:2px;background:#1e293b;color:#fff;user-select:auto;-webkit-user-select:auto;">秒ごと</div>` +
+          `<div>射程: <input id="gmp-atk-rng" type="number" min="150" max="900" value="440" style="width:55px;padding:2px;background:#1e293b;color:#fff;user-select:auto;-webkit-user-select:auto;"> ` +
+          `弾タイプ: <select id="gmp-atk-type" style="padding:2px;border-radius:4px;">` +
+            `<option value="norm">通常弾</option>` +
+            `<option value="fire">🔥炎上弾</option>` +
+            `<option value="ice">❄️氷結スロウ弾</option>` +
+            `<option value="pierce">⚡壁貫通レーザー弾</option>` +
+          `</select></div>` +
+
+          `<div style="border-top:1px solid #334155;padding-top:4px;color:#4ade80;font-weight:bold;">💚 回復性能の設定（時間と量・0で回復なし）</div>` +
+          `<div>回復量: <input id="gmp-heal-amt" type="number" min="0" max="500" value="25" style="width:55px;padding:2px;background:#1e293b;color:#fff;user-select:auto;-webkit-user-select:auto;">HP ` +
+          `回復時間(間隔): <input id="gmp-heal-sec" type="number" step="0.5" min="0.5" max="20" value="3.0" style="width:48px;padding:2px;background:#1e293b;color:#fff;user-select:auto;-webkit-user-select:auto;">秒ごと</div>` +
+          `<div>追加ウルト回復量: <input id="gmp-ult-add" type="number" min="0" max="50" value="5" style="width:48px;padding:2px;background:#1e293b;color:#fff;user-select:auto;-webkit-user-select:auto;">%（回復と同時にチャージ）</div>` +
+
+          `<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center;margin-top:4px;">` +
+            `<button class="btn" style="margin:0;padding:6px 12px;font-size:12px;" onclick="gmBuildCustomPet(false)">🐾 アイコンで作って同行！</button>` +
+            `<button class="sm" style="margin:0;padding:6px 10px;font-size:11px;background:${hasBodyArt ? '#38bdf8' : '#334155'};color:${hasBodyArt ? '#000' : '#cbd5e1'};" onclick="gmBuildCustomPet(true)">🖌️ 描いた絵で作って同行！</button>` +
+          `</div>` +
+        `</div>`;
+    } else if (window._gmCreateSub === 'dist') {
+      // 「🎁 コード化＆出品」のプルダウンにも自作ミニキャラを追加
+      const sel = document.getElementById('gmd-target');
+      if (sel && sv.gmCustomPets) {
+        Object.keys(sv.gmCustomPets).forEach(pid => {
+          const p = sv.gmCustomPets[pid];
+          if (p && !sel.innerHTML.includes(`pet::${pid}`)) {
+            sel.insertAdjacentHTML('beforeend', `<option value="pet::${pid}">🐾 [ミニキャラ] ${p.name}</option>`);
+          }
+        });
+      }
+    } else if (window._gmCreateSub === 'manage') {
+      // 「📋 編集・削除」に自作ミニキャラの削除欄を追加
+      const myPets = Object.keys(sv.gmCustomPets || {});
+      const petRows = myPets.map(pid => {
+        const p = sv.gmCustomPets[pid];
+        if (!p) return '';
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #475569;">` +
+          `<div><b>🐾 ${p.name}</b> <span style="font-size:9px;color:#4ade80;">(${p.desc})</span></div>` +
+          `<button class="sm" style="background:#ef4444;color:#fff;margin:0;padding:2px 8px;" onclick="deleteGmCustomPet('${pid}')">🗑️削除</button>` +
+        `</div>`;
+      }).join('') || '作成したミニキャラはありません';
+      body.insertAdjacentHTML('beforeend', `<h4>🐾 作成済みミニキャラ（削除）</h4>${petRows}`);
+    }
+  };
+
+  window.deleteGmCustomPet = function(pid) {
+    if (!confirm('このミニキャラを削除しますか？')) return;
+    if (sv.gmCustomPets) delete sv.gmCustomPets[pid];
+    if (Array.isArray(sv.ownedPets)) sv.ownedPets = sv.ownedPets.filter(x => x !== pid);
+    if (sv.eqPet === pid) sv.eqPet = 'none';
+    save();
+    renderGmConsole();
+  };
+
+  // 4. 自作ミニキャラの配布（あいことば・ショップ出品・受け取り）連動
+  const _origGmPubCodePet = gmPublishAsCode;
+  gmPublishAsCode = function() {
+    const rawVal = document.getElementById('gmd-target').value || '';
+    const code = (document.getElementById('gmd-code').value || '').trim().toLowerCase();
+    if (rawVal.startsWith('pet::') && code) {
+      const pid = rawVal.split('::').at(1);
+      const p = sv.gmCustomPets && sv.gmCustomPets[pid];
+      if (!sv.customCodes) sv.customCodes = {};
+      sv.customCodes[code] = { rType: 'gm_pet', assetId: pid, label: `🐾ミニキャラ[${p ? p.name : pid}]` };
+      save();
+      alert(`🎁 あいことば「${code}」にミニキャラ「${p ? p.name : pid}」を登録しました！`);
+      return;
+    }
+    _origGmPubCodePet();
+  };
+
+  const _origRedeemPet = redeemCode;
+  redeemCode = function() {
+    const inp = document.getElementById('gift-code');
+    const codeLower = (inp && inp.value || '').trim().toLowerCase();
+    if (sv && sv.customCodes && sv.customCodes[codeLower] && sv.customCodes[codeLower].rType === 'gm_pet') {
+      const pid = sv.customCodes[codeLower].assetId;
+      if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+      if (!sv.ownedPets.includes(pid)) sv.ownedPets.push(pid);
+      sv.eqPet = pid;
+      inp.value = '';
+      save();
+      openShop();
+      const p = sv.gmCustomPets && sv.gmCustomPets[pid];
+      alert(`🎁 あいことば成功！\n🐾 ミニキャラ「${p ? p.name : pid}」を獲得＆同行セットしました！`);
+      return;
+    }
+    _origRedeemPet();
+  };
+
+  const _origOpenShopPetBind = openShop;
+  openShop = function() {
+    _origOpenShopPetBind();
+    if (Array.isArray(sv.customShopItems) && typeof shopItems !== 'undefined') {
+      sv.customShopItems.forEach(cit => {
+        if (cit.rType === 'gm_pet') {
+          const target = shopItems.find(x => x.id === cit.id);
+          if (target) {
+            target.fn = function() {
+              if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+              if (!sv.ownedPets.includes(cit.assetId)) sv.ownedPets.push(cit.assetId);
+              sv.eqPet = cit.assetId;
+              save();
+              alert(`🛒 購入完了！\n🐾 ミニキャラ「${cit.n}」を獲得＆同行セットしました！`);
+            };
+          }
+        }
+      });
+    }
+  };
+
+  const _origBuyEmShopPet = buyGmEmeraldShopItem;
+  buyGmEmeraldShopItem = function(idx) {
+    const list = Array.isArray(sv.gmEmShopItems) ? sv.gmEmShopItems : new Array();
+    const it = list.at(idx);
+    if (it && it.assetType === 'pet') {
+      if ((sv.emerald || 0) < it.cost) { alert(`💚 エメラルドが足りません！`); return; }
+      sv.emerald -= it.cost;
+      if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+      if (!sv.ownedPets.includes(it.assetId)) sv.ownedPets.push(it.assetId);
+      sv.eqPet = it.assetId;
+      save(); openShop();
+      alert(`💚 購入完了！\n🐾 ミニキャラ「${it.n}」を獲得＆同行セットしました！`);
+      return;
+    }
+    _origBuyEmShopPet(idx);
+  };
+
+  // 5. ペット編成画面（openPetStudio）にも自作ミニキャラを表示
+  const _origOpenPetStudioCustom = openPetStudio;
+  openPetStudio = function() {
+    _origOpenPetStudioCustom();
+    ensureCustomPetsStore();
+    const curP = sv.gmCustomPets && sv.gmCustomPets[sv.eqPet];
+    if (curP) {
+      const disp = document.getElementById('pet-cur-disp');
+      if (disp) disp.textContent = `現在同行中の相棒: ${curP.icon} ${curP.name}（${curP.desc}）`;
+    }
+    const listEl = document.getElementById('pet-list');
+    if (listEl && sv.gmCustomPets) {
+      const rows = Object.keys(sv.gmCustomPets).map(pid => {
+        const p = sv.gmCustomPets[pid];
+        if (!p || !sv.ownedPets.includes(pid)) return '';
+        const isEq = sv.eqPet === pid;
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px;border-bottom:1px solid #4ade80;background:${isEq ? 'rgba(74,222,128,0.22)' : 'rgba(74,222,128,0.08)'};">` +
+          `<div style="padding-right:6px;"><b style="color:#4ade80;font-size:13px;">${p.icon} ${p.name}</b><br><span style="font-size:10px;color:#cbd5e1;">${p.desc}</span></div>` +
+          `<button class="sm" style="background:${isEq ? '#2ecc71' : '#38bdf8'};color:#000;margin:0;white-space:nowrap;" onclick="sv.eqPet='${pid}';save();openPetStudio();">${isEq ? '✔同行中' : '連れて行く'}</button>` +
+        `</div>`;
+      }).join('');
+      if (rows) listEl.insertAdjacentHTML('afterbegin', rows);
+    }
+  };
+
+  // 6. バトル中の自作ミニキャラ行動（追従・回復[時間と量]・攻撃[時間と量]・描画）
+  const _origUpdCustomPet = upd;
+  upd = function() {
+    _origUpdCustomPet();
+    if (!play || over || !pl || pl.dead || !sv.eqPet || !sv.eqPet.startsWith('gmpet_')) return;
+    const p = sv.gmCustomPets && sv.gmCustomPets[sv.eqPet];
+    if (!p) return;
+
+    if (!window._petPos) window._petPos = { x: pl.x - 26, y: pl.y + 22 };
+    const tx = pl.x - 26;
+    const ty = pl.y + 22 + Math.sin(tmr * 0.15) * 4;
+    window._petPos.x += (tx - window._petPos.x) * 0.18;
+    window._petPos.y += (ty - window._petPos.y) * 0.18;
+
+    // ① 回復処理（設定された秒数ごとに指定量を回復）
+    const healIntervalF = Math.max(15, Math.round((p.healSec || 3.0) * 33));
+    if ((p.healAmt > 0 || p.ultBonus > 0) && tmr % healIntervalF === 0) {
+      if (p.healAmt > 0 && pl.hp < pl.mhp) {
+        pl.hp = Math.min(pl.mhp, pl.hp + p.healAmt);
+        pp.push({ x: window._petPos.x, y: window._petPos.y - 18, t: `+${p.healAmt}`, l: 25, c: '#4ade80' });
+      }
+      if (p.ultBonus > 0) {
+        pl.ul = Math.min(100, (pl.ul || 0) + p.ultBonus);
+      }
+    }
+
+    // ② 攻撃処理（設定された秒数ごとに近くの敵へ弾を発射）
+    const atkIntervalF = Math.max(15, Math.round((p.atkSec || 2.0) * 33));
+    if (p.atkDmg > 0 && tmr % atkIntervalF === 0) {
+      const targetEn = ch.find(e => e && !e.dead && e.tm !== pl.tm && !inB(e) && Math.hypot(e.x - window._petPos.x, e.y - window._petPos.y) <= (p.atkRng || 440));
+      if (targetEn) {
+        const a = Math.atan2(targetEn.y - window._petPos.y, targetEn.x - window._petPos.x);
+        const isFire   = p.atkType === 'fire';
+        const isIce    = p.atkType === 'ice';
+        const isPierce = p.atkType === 'pierce';
+        const bObj = {
+          x: window._petPos.x, y: window._petPos.y, sx: window._petPos.x, sy: window._petPos.y,
+          vx: Math.cos(a) * 12, vy: Math.sin(a) * 12,
+          r: 6, d: p.atkDmg, sh: pl, isU: false, isH: false,
+          lob: isPierce, prc: isPierce, hel: false, fir: isFire, slw: isIce, stn: false, chn: false, psn: false, splt: false, slash: false,
+          ang: a, l: Math.max(20, Math.round((p.atkRng || 440) / 12)),
+          _customPetArt: p.atkArt || ''
+        };
+        bl.push(bObj);
+      }
+    }
+  };
+
+  // バトル中の自作ミニキャラ本体＆手描き弾の描画
+  const _origDrwCustomPet = drw;
+  drw = function() {
+    _origDrwCustomPet();
+    if (!play || over || !pl || pl.dead || !sv.eqPet || !sv.eqPet.startsWith('gmpet_')) return;
+    const p = sv.gmCustomPets && sv.gmCustomPets[sv.eqPet];
+    if (!p || !window._petPos) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // ミニキャラ本体（手描き絵があれば画像描画、なければアイコン描画）
+    const bodyImg = p.bodyArt && typeof window.getReadyArtImg169 === 'function' ? window.getReadyArtImg169(p.bodyArt) : null;
+    if (bodyImg) {
+      ctx.drawImage(bodyImg, window._petPos.x - 16, window._petPos.y - 16, 32, 32);
+    } else {
+      ctx.font = '20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.icon || '🐾', window._petPos.x, window._petPos.y);
+    }
+
+    // 自作ミニキャラの弾に手描き画像があれば描画
+    if (Array.isArray(bl)) {
+      bl.forEach(b => {
+        if (b && b._customPetArt) {
+          const aImg = typeof window.getReadyArtImg169 === 'function' ? window.getReadyArtImg169(b._customPetArt) : null;
+          if (aImg) {
+            ctx.save();
+            ctx.translate(b.x, b.y);
+            ctx.rotate(b.ang || 0);
+            ctx.drawImage(aImg, -12, -12, 24, 24);
+            ctx.restore();
+          }
+        }
+      });
+    }
+
+    ctx.restore();
+  };
+
+  // 7. バージョンを v18.2 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  const newVer = 'v18.2';
+  const v18_2Items = new Array(
+    '🐾【オリジナル「ミニキャラ（相棒ペット）」作成機能】GMコンソールの「🎨 作成＆配布」＞「🐾 ミニキャラ作成」から、見た目（アイコンまたは手描き絵）・攻撃性能（威力・間隔・射程・属性）・回復性能（回復量・回復秒数）を自由に設定して作成＆同行できるようになりました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 🐾 オリジナル「ミニキャラ（ペット）」作成機能実装',
+      date: 'NEW',
+      items: v18_2Items
+    });
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
