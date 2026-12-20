@@ -31899,6 +31899,63 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v18.6 🧹 ステージ全ギミック削除＆バージョン更新 ▼
+// =========================================================
+(function applyUpdateV18_6_RemoveAllStageGimmicks() {
+  // 1. すべてのステージギミック配列を空にして無効化
+  function clearAllStageGimmicks() {
+    window._stageGimmicks = new Array();
+    window._stageBarrels = new Array();
+    window._stageGates = new Array();
+  }
+  clearAllStageGimmicks();
+
+  const _origResetNoGimmick186 = reset;
+  reset = function() {
+    _origResetNoGimmick186();
+    clearAllStageGimmicks();
+  };
+
+  const _origUpdNoGimmick186 = upd;
+  upd = function() {
+    if (play && !over) {
+      if (Array.isArray(window._stageGimmicks) && window._stageGimmicks.length > 0) window._stageGimmicks.length = 0;
+      if (Array.isArray(window._stageBarrels) && window._stageBarrels.length > 0) window._stageBarrels.length = 0;
+      if (Array.isArray(window._stageGates) && window._stageGates.length > 0) window._stageGates.length = 0;
+    }
+    _origUpdNoGimmick186();
+  };
+
+  // 2. バージョンを v18.6 へ自動更新 ＆ アプデ一覧の先頭へ追記
+  const newVer = 'v18.6';
+  const v18_6Items = new Array(
+    '🧹【ステージ全ギミック削除】マップ上の特殊ギミック（毒ガス樽・回復樽・スイッチゲート・回復泉・ステルス床・バンパー・凍結床）をすべて撤去し、シンプルなバトルフィールドに調整しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v18_6Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🧹 ステージ全ギミック削除アップデート`,
+    date: 'NEW',
+    items: v18_6Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
