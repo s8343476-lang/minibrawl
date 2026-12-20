@@ -31229,6 +31229,676 @@ openEvent = function() {
     });
   }
 })();
+// =========================================================
+// ▼ v18.4 🌟 6大新機能統合＆軽量化アルティメットパック ▼
+// （ハイライト再生・キャラ別クエスト・連動ギミック・自作共有コード・相性ガイド・軽量化）
+// =========================================================
+(function applyUpdateV18_4_AllInOneMegaPack() {
+  // -------------------------------------------------------
+  // ⑥ 内部処理の軽量化＆メモリ最適化（フレーム安定化）
+  // -------------------------------------------------------
+  const _origUpdOptimize184 = upd;
+  upd = function() {
+    if (play && !over) {
+      // エフェクト配列の肥大化を防ぎスマホでのフレーム落ちを防止
+      if (Array.isArray(ptc) && ptc.length > 45) ptc.splice(0, ptc.length - 45);
+      if (Array.isArray(pp) && pp.length > 28) pp.splice(0, pp.length - 28);
+      if (Array.isArray(window.lrFx) && window.lrFx.length > 18) window.lrFx.splice(0, window.lrFx.length - 18);
+    }
+    _origUpdOptimize184();
+  };
+
+  // -------------------------------------------------------
+  // ① バトルハイライト（ベストシーン）自動録画＆リプレイ再生
+  // -------------------------------------------------------
+  window._hlRingBuffer = new Array();
+  window._bestHighlightFrames = null;
+  window._bestHighlightScore = 0;
+  window._bestHighlightTitle = '';
+  window._isPlayingHighlight = false;
+
+  const _origResetHighlight = reset;
+  reset = function() {
+    _origResetHighlight();
+    window._hlRingBuffer = new Array();
+    window._bestHighlightFrames = null;
+    window._bestHighlightScore = 0;
+    window._bestHighlightTitle = '';
+    window._isPlayingHighlight = false;
+  };
+
+  // 毎フレームの盤面スナップショットを直近約4.5秒分（140フレーム）リングバッファに記録
+  const _origUpdRecordHl = upd;
+  upd = function() {
+    _origUpdRecordHl();
+    if (!play || over || window._isPlayingHighlight || !Array.isArray(ch)) return;
+
+    const snap = {
+      camX: cam.x,
+      camY: cam.y,
+      ch: ch.filter(c => c && !c.dead).map(c => ({
+        x: Math.round(c.x), y: Math.round(c.y), r: c.r, col: c.col,
+        nm: c.nm, hp: Math.ceil(c.hp), mhp: c.mhp, isP: !!c.isP, tm: c.tm
+      })),
+      bl: (Array.isArray(bl) ? bl.slice(0, 40) : new Array()).map(b => ({
+        x: Math.round(b.x), y: Math.round(b.y), r: b.r || 6,
+        col: (b.sh && (b.sh.tm === 'blue' || b.sh.isP)) ? '#38bdf8' : '#ff4757'
+      }))
+    };
+
+    window._hlRingBuffer.push(snap);
+    if (window._hlRingBuffer.length > 135) window._hlRingBuffer.shift();
+  };
+
+  // キルや大ダメージ発生時にベストハイライトを更新保存
+  const _origHitCaptureHl = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitCaptureHl(att, tgt, raw);
+
+    if (att && att.isP && raw > 0 && Array.isArray(window._hlRingBuffer) && window._hlRingBuffer.length > 20) {
+      let score = Math.round(raw);
+      let label = `💥 大ダメージ ${Math.round(raw)} HIT!`;
+      if (wasAlive && tgt && tgt.dead) {
+        const combo = window.streakKills || 1;
+        score += 300 * combo;
+        label = combo >= 2 ? `🔥 ${combo}連続キル・ハイライト！` : `💀 ${tgt.nm} 撃破シーン！`;
+      }
+      if (score >= (window._bestHighlightScore || 0)) {
+        window._bestHighlightScore = score;
+        window._bestHighlightTitle = label;
+        window._bestHighlightFrames = window._hlRingBuffer.slice();
+      }
+    }
+  };
+
+  // ハイライト再生モーダルUI
+  const hlModal = document.createElement('div');
+  hlModal.id = 's-highlight-player';
+  hlModal.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(15,23,42,0.95);z-index:99999;flex-direction:column;align-items:center;justify-content:center;padding:10px;';
+  hlModal.innerHTML =
+    `<div id="hl-title" style="font-size:15px;font-weight:bold;color:#fde047;margin-bottom:6px;">🎬 BEST HIGHLIGHT REPLAY</div>` +
+    `<canvas id="hl-cv" width="800" height="520" style="width:min(94vw,680px);height:auto;border:3px solid #fde047;border-radius:10px;background:#feca57;"></canvas>` +
+    `<div style="margin-top:8px;display:flex;gap:8px;">` +
+      `<button class="sm" style="background:#38bdf8;color:#000;padding:6px 16px;" onclick="playSavedHighlight()">🔄 もう一度再生</button>` +
+      `<button class="sm" style="background:#ef4444;color:#fff;padding:6px 18px;" onclick="closeHighlightPlayer()">✕ 閉じる</button>` +
+    `</div>`;
+  document.body.appendChild(hlModal);
+
+  let hlAnimId = null;
+  window.playSavedHighlight = function(customData) {
+    const frames = (customData && customData.frames) || window._bestHighlightFrames || (sv.lastHighlight && sv.lastHighlight.frames);
+    const title  = (customData && customData.title)  || window._bestHighlightTitle  || (sv.lastHighlight && sv.lastHighlight.title) || '🎬 ベストハイライト';
+    if (!Array.isArray(frames) || frames.length === 0) {
+      alert('再生できるハイライト映像がまだありません！');
+      return;
+    }
+
+    cancelAnimationFrame(hlAnimId);
+    document.getElementById('hl-title').textContent = `🎬 ${title}`;
+    hlModal.style.display = 'flex';
+
+    const hcv = document.getElementById('hl-cv');
+    const hctx = hcv.getContext('2d');
+    let fIdx = 0;
+
+    function stepReplay() {
+      if (hlModal.style.display === 'none') return;
+      const fr = frames.at(fIdx % frames.length);
+      fIdx++;
+
+      hctx.fillStyle = '#feca57';
+      hctx.fillRect(0, 0, 800, 520);
+      hctx.save();
+      hctx.translate(-fr.camX, -fr.camY);
+
+      // 壁と草むらを描画
+      hctx.fillStyle = '#8395a7';
+      (wl || new Array()).forEach(w => hctx.fillRect(w.x, w.y, w.w, w.h));
+      hctx.fillStyle = 'rgba(16,172,132,0.7)';
+      (bs || new Array()).forEach(b => hctx.fillRect(b.x, b.y, b.w, b.h));
+
+      // 弾を描画
+      (fr.bl || new Array()).forEach(b => {
+        hctx.fillStyle = b.col;
+        hctx.beginPath(); hctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); hctx.fill();
+      });
+
+      // キャラを描画
+      (fr.ch || new Array()).forEach(c => {
+        hctx.fillStyle = c.col || '#0abde3';
+        hctx.beginPath(); hctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); hctx.fill();
+        hctx.strokeStyle = c.isP ? '#fde047' : '#1e293b';
+        hctx.lineWidth = c.isP ? 3 : 2;
+        hctx.stroke();
+
+        hctx.fillStyle = '#1e293b';
+        hctx.fillRect(c.x - 18, c.y - 30, 36, 5);
+        hctx.fillStyle = c.tm === 'blue' ? '#1dd1a1' : '#ff6b6b';
+        hctx.fillRect(c.x - 18, c.y - 30, 36 * Math.max(0, c.hp / Math.max(1, c.mhp)), 5);
+
+        hctx.font = 'bold 11px sans-serif';
+        hctx.textAlign = 'center';
+        hctx.fillStyle = '#0f172a';
+        hctx.fillText(c.nm || '', c.x, c.y - 35);
+      });
+
+      hctx.restore();
+
+      // 右上に REC バッジ表示
+      hctx.fillStyle = 'rgba(15,23,42,0.8)';
+      hctx.fillRect(670, 12, 115, 24);
+      hctx.fillStyle = '#ef4444';
+      hctx.font = 'bold 12px sans-serif';
+      hctx.textAlign = 'center';
+      hctx.fillText('● REPLAY', 727, 28);
+
+      setTimeout(() => {
+        hlAnimId = requestAnimationFrame(stepReplay);
+      }, 32);
+    }
+    stepReplay();
+  };
+
+  window.closeHighlightPlayer = function() {
+    cancelAnimationFrame(hlAnimId);
+    hlModal.style.display = 'none';
+  };
+
+  // リザルト画面に「🎬 ハイライト再生」ボタンを追加＆戦績へ最新ハイライトを保存
+  const _origEndHighlight = end;
+  end = function(txt, rank) {
+    const wasOver = over;
+    _origEndHighlight(txt, rank);
+    if (!wasOver && Array.isArray(window._bestHighlightFrames) && window._bestHighlightFrames.length > 10) {
+      sv.lastHighlight = {
+        title: window._bestHighlightTitle || 'ベストシーン',
+        char: (C[ck] ? C[ck].n : ck),
+        frames: window._bestHighlightFrames.slice(-90)
+      };
+      save();
+      if (!msg.innerHTML.includes('playSavedHighlight')) {
+        msg.insertAdjacentHTML('beforeend',
+          `<div style="margin-top:5px;">` +
+            `<button class="sm" style="background:linear-gradient(135deg,#f43f5e,#f59e0b);color:#fff;padding:5px 14px;font-size:12px;font-weight:bold;" ontouchstart="event.preventDefault();playSavedHighlight()" onclick="playSavedHighlight()">🎬 ハイライト再生 (${window._bestHighlightTitle})</button>` +
+          `</div>`
+        );
+      }
+    }
+  };
+
+  // -------------------------------------------------------
+  // ② キャラクター別「マスタリークエスト（専用ミッション）」
+  // -------------------------------------------------------
+  function ensureCharQuestStore() {
+    if (!sv || typeof sv !== 'object') return;
+    if (!sv.charQuests || typeof sv.charQuests !== 'object') sv.charQuests = {};
+  }
+  ensureCharQuestStore();
+
+  function getCharQuestList(ckey) {
+    ensureCharQuestStore();
+    if (!sv.charQuests[ckey]) {
+      sv.charQuests[ckey] = { kills: 0, dmg: 0, wins: 0, done: {} };
+    }
+    const q = sv.charQuests[ckey];
+    const cn = (C[ckey] && C[ckey].n) ? C[ckey].n : ckey;
+    return new Array(
+      { id: 'qk10', name: `${cn}で敵を10体撃破`, cur: q.kills || 0, goal: 10, cn: 350, bling: 150, done: !!q.done.qk10 },
+      { id: 'qd5k', name: `${cn}で累計5,000ダメージ`, cur: q.dmg || 0, goal: 5000, cn: 450, bling: 200, done: !!q.done.qd5k },
+      { id: 'qw5',  name: `${cn}でバトル5回勝利`, cur: q.wins || 0, goal: 5, cn: 600, bling: 300, cred: 80, done: !!q.done.qw5 }
+    );
+  }
+
+  const _origHitCharQuest = hit;
+  hit = function(att, tgt, raw) {
+    const wasAlive = tgt && !tgt.dead;
+    _origHitCharQuest(att, tgt, raw);
+    if (att && att.isP && att.k && raw > 0) {
+      ensureCharQuestStore();
+      if (!sv.charQuests[att.k]) sv.charQuests[att.k] = { kills: 0, dmg: 0, wins: 0, done: {} };
+      sv.charQuests[att.k].dmg = (sv.charQuests[att.k].dmg || 0) + Math.round(raw);
+      if (wasAlive && tgt && tgt.dead) {
+        sv.charQuests[att.k].kills = (sv.charQuests[att.k].kills || 0) + 1;
+      }
+    }
+  };
+
+  const _origEndCharQuest = end;
+  end = function(txt, rank) {
+    const wasOver = over;
+    _origEndCharQuest(txt, rank);
+    if (!wasOver && ck) {
+      const win = txt.includes('勝利') || txt.includes('1位') || txt.includes('討伐') || txt.includes('制覇');
+      if (win) {
+        ensureCharQuestStore();
+        if (!sv.charQuests[ck]) sv.charQuests[ck] = { kills: 0, dmg: 0, wins: 0, done: {} };
+        sv.charQuests[ck].wins = (sv.charQuests[ck].wins || 0) + 1;
+      }
+      save();
+    }
+  };
+
+  window.claimCharQuestReward = function(ckey, qId) {
+    const list = getCharQuestList(ckey);
+    const item = list.find(x => x.id === qId);
+    if (!item || item.done || item.cur < item.goal) return;
+
+    sv.charQuests[ckey].done[qId] = true;
+    sv.cn = (sv.cn || 0) + (item.cn || 0);
+    sv.bling = (sv.bling || 0) + (item.bling || 0);
+    sv.cred = (sv.cred || 0) + (item.cred || 0);
+    save();
+    uiChar();
+    alert(`🎖️ キャラ専用クエスト達成報酬を受け取りました！\n🪙+${item.cn || 0} ｜ 💎+${item.bling || 0}${item.cred ? ` ｜ 💠+${item.cred}` : ''}`);
+  };
+
+  // -------------------------------------------------------
+  // ⑤ キャラクターの「相性・役割ガイド」表示
+  // -------------------------------------------------------
+  function getRoleMatchupGuide(cObj) {
+    const role = typeof getRole === 'function' ? getRole(cObj) : 'アタッカー';
+    const guideMap = {
+      'タンク':         { good: '🗡️アサシン・⚔️近接', bad: '🎯マークスマン・💣スロワー' },
+      'アタッカー':     { good: '🛡️タンク・💚サポート', bad: '🎯超長射程スナイパー' },
+      'アサシン':       { good: '💣スロワー・🎯マークスマン', bad: '🛡️高HPタンク' },
+      'マークスマン':   { good: '🛡️タンク・⚔️アタッカー', bad: '🗡️高速アサシン・💣スロワー' },
+      'スロワー':       { good: '🎯マークスマン・🌀コントローラー', bad: '🗡️突進アサシン' },
+      'サポート':       { good: '🛡️タンクとのペア連携', bad: '🗡️瞬間火力アサシン' },
+      'コントローラー': { good: '🛡️タンク・⚔️前線キャラ', bad: '🎯長射程スナイパー' }
+    };
+    return { role, info: guideMap[role] || guideMap['アタッカー'] };
+  }
+
+  // キャラ詳細画面（uiChar）に「⚖️ 相性ガイド」と「🎖️ キャラ専用クエスト」を統合表示
+  const _origUiCharQuestAndGuide = uiChar;
+  uiChar = function() {
+    _origUiCharQuestAndGuide();
+    const det = document.getElementById('det');
+    if (!det || !C[ck]) return;
+
+    // 1. 相性・役割ガイド
+    if (!det.innerHTML.includes('char-matchup-guide')) {
+      const m = getRoleMatchupGuide(C[ck]);
+      det.insertAdjacentHTML('beforeend',
+        `<div id="char-matchup-guide" style="margin-top:4px;padding:4px 6px;background:rgba(56,189,248,0.12);border:1px solid #38bdf8;border-radius:6px;font-size:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">` +
+          `<span style="color:#4ade80;">👍 得意: <b>${m.info.good}</b></span>` +
+          `<span style="color:#ff6b6b;">⚠️ 苦手: <b>${m.info.bad}</b></span>` +
+        `</div>`
+      );
+    }
+
+    // 2. キャラ別マスタリークエスト
+    if (!det.innerHTML.includes('char-quest-box')) {
+      const qList = getCharQuestList(ck);
+      const qRows = qList.map(q => {
+        const canClaim = !q.done && q.cur >= q.goal;
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0;font-size:10px;">` +
+          `<span>${q.name} (<b>${Math.min(q.cur, q.goal)}/${q.goal}</b>)</span>` +
+          `<button class="sm" style="margin:0;padding:1px 7px;font-size:9px;background:${q.done ? '#475569' : (canClaim ? '#4ade80' : '#1e293b')};color:${canClaim ? '#000' : '#fff'};" onclick="claimCharQuestReward('${ck}','${q.id}')">${q.done ? '✔済' : (canClaim ? '🎁受取!' : `🪙${q.cn}/💎${q.bling}`)}</button>` +
+        `</div>`;
+      }).join('');
+
+      det.insertAdjacentHTML('beforeend',
+        `<div id="char-quest-box" style="margin-top:4px;padding:4px 6px;background:rgba(253,224,71,0.1);border:1px solid #fde047;border-radius:6px;">` +
+          `<div style="font-size:10px;font-weight:bold;color:#fde047;margin-bottom:2px;">🎖️ キャラ専用クエスト</div>` +
+          qRows +
+        `</div>`
+      );
+    }
+  };
+
+  // -------------------------------------------------------
+  // ③ ステージ新ギミック2種（🛢️爆発・回復樽 ＆ 🎛️スイッチ開閉レーザーゲート）
+  // -------------------------------------------------------
+  window._stageBarrels = new Array();
+  window._stageGates = new Array();
+
+  const _origResetStageProps184 = reset;
+  reset = function() {
+    _origResetStageProps184();
+    window._stageBarrels = new Array();
+    window._stageGates = new Array();
+
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'train') return;
+
+    // 1. 🛢️ 壊せるギミック樽（毒ガス樽2個・回復樽2個）を配置
+    const barrelSpots = new Array(
+      { x: 1150, y: 680, kind: 'poison' },
+      { x: 2050, y: 1400, kind: 'poison' },
+      { x: 1150, y: 1400, kind: 'heal' },
+      { x: 2050, y: 680, kind: 'heal' }
+    );
+    barrelSpots.forEach(sp => {
+      const blocked = (wl || new Array()).some(w => col(sp.x, sp.y, 30, w.x, w.y, w.w, w.h));
+      if (!blocked) {
+        window._stageBarrels.push({ x: sp.x, y: sp.y, kind: sp.kind, hp: 50 });
+      }
+    });
+
+    // 2. 🎛️ スイッチ連動ゲート（踏むと中央のレーザーバリアが5秒間開く）
+    window._stageGates.push({
+      swX: 1320, swY: 1040,
+      gateX: 1580, gateY: 880, gateW: 40, gateH: 320,
+      openTimer: 0
+    });
+  };
+
+  const _origUpdStageProps184 = upd;
+  upd = function() {
+    _origUpdStageProps184();
+    if (!play || over) return;
+
+    // 1. 弾がギミック樽に当たったら破壊して効果エリア（pools）を生成
+    if (Array.isArray(window._stageBarrels) && Array.isArray(bl)) {
+      for (let bIdx = bl.length - 1; bIdx >= 0; bIdx--) {
+        const b = bl.at(bIdx);
+        if (!b) continue;
+        for (let rIdx = window._stageBarrels.length - 1; rIdx >= 0; rIdx--) {
+          const brl = window._stageBarrels.at(rIdx);
+          if (brl && Math.hypot(b.x - brl.x, b.y - brl.y) < b.r + 22) {
+            brl.hp -= b.d;
+            if (!b.prc) bl.splice(bIdx, 1);
+            if (brl.hp <= 0) {
+              if (brl.kind === 'poison') {
+                pools.push({ x: brl.x, y: brl.y, tm: b.sh ? b.sh.tm : 'neutral', sh: b.sh || null, d: 12, l: 210 });
+                spawnPtc(brl.x, brl.y, '#a855f7', 16, 6);
+                pp.push({ x: brl.x, y: brl.y - 22, t: '🛢️毒ガス樽破裂!!', l: 35, c: '#c084fc' });
+              } else {
+                // 周囲の味方・キャラを一斉回復＋回復フィールド生成
+                ch.forEach(c => {
+                  if (c && !c.dead && Math.hypot(c.x - brl.x, c.y - brl.y) < 150) {
+                    c.hp = Math.min(c.mhp, c.hp + 60);
+                    pp.push({ x: c.x, y: c.y - 24, t: '💚+60回復!', l: 30, c: '#4ade80' });
+                  }
+                });
+                spawnPtc(brl.x, brl.y, '#4ade80', 16, 6);
+              }
+              window._stageBarrels.splice(rIdx, 1);
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    // 2. スイッチ連動ゲートの開閉＆押し戻し判定
+    if (Array.isArray(window._stageGates) && Array.isArray(ch)) {
+      window._stageGates.forEach(gt => {
+        if (gt.openTimer > 0) gt.openTimer--;
+        const pressed = ch.some(c => c && !c.dead && Math.hypot(c.x - gt.swX, c.y - gt.swY) < c.r + 24);
+        if (pressed) {
+          if (gt.openTimer <= 0) pp.push({ x: gt.swX, y: gt.swY - 22, t: '🎛️ゲート開放(5秒)!', l: 28, c: '#38bdf8' });
+          gt.openTimer = 165;
+        }
+        // ゲートが閉じている間はキャラを通さない
+        if (gt.openTimer <= 0) {
+          ch.forEach(c => {
+            if (!c || c.dead) return;
+            if (col(c.x, c.y, c.r, gt.gateX, gt.gateY, gt.gateW, gt.gateH)) {
+              c.x += (c.x < gt.gateX + gt.gateW / 2) ? -6 : 6;
+            }
+          });
+        }
+      });
+    }
+  };
+
+  const _origDrwStageProps184 = drw;
+  drw = function() {
+    _origDrwStageProps184();
+    if (!play || over) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // ギミック樽の描画
+    if (Array.isArray(window._stageBarrels)) {
+      window._stageBarrels.forEach(brl => {
+        ctx.fillStyle = brl.kind === 'poison' ? '#7c3aed' : '#16a34a';
+        ctx.beginPath(); ctx.arc(brl.x, brl.y, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(brl.kind === 'poison' ? '🛢️' : '🧪', brl.x, brl.y);
+      });
+    }
+
+    // スイッチ＆レーザーゲートの描画
+    if (Array.isArray(window._stageGates)) {
+      window._stageGates.forEach(gt => {
+        const isOpen = gt.openTimer > 0;
+        // 床スイッチ
+        ctx.fillStyle = isOpen ? '#4ade80' : '#f59e0b';
+        ctx.beginPath(); ctx.arc(gt.swX, gt.swY, 20, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('🎛️', gt.swX, gt.swY);
+
+        // レーザーゲート本体
+        if (!isOpen) {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+          ctx.fillRect(gt.gateX, gt.gateY, gt.gateW, gt.gateH);
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 3;
+          ctx.strokeRect(gt.gateX, gt.gateY, gt.gateW, gt.gateH);
+        } else {
+          ctx.strokeStyle = 'rgba(74, 222, 128, 0.45)'; ctx.lineWidth = 2;
+          ctx.setLineDash(new Array(6, 6));
+          ctx.strokeRect(gt.gateX, gt.gateY, gt.gateW, gt.gateH);
+          ctx.setLineDash(new Array());
+        }
+      });
+    }
+
+    ctx.restore();
+  };
+
+  // -------------------------------------------------------
+  // ④ 自作コンテンツの「共有コード（書き出し／読み込み）」機能
+  // -------------------------------------------------------
+  const shareScr = document.createElement('div');
+  shareScr.id = 's-sharebox';
+  shareScr.className = 'scr';
+  shareScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#38bdf8;font-size:16px;">📦 自作コンテンツ共有コード（友達と交換）</h3>` +
+    `<div style="font-size:11px;color:#fde047;margin-bottom:6px;">自作キャラ・スキン・ミニペット・自作マップを1本のコードにして友達に送れます！</div>` +
+    `<div style="width:100%;max-width:460px;background:#0f172a;border:2px solid #38bdf8;border-radius:10px;padding:8px;margin-bottom:6px;">` +
+      `<div style="font-size:11px;color:#4ade80;font-weight:bold;margin-bottom:4px;">📤 ① 共有したい自作データを選んでコード作成</div>` +
+      `<div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:6px;">` +
+        `<select id="share-asset-sel" style="padding:4px;border-radius:5px;font-weight:bold;max-width:240px;"></select>` +
+        `<button class="sm" style="background:#4ade80;color:#000;margin:0;" onclick="generateAssetShareCode()">📤 コード発行＆コピー</button>` +
+      `</div>` +
+      `<div style="font-size:11px;color:#f472b6;font-weight:bold;margin-bottom:4px;">📥 ② 友達からもらった共有コードを貼り付けて受け取る</div>` +
+    `<textarea id="share-code-area" rows="3" placeholder="ここに共有コードを貼り付け（または発行されたコードが表示されます）" style="width:100%;font-size:10px;background:#1e293b;color:#fde047;border:1px solid #475569;border-radius:5px;padding:4px;user-select:auto;-webkit-user-select:auto;"></textarea>` +
+    `<button class="btn" style="margin:6px 0 0 0;padding:6px 18px;font-size:13px;" onclick="importAssetShareCode()">📥 共有コードを読み込んで獲得！</button>` +
+  `</div>` +
+  `<button class="sm" style="margin-top:6px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(shareScr);
+
+  window.openAssetShareBox = function() {
+    const sel = document.getElementById('share-asset-sel');
+    if (sel) {
+      let opts = '';
+      Object.keys(sv.my || {}).forEach(k => {
+        if (sv.my[k]) opts += `<option value="char::${k}">👊 [キャラ] ${sv.my[k].n}</option>`;
+      });
+      Object.keys(sv.gmCustomSkins || {}).forEach(k => {
+        if (sv.gmCustomSkins[k]) opts += `<option value="skin::${k}">🎨 [スキン] ${sv.gmCustomSkins[k].n}</option>`;
+      });
+      Object.keys(sv.gmCustomPets || {}).forEach(k => {
+        if (sv.gmCustomPets[k]) opts += `<option value="pet::${k}">🐾 [ミニキャラ] ${sv.gmCustomPets[k].name}</option>`;
+      });
+      if (sv.customMap) {
+        opts += `<option value="map::cur">🗺️ [自作マップ] ${sv.customMap.name || 'マイステージ'}</option>`;
+      }
+      sel.innerHTML = opts || '共有できる自作データがありません';
+    }
+    go('s-sharebox');
+  };
+
+  window.generateAssetShareCode = function() {
+    const val = (document.getElementById('share-asset-sel') || {}).value || '';
+    if (!val) { alert('先にキャラ・スキン・ミニキャラ・マップのいずれかを作成してください！'); return; }
+    const [type, id] = val.split('::');
+    let payload = null;
+    if (type === 'char' && sv.my && sv.my[id]) payload = { kind: 'char', data: sv.my[id] };
+    else if (type === 'skin' && sv.gmCustomSkins && sv.gmCustomSkins[id]) payload = { kind: 'skin', data: sv.gmCustomSkins[id] };
+    else if (type === 'pet' && sv.gmCustomPets && sv.gmCustomPets[id]) payload = { kind: 'pet', data: sv.gmCustomPets[id] };
+    else if (type === 'map' && sv.customMap) payload = { kind: 'map', data: sv.customMap };
+
+    if (!payload) return;
+    try {
+      const codeStr = 'MBSHARE_' + btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+      const box = document.getElementById('share-code-area');
+      box.value = codeStr;
+      box.select();
+      if (navigator.clipboard) navigator.clipboard.writeText(codeStr);
+      alert('📤 共有コードを作成＆コピーしました！友達に貼り付けて送ろう！');
+    } catch (e) {
+      alert('コードの作成に失敗しました');
+    }
+  };
+
+  window.importAssetShareCode = function() {
+    const raw = ((document.getElementById('share-code-area') || {}).value || '').trim();
+    if (!raw.startsWith('MBSHARE_')) {
+      alert('❌ 有効な共有コード（MBSHARE_〜）を貼り付けてください！');
+      return;
+    }
+    try {
+      const jsonStr = decodeURIComponent(escape(atob(raw.slice(8))));
+      const parsed = JSON.parse(jsonStr);
+      if (!parsed || !parsed.kind || !parsed.data) throw new Error('invalid');
+
+      if (parsed.kind === 'char') {
+        const newId = 'cus_' + Date.now();
+        C[newId] = Object.assign({}, parsed.data);
+        if (!sv.my) sv.my = {};
+        sv.my[newId] = C[newId];
+        if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+        sv.unlocked.push(newId);
+        ck = newId;
+        save();
+        alert(`🎉 友達のオリジナルキャラ「${C[newId].n}」を受け取りました！`);
+      } else if (parsed.kind === 'skin') {
+        const newId = 'gmsk_' + Date.now();
+        skins[newId] = Object.assign({}, parsed.data);
+        if (!sv.gmCustomSkins) sv.gmCustomSkins = {};
+        sv.gmCustomSkins[newId] = skins[newId];
+        if (!Array.isArray(sv.sk)) sv.sk = new Array('def');
+        sv.sk.push(newId);
+        skk = newId;
+        save();
+        alert(`🎨 友達のオリジナルスキン「${skins[newId].n}」を受け取りました！`);
+      } else if (parsed.kind === 'pet') {
+        const newId = 'gmpet_' + Date.now();
+        if (!sv.gmCustomPets) sv.gmCustomPets = {};
+        sv.gmCustomPets[newId] = Object.assign({}, parsed.data, { id: newId });
+        if (!Array.isArray(sv.ownedPets)) sv.ownedPets = new Array('none', 'slime');
+        sv.ownedPets.push(newId);
+        sv.eqPet = newId;
+        save();
+        alert(`🐾 友達のオリジナルミニキャラ「${sv.gmCustomPets[newId].name}」を受け取りました！`);
+      } else if (parsed.kind === 'map') {
+        sv.customMap = Object.assign({}, parsed.data);
+        if (typeof registerSavedCustomMap === 'function') registerSavedCustomMap();
+        save();
+        alert(`🗺️ 友達の自作マップ「${sv.customMap.name || 'マイステージ'}」を受け取りました！`);
+      }
+    } catch (e) {
+      alert('❌ 共有コードの読み込みに失敗しました。文字が途中で切れていないか確認してください。');
+    }
+  };
+
+  // 戦績画面にも「🎬 最新ベストハイライト再生」ボタンを追加し、ハンバーガーメニューに「📦 自作共有コード」を追加
+  const _origOpenStatsHl = openStats;
+  openStats = function() {
+    _origOpenStatsHl();
+    const sumEl = document.getElementById('st-summary');
+    if (sumEl && sv.lastHighlight && !sumEl.innerHTML.includes('playSavedHighlight')) {
+      sumEl.insertAdjacentHTML('beforeend',
+        `<div style="margin-top:6px;">` +
+          `<button class="sm" style="background:linear-gradient(135deg,#f43f5e,#f59e0b);color:#fff;padding:5px 14px;font-weight:bold;" onclick="playSavedHighlight()">🎬 前回のベストハイライト再生 (${sv.lastHighlight.char})</button>` +
+        `</div>`
+      );
+    }
+  };
+
+  const drawer184 = document.getElementById('bs-drawer');
+  if (drawer184 && !drawer184.innerHTML.includes('openAssetShareBox')) {
+    const shareBtn = `<button class="sm" style="background:linear-gradient(135deg,#38bdf8,#4ade80);color:#000;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openAssetShareBox()">📦 自作アイテム共有コード</button>`;
+    if (drawer184.children.item(1)) {
+      drawer184.children.item(1).insertAdjacentHTML('afterend', shareBtn);
+    }
+  }
+
+  // -------------------------------------------------------
+  // ★ バージョンを v18.4 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ追記
+  // -------------------------------------------------------
+  const newVer = 'v18.4';
+  const v18_4Items = new Array(
+    '🎬【バトルハイライト自動録画＆リプレイ再生】連続キルや大ダメージの瞬間を自動録画！試合終了後のリザルト画面や戦績画面からいつでも「▶ ハイライト再生」が可能！',
+    '🎖️【キャラ別マスタリークエスト】各キャラクター固有の達成ミッション（撃破・与ダメ・勝利）とコイン・ジュエル報酬をキャラ画面に追加！',
+    '🏟️【新ステージ連動ギミック2種】破壊すると周囲に毒霧や回復エリアを広げる「🛢️毒ガス樽／🧪回復樽」と、踏むと5秒間レーザー壁が開く「🎛️スイッチゲート」を追加！',
+    '📦【自作コンテンツ共有コード】作ったキャラ・スキン・ミニペット・自作マップを共有コードに書き出して友達と交換できる機能を追加！',
+    '⚖️【キャラ相性・役割ガイド表示】キャラ詳細画面に「👍 得意な相手」「⚠️ 苦手な相手」の戦略ガイドを自動表示！',
+    '🧹【内部処理の軽量化＆最適化】バトル中のエフェクト上限管理を最適化し、スマホでもさらに滑らかに動作するよう改善！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({
+      ver: newVer + ' 🌟 ハイライト再生・キャラ別クエスト・新ギミック・共有コード全実装',
+      date: 'NEW',
+      items: v18_4Items
+    });
+  }
+})();
+// =========================================================
+// ▼ v18.5 📢 アプデ内容一覧への最新情報登録＆バージョン更新 ▼
+// =========================================================
+(function applyUpdateV18_5_RegisterUpdateLogs() {
+  const newVer = 'v18.5';
+  const v18_5Items = new Array(
+    '🎬【バトルハイライト自動録画＆リプレイ再生】連続キルや大ダメージを与えた瞬間（約4.5秒間）を自動録画！試合終了後のリザルト画面や「📊 バトル戦績＆履歴」画面からいつでも「🎬 ハイライト再生」が可能！',
+    '🎖️【キャラ別マスタリークエスト】キャラ詳細画面に固有の3つのミッション（10体撃破・累計5,000ダメージ・5回勝利）を追加！達成するとコイン・ジュエルチップ・クレジットを獲得！',
+    '🏟️【新ステージ連動ギミック2種】破壊すると周囲に毒霧やHP60回復エリアを発生させる「🛢️毒ガス樽／🧪回復樽」と、踏むと5秒間レーザーバリアが開く「🎛️スイッチゲート」を追加！',
+    '📦【自作コンテンツ共有コード】メニュー（☰）の「📦 自作アイテム共有コード」から、自作キャラ・手描きスキン・ミニペット・自作マップを共有コード（MBSHARE_〜）にして友達と交換可能！',
+    '⚖️【キャラ相性・役割ガイド表示】キャラ詳細画面に、選んだキャラの役割に応じた「👍 得意な相手」「⚠️ 苦手な相手」を自動表示！',
+    '🧹【内部処理の軽量化＆最適化】バトル中のエフェクトやポップアップ表示の上限を自動整理し、スマホでもカクつきにくく滑らかに動作するよう最適化！'
+  );
+
+  // 1. ページタイトル・設定画面・ローカルストレージのバージョンを v18.5 へ更新
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v18_5Items);
+  }
+
+  // 2. 「📢 新ギミック・アプデ」画面（window.gameUpdateLogs）の一番上に確実に登録
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  // 重複登録を防ぎつつ最上位へ配置
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🌟 ハイライト再生・キャラ別クエスト・新ギミック・共有コード・相性ガイド実装`,
+    date: 'NEW',
+    items: v18_5Items
+  });
+
+  // 3. ロビーのアプデボタンにも「NEW」バッジを表示して分かりやすくする
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
