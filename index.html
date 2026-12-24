@@ -32555,6 +32555,152 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v19.2 🎬 開始時の38px復活地点整列 ＆ ブロスタ風VS紹介演出 ▼
+// =========================================================
+(function applyUpdateV19_2_StartSpawnAndBrawlIntro() {
+  const secretKeys192 = new Array('suramaru_god', 'banana_god', 'suramaru_bat');
+
+  function formatIntroCharName192(c) {
+    if (!c) return '？？？';
+    const rawName = (c.c && c.c.n) ? c.c.n : String(c.k || '');
+    if (secretKeys192.includes(c.k) && typeof hasSecretChar === 'function' && !hasSecretChar(c.k)) {
+      return '？？？';
+    }
+    return rawName;
+  }
+
+  // チーム戦の開始時スポーン座標を復活地点と同じ 38px 間隔へそろえる
+  function alignTeamStartSpawns192() {
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'royale' || curMd === 'color_br' || curMd === 'duo_br' || curMd === 'hot_potato' || curMd === 'zombie_sv' || curMd === 'train') {
+      return;
+    }
+    if (!Array.isArray(ch)) return;
+
+    new Array('blue', 'red').forEach(tmKey => {
+      const baseX = tmKey === 'blue' ? 340 : 2860;
+      const members = ch.filter(c => c && !c.isClone && c.tm === tmKey);
+      const mid = (members.length - 1) / 2;
+      members.forEach((c, idx) => {
+        const probe = {
+          x: baseX,
+          y: Math.max(80, Math.min(MH - 80, 1040 + (idx - mid) * 38)),
+          r: c.r || 18,
+          c: c.c || { tr: 'none' }
+        };
+        if (typeof unstuck === 'function') unstuck(probe);
+        c.x = probe.x;
+        c.y = probe.y;
+        c._homeSpawnX190 = probe.x;
+        c._homeSpawnY190 = probe.y;
+        c._plannedSpawn190 = null;
+      });
+    });
+  }
+
+  // ブロスタ風の名前＆キャラ紹介VSオーバーレイ
+  let introCard192 = document.getElementById('bs-prematch-card-192');
+  if (!introCard192) {
+    introCard192 = document.createElement('div');
+    introCard192.id = 'bs-prematch-card-192';
+    introCard192.style.cssText = 'display:none;position:fixed;inset:0;z-index:99985;pointer-events:none;flex-direction:column;align-items:center;justify-content:center;padding:12px;background:radial-gradient(circle at center,rgba(15,23,42,0.58) 0%,rgba(15,23,42,0.88) 100%);';
+    document.body.appendChild(introCard192);
+  }
+
+  function renderTeamRow192(list, borderCol, labelCol) {
+    return list.map(c => {
+      const cName = formatIntroCharName192(c);
+      const firstToken = Array.from(cName);
+      const badgeTxt = (firstToken.at(0) && firstToken.at(0).codePointAt(0) > 0x2500)
+        ? firstToken.at(0)
+        : firstToken.slice(0, 2).join('');
+      const ttlHtml = c.ttl
+        ? `<div style="font-size:9px;color:#4ade80;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:104px;">【${c.ttl}】</div>`
+        : '';
+      return `<div style="background:rgba(15,23,42,0.92);border:2.5px solid ${c.isP ? '#fde047' : borderCol};border-radius:12px;padding:7px 8px;min-width:96px;max-width:118px;text-align:center;box-shadow:0 4px 0 #000;">` +
+        `<div style="width:42px;height:42px;border-radius:50%;background:${c.col || borderCol};border:2.5px solid #fff;margin:0 auto 4px auto;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:14px;color:#fff;text-shadow:1px 1px 2px #000;">${badgeTxt}</div>` +
+        `<div style="font-size:11px;font-weight:bold;color:${c.isP ? '#fde047' : '#fff'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:104px;">${c.nm || 'プレイヤー'}</div>` +
+        `<div style="font-size:10px;font-weight:bold;color:${labelCol};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:104px;">${cName} Lv.${c.lv || 1}</div>` +
+        ttlHtml +
+      `</div>`;
+    }).join('');
+  }
+
+  function showPreMatchBrawlIntro192() {
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'train' || !Array.isArray(ch) || ch.length === 0) {
+      introCard192.style.display = 'none';
+      return;
+    }
+    const oldIntro = document.getElementById('bs-intro');
+    if (oldIntro) oldIntro.style.display = 'none';
+
+    const nonClones = ch.filter(c => c && !c.isClone);
+    const blueTeam = nonClones.filter(c => c.tm === 'blue' || c.isP).slice(0, 3);
+    const redTeam = nonClones.filter(c => c.tm !== 'blue' && !c.isP).slice(0, 3);
+    const modeTitle = (typeof modeNames !== 'undefined' && modeNames[curMd]) ? modeNames[curMd] : curMd;
+    const stgTitle = (typeof stgNames !== 'undefined' && stgNames[stg]) ? stgNames[stg] : stg;
+
+    introCard192.innerHTML =
+      `<div style="font-size:13px;font-weight:bold;color:#fde047;text-shadow:2px 2px 0 #000;margin-bottom:8px;">${modeTitle} ｜ ${stgTitle}</div>` +
+      `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">${renderTeamRow192(blueTeam, '#38bdf8', '#7dd3fc')}</div>` +
+      `<div style="font-size:32px;font-weight:900;color:#fde047;text-shadow:3px 3px 0 #000,-2px -2px 0 #ef4444;letter-spacing:2px;margin:2px 0;">VS</div>` +
+      `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px;">${renderTeamRow192(redTeam, '#ff6b6b', '#fca5a5')}</div>`;
+    introCard192.style.display = 'flex';
+  }
+
+  const _origReset192 = reset;
+  reset = function() {
+    _origReset192();
+    alignTeamStartSpawns192();
+    showPreMatchBrawlIntro192();
+  };
+
+  const _origUpd192 = upd;
+  upd = function() {
+    _origUpd192();
+    if (!play || over || (window._preMatchCd187 || 0) <= 0) {
+      if (introCard192.style.display !== 'none') introCard192.style.display = 'none';
+    }
+  };
+
+  const _origGo192 = go;
+  go = function(id) {
+    if (id !== 'g-scr') introCard192.style.display = 'none';
+    _origGo192(id);
+  };
+
+  // バージョンを v19.2 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ登録
+  const newVer = 'v19.2';
+  const v19_2Items = new Array(
+    '📍【開始時も復活地点(38px間隔)に統一】試合開始時の各チーム配置も復活地点と同じ38px間隔の並びにそろえました！',
+    '🎬【開始前のブロスタ風VS紹介画面】バトル開始前の3秒間に、青・赤チームのプレイヤー名・キャラ名・Lv・称号が並ぶ紹介カードを表示するよう追加しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v19_2Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🎬 開始時38px復活地点整列＆ブロスタ風VS紹介演出`,
+    date: 'NEW',
+    items: v19_2Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
