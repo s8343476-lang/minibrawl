@@ -34560,6 +34560,302 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v20.0 🎫 新キャラ確率0.1%・専用PP廃止・毎日カード2枚の新キャラゲットモード ▼
+// =========================================================
+(function applyUpdateV20_0_ChallengeCardAndPointOneRate() {
+  const monthlyRoster200 = new Array(
+    { id: 'mchar_12', n: 'フロストベル', icon: '❄️', col: '#38bdf8', hp: 3800, dmg: 540, spd: 3.1, rng: 290, cd: 30, role: '氷結シューター' },
+    { id: 'mchar_01', n: 'ニューイヤーレオン', icon: '🎍', col: '#facc15', hp: 3600, dmg: 590, spd: 3.3, rng: 270, cd: 28, role: '疾風アサシン' },
+    { id: 'mchar_02', n: 'ショコラメイジ', icon: '🍫', col: '#f472b6', hp: 3500, dmg: 560, spd: 3.0, rng: 310, cd: 31, role: 'スイートスロワー' },
+    { id: 'mchar_03', n: 'サクラブレイド', icon: '🌸', col: '#fda4af', hp: 4100, dmg: 610, spd: 3.25, rng: 220, cd: 26, role: '桜花ファイター' },
+    { id: 'mchar_04', n: 'ウインドカイト', icon: '🪁', col: '#4ade80', hp: 3450, dmg: 520, spd: 3.35, rng: 325, cd: 29, role: '春風スナイパー' },
+    { id: 'mchar_05', n: 'コイノボリタンク', icon: '🎏', col: '#60a5fa', hp: 5200, dmg: 490, spd: 2.85, rng: 205, cd: 32, role: '剛腕ディフェンダー' },
+    { id: 'mchar_06', n: 'レイニードロップ', icon: '☔', col: '#818cf8', hp: 3750, dmg: 530, spd: 3.05, rng: 295, cd: 29, role: '雨雲コントローラー' },
+    { id: 'mchar_07', n: 'ソーダスパーク', icon: '🥤', col: '#2dd4bf', hp: 3600, dmg: 575, spd: 3.2, rng: 275, cd: 27, role: '炭酸バースト' },
+    { id: 'mchar_08', n: 'サンシャインフレア', icon: '🌻', col: '#fb923c', hp: 3900, dmg: 600, spd: 3.1, rng: 285, cd: 30, role: '真夏アタッカー' },
+    { id: 'mchar_09', n: 'ムーンラビット', icon: '🌕', col: '#fde047', hp: 3550, dmg: 565, spd: 3.3, rng: 300, cd: 28, role: '月光ジャンパー' },
+    { id: 'mchar_10', n: 'パンプキンナイト', icon: '🎃', col: '#f97316', hp: 4400, dmg: 580, spd: 2.95, rng: 240, cd: 30, role: '南瓜ブルーザー' },
+    { id: 'mchar_11', n: 'メープルアーチャー', icon: '🍁', col: '#ef4444', hp: 3500, dmg: 615, spd: 3.15, rng: 335, cd: 31, role: '紅葉マークスマン' }
+  );
+
+  function getTodayKey200() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function getMonthKey200() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}`;
+  }
+
+  function getCurrentSpec200() {
+    const mk = getMonthKey200();
+    const parts = mk.split('-');
+    const yearNum = Number(parts.at(0)) || 2026;
+    const monthNum = Number(parts.at(1)) || 12;
+    const base = monthlyRoster200.find(x => x.id.endsWith('_' + String(monthNum).padStart(2, '0'))) || monthlyRoster200.at(0);
+    const charKey = `monthly_${yearNum}_${String(monthNum).padStart(2, '0')}`;
+    const displayName = yearNum > 2026 && monthNum === 12 ? `${base.n} (${yearNum})` : base.n;
+    return {
+      monthKey: mk,
+      charKey: charKey,
+      n: displayName,
+      icon: base.icon,
+      col: base.col,
+      hp: base.hp,
+      dmg: base.dmg,
+      role: base.role
+    };
+  }
+
+  function ensureChallengeState200() {
+    if (!sv.monthlyBox199 || typeof sv.monthlyBox199 !== 'object') {
+      sv.monthlyBox199 = { history: new Array(), boxesByMonth: {}, openedByMonth: {}, freeClaimedMonth: '' };
+    }
+    if (!sv.monthlyBox199.boxesByMonth || typeof sv.monthlyBox199.boxesByMonth !== 'object') {
+      sv.monthlyBox199.boxesByMonth = {};
+    }
+    if (!sv.newCharChallenge200 || typeof sv.newCharChallenge200 !== 'object') {
+      sv.newCharChallenge200 = { lastDay: '', cards: 0, shards: 0 };
+    }
+    const ch = sv.newCharChallenge200;
+    const today = getTodayKey200();
+    if (ch.lastDay !== today) {
+      ch.lastDay = today;
+      ch.cards = 2;
+      save();
+    }
+    ch.cards = Math.max(0, Number(ch.cards) || 0);
+    ch.shards = Math.max(0, Number(ch.shards) || 0);
+    return ch;
+  }
+
+  function rollTenItemsPointOne200(spec) {
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+    const alreadyOwned = sv.unlocked.includes(spec.charKey);
+    const items = new Array();
+    let unlockedNow = false;
+
+    for (let slot = 1; slot <= 10; slot++) {
+      if (!alreadyOwned && !unlockedNow && Math.random() < 0.001) {
+        sv.unlocked.push(spec.charKey);
+        unlockedNow = true;
+        items.push({
+          slot: slot,
+          icon: spec.icon,
+          label: `奇跡(0.1%)！新キャラ「${spec.n}」解放！`,
+          accent: '#fde047',
+          big: true
+        });
+        continue;
+      }
+
+      const r = Math.random();
+      if (r < 0.34) {
+        const pp = 25 + Math.floor(Math.random() * 26);
+        sv.pp = (sv.pp || 0) + pp;
+        items.push({ slot: slot, icon: '⚡', label: `パワーポイント +${pp}`, accent: '#e879f9', big: false });
+      } else if (r < 0.62) {
+        const cn = 60 + Math.floor(Math.random() * 61);
+        sv.cn = (sv.cn || 0) + cn;
+        items.push({ slot: slot, icon: '🪙', label: `コイン +${cn}`, accent: '#facc15', big: false });
+      } else if (r < 0.82) {
+        const bl = 50 + Math.floor(Math.random() * 51);
+        sv.bling = (sv.bling || 0) + bl;
+        items.push({ slot: slot, icon: '💎', label: `ジュエルチップ +${bl}`, accent: '#38bdf8', big: false });
+      } else if (r < 0.95) {
+        const cr = 25 + Math.floor(Math.random() * 26);
+        sv.cred = (sv.cred || 0) + cr;
+        items.push({ slot: slot, icon: '💠', label: `クレジット +${cr}`, accent: '#a78bfa', big: false });
+      } else {
+        sv.emerald = (sv.emerald || 0) + 2;
+        items.push({ slot: slot, icon: '💚', label: 'エメラルド +2', accent: '#4ade80', big: true });
+      }
+    }
+    return items;
+  }
+
+  window._inNewCharMode200 = false;
+  window._lastChallengeMsg200 = '';
+
+  window.startNewCharGetMode200 = function() {
+    const ch = ensureChallengeState200();
+    if (ch.cards <= 0) {
+      window._lastChallengeMsg200 = '❌ 今日のチャレンジカードがありません！（毎日2枚補充されます）';
+      window.openMonthlyBox199();
+      return;
+    }
+    ch.cards -= 1;
+    window._inNewCharMode200 = true;
+    window._lastChallengeMsg200 = `🎫 チャレンジカードを1枚消費して出撃！（残り ${ch.cards} 枚）`;
+    save();
+
+    if (typeof window.startGame === 'function') {
+      window.startGame();
+      return;
+    }
+    if (typeof start === 'function') {
+      start();
+      return;
+    }
+    const playBtn = document.getElementById('play-btn') || document.querySelector('#s1 .btn');
+    if (playBtn) playBtn.click();
+  };
+
+  window.openMonthlyBox199 = function() {
+    const ch = ensureChallengeState200();
+    const spec = getCurrentSpec200();
+    const stock = Math.max(0, Number(sv.monthlyBox199.boxesByMonth[spec.monthKey]) || 0);
+    const isUnlocked = Array.isArray(sv.unlocked) && sv.unlocked.includes(spec.charKey);
+
+    let scr = document.getElementById('s-monthly-box-199');
+    if (!scr) {
+      scr = document.createElement('div');
+      scr.id = 's-monthly-box-199';
+      scr.className = 'scr';
+      document.body.appendChild(scr);
+    }
+
+    let resultGridHtml = '<div style="font-size:12px;color:#cbd5e1;">専用ボックスを1箱開けると、10個の報酬が並びます（新キャラ率 0.1% / 枠）。</div>';
+    if (Array.isArray(window._lastMonthlyTenResults199) && window._lastMonthlyTenResults199.length > 0) {
+      const cells = window._lastMonthlyTenResults199.map(it =>
+        `<div style="background:${it.big ? 'rgba(253,224,71,0.16)' : 'rgba(30,41,59,0.92)'};border:2px solid ${it.accent};border-radius:9px;padding:6px 4px;text-align:center;">` +
+          `<div style="font-size:10px;color:#94a3b8;">#${it.slot}</div>` +
+          `<div style="font-size:20px;line-height:1.15;">${it.icon}</div>` +
+          `<div style="font-size:11px;font-weight:bold;color:#fff;line-height:1.25;">${it.label}</div>` +
+        `</div>`
+      ).join('');
+      resultGridHtml =
+        `<div style="font-size:12px;font-weight:bold;color:#4ade80;margin-bottom:6px;">🎉 1箱で 10個 獲得しました！</div>` +
+        `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">${cells}</div>`;
+    }
+
+    const msgLine = window._lastChallengeMsg200
+      ? `<div style="font-size:11px;color:#fde047;margin-top:6px;font-weight:bold;">${window._lastChallengeMsg200}</div>`
+      : '';
+
+    scr.innerHTML =
+      `<h3 style="margin:0 0 6px 0;color:#fde047;font-size:16px;">🎫 新キャラゲットモード＆専用ボックス（${spec.monthKey}）</h3>` +
+      `<div style="width:100%;max-width:460px;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);border:3px solid ${spec.col};border-radius:14px;padding:12px;text-align:center;box-shadow:0 5px 0 #000;">` +
+        `<div style="font-size:46px;line-height:1.1;">${spec.icon}</div>` +
+        `<div style="font-size:17px;font-weight:900;color:${spec.col};">${spec.n}</div>` +
+        `<div style="font-size:11px;color:#cbd5e1;margin:2px 0 6px 0;">${spec.role} ｜ 排出率: <b>0.1%</b>（1枠）｜ ${isUnlocked ? '✅ 解放済み' : '未解放'}</div>` +
+        `<div style="font-size:12px;color:#fde047;margin-bottom:8px;">🎫 カード: <b>${ch.cards} / 2枚</b> ｜ 🧩 かけら: <b>${ch.shards} / 2個</b> ｜ 📦 ボックス: <b>${stock}箱</b></div>` +
+        `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">` +
+          `<button class="btn" style="margin:0;padding:7px 14px;font-size:13px;background:${ch.cards > 0 ? '#22c55e' : '#475569'};color:#0f172a;" onclick="startNewCharGetMode200()">🎫 新キャラゲットモード出撃 (カード1枚消費)</button>` +
+          `<button class="btn" style="margin:0;padding:7px 14px;font-size:13px;" onclick="pullMonthlyTenBox199()">📦 専用ボックス開封 (10個入)</button>` +
+        `</div>` +
+        msgLine +
+      `</div>` +
+      `<div style="width:100%;max-width:460px;max-height:240px;overflow-y:auto;background:#0f172a;border:2px solid #475569;border-radius:10px;padding:8px;margin-top:8px;">${resultGridHtml}</div>` +
+      `<div style="display:flex;gap:8px;margin-top:8px;">` +
+        `<button class="sm" style="background:#38bdf8;color:#0f172a;" onclick="openSpecialDrops193('chaos')">🌀 特別ドロップへ</button>` +
+        `<button class="sm" onclick="go('s1')">ロビーに戻る</button>` +
+      `</div>`;
+    go('s-monthly-box-199');
+  };
+
+  window.pullMonthlyTenBox199 = function() {
+    ensureChallengeState200();
+    const spec = getCurrentSpec200();
+    const curStock = Math.max(0, Number(sv.monthlyBox199.boxesByMonth[spec.monthKey]) || 0);
+    if (curStock <= 0) {
+      window._lastMonthlyTenResults199 = new Array({
+        slot: 1,
+        icon: '🧩',
+        label: 'ボックス不足（新キャラゲットモードで2勝＝2かけらで1箱！）',
+        accent: '#f87171',
+        big: false
+      });
+      window.openMonthlyBox199();
+      return;
+    }
+    sv.monthlyBox199.boxesByMonth[spec.monthKey] = curStock - 1;
+    window._lastMonthlyTenResults199 = rollTenItemsPointOne200(spec);
+    save();
+    window.openMonthlyBox199();
+  };
+
+  window.claimMonthlyFreeBox199 = function() {
+    window._lastChallengeMsg200 = '新キャラゲットモードで2かけら集めると専用ボックスが1箱もらえます！';
+    window.openMonthlyBox199();
+  };
+
+  // 試合終了フック: v19.9 の20%ボックスドロップを止め、新キャラゲットモード勝利時のみかけら+1
+  if (typeof window.rollVictorySpecialDrop197 === 'function') {
+    const _baseVictoryHook200 = window.rollVictorySpecialDrop197;
+    window.rollVictorySpecialDrop197 = function(isWin) {
+      const wasChallenge = Boolean(window._inNewCharMode200);
+      window._inNewCharMode200 = false;
+      const res = _baseVictoryHook200(isWin);
+
+      if (wasChallenge) {
+        const ch = ensureChallengeState200();
+        const spec = getCurrentSpec200();
+        if (isWin) {
+          ch.shards += 1;
+          if (ch.shards >= 2) {
+            ch.shards -= 2;
+            sv.monthlyBox199.boxesByMonth[spec.monthKey] = (Number(sv.monthlyBox199.boxesByMonth[spec.monthKey]) || 0) + 1;
+            window._lastChallengeMsg200 = `🎉 勝利でかけら+1！2かけら達成で専用ボックスを1箱ゲット！`;
+          } else {
+            window._lastChallengeMsg200 = `🧩 勝利でかけら+1！（現在 ${ch.shards} / 2個、あと1勝でボックス1箱！）`;
+          }
+          save();
+        } else {
+          window._lastChallengeMsg200 = `敗北…カードは消費されました（残り ${ch.cards} 枚）`;
+        }
+      }
+      return res;
+    };
+  }
+
+  // モード選択ドロワーに「新キャラゲットモード」ボタンを追加
+  const drawer200 = document.getElementById('bs-drawer');
+  if (drawer200 && !drawer200.innerHTML.includes('startNewCharGetMode200')) {
+    const modeBtn = `<button class="sm" style="background:linear-gradient(135deg,#22c55e,#38bdf8);color:#0f172a;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);startNewCharGetMode200()">🎫 新キャラゲットモード (カード1枚)</button>`;
+    if (drawer200.children.item(1)) {
+      drawer200.children.item(1).insertAdjacentHTML('afterend', modeBtn);
+    }
+  }
+
+  ensureChallengeState200();
+
+  const newVer = 'v20.0';
+  const v20_0Items = new Array(
+    '🎯【新キャラ排出率 0.1% ＆ 専用パワポ廃止】1箱10枠の各枠における新キャラ確率を 0.1% に調整し、専用パワポを廃止して通常報酬のみにしました！',
+    '🎫【新キャラゲットモード追加】毎日チャレンジカードが2枚補充され、毎回1枚消費して出撃→勝利でかけら+1、2かけらで専用ボックス1箱を獲得できます！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v20_0Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🎫 新キャラ0.1%・専用PP廃止・新キャラゲットモード`,
+    date: 'NEW',
+    items: v20_0Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
