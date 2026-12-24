@@ -34977,6 +34977,326 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v20.2 🎨 キャラごとの専用見た目（武器・頭飾り・オーラ）描画 ▼
+// =========================================================
+(function applyUpdateV20_2_UniqueCharacterVisuals() {
+  const monthlyStyles202 = {
+    '01': { weapon: 'katana',   hat: 'kadomatsu', aura: '#facc15', accent: '#fef08a' },
+    '02': { weapon: 'wand',     hat: 'choco',     aura: '#f472b6', accent: '#fbcfe8' },
+    '03': { weapon: 'katana',   hat: 'sakura',    aura: '#fda4af', accent: '#ffe4e6' },
+    '04': { weapon: 'bow',      hat: 'wings',     aura: '#4ade80', accent: '#bbf7d0' },
+    '05': { weapon: 'shield',   hat: 'crest',     aura: '#60a5fa', accent: '#bfdbfe' },
+    '06': { weapon: 'umbrella', hat: 'drop',      aura: '#818cf8', accent: '#c7d2fe' },
+    '07': { weapon: 'cannon',   hat: 'bubble',    aura: '#2dd4bf', accent: '#99f6e4' },
+    '08': { weapon: 'orb',      hat: 'sun',       aura: '#fb923c', accent: '#fed7aa' },
+    '09': { weapon: 'spear',    hat: 'bunny',     aura: '#fde047', accent: '#fef9c3' },
+    '10': { weapon: 'axe',      hat: 'pumpkin',   aura: '#f97316', accent: '#ffedd5' },
+    '11': { weapon: 'bow',      hat: 'maple',     aura: '#ef4444', accent: '#fecaca' },
+    '12': { weapon: 'wand',     hat: 'crystal',   aura: '#38bdf8', accent: '#e0f2fe' }
+  };
+
+  const presetStyles202 = {
+    bal:          { weapon: 'rifle',   hat: 'visor',  aura: '#38bdf8', accent: '#e0f2fe' },
+    shg:          { weapon: 'shotgun', hat: 'crest',  aura: '#fb923c', accent: '#ffedd5' },
+    snp:          { weapon: 'sniper',  hat: 'scope',  aura: '#a855f7', accent: '#f3e8ff' },
+    suramaru_god: { weapon: 'spear',   hat: 'crown',  aura: '#fde047', accent: '#ffffff' },
+    banana_god:   { weapon: 'wand',    hat: 'crown',  aura: '#facc15', accent: '#fef08a' },
+    suramaru_bat: { weapon: 'katana',  hat: 'wings',  aura: '#ef4444', accent: '#fecaca' }
+  };
+
+  const autoWeapons202 = new Array('rifle', 'shotgun', 'sniper', 'katana', 'wand', 'shield', 'bow', 'cannon', 'dual');
+  const autoHats202 = new Array('visor', 'crest', 'horns', 'crown', 'wings', 'ears', 'halo');
+
+  function hashKey202(str) {
+    let h = 2166136261;
+    const s = String(str || 'bal');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h);
+  }
+
+  function resolveCharKey202(unit) {
+    if (!unit || typeof unit !== 'object') return 'bal';
+    const raw = unit.ck || unit.charKey || unit.type || unit.c || unit.id;
+    if (typeof raw === 'string' && typeof C === 'object' && C && C[raw]) return raw;
+    if (typeof unit.n === 'string' && typeof C === 'object' && C) {
+      const keys = Object.keys(C);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys.at(i);
+        if (C[k] && C[k].n === unit.n) return k;
+      }
+    }
+    if (typeof sv === 'object' && sv && unit === (typeof pl !== 'undefined' ? pl : null)) {
+      return sv.sel || sv.char || 'bal';
+    }
+    return typeof raw === 'string' ? raw : 'bal';
+  }
+
+  function getVisualStyle202(charKey) {
+    if (presetStyles202[charKey]) return presetStyles202[charKey];
+    if (typeof charKey === 'string' && charKey.startsWith('monthly_')) {
+      const mm = charKey.split('_').at(2) || '12';
+      if (monthlyStyles202[mm]) return monthlyStyles202[mm];
+    }
+    const spec = (typeof C === 'object' && C && C[charKey]) ? C[charKey] : null;
+    const h = hashKey202(charKey);
+    let weapon = autoWeapons202.at(h % autoWeapons202.length);
+    if (spec) {
+      if ((spec.rng || 0) >= 315) weapon = 'sniper';
+      else if ((spec.rng || 0) <= 215) weapon = 'katana';
+      else if ((spec.hp || 0) >= 4600) weapon = 'shield';
+    }
+    const hat = autoHats202.at((h >> 3) % autoHats202.length);
+    const aura = (spec && spec.col) ? spec.col : '#38bdf8';
+    return { weapon: weapon, hat: hat, aura: aura, accent: '#f8fafc' };
+  }
+
+  function getAimAngle202(unit) {
+    if (typeof unit.ang === 'number') return unit.ang;
+    if (typeof unit.aim === 'number') return unit.aim;
+    if (typeof unit.dir === 'number') return unit.dir;
+    if (typeof unit.vx === 'number' && typeof unit.vy === 'number' && (Math.abs(unit.vx) + Math.abs(unit.vy) > 0.05)) {
+      return Math.atan2(unit.vy, unit.vx);
+    }
+    return 0;
+  }
+
+  function drawWeapon202(weapon, accent, aura, r) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (weapon === 'rifle') {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(r * 0.35, -3.5, r * 0.95, 7);
+      ctx.fillStyle = accent;
+      ctx.fillRect(r * 0.65, -2, r * 0.45, 4);
+    } else if (weapon === 'shotgun') {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(r * 0.3, -6, r * 0.78, 5);
+      ctx.fillRect(r * 0.3, 1, r * 0.78, 5);
+      ctx.fillStyle = aura;
+      ctx.fillRect(r * 0.95, -5.5, 4, 11);
+    } else if (weapon === 'sniper') {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(r * 0.3, -2.5, r * 1.45, 5);
+      ctx.strokeStyle = aura;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.75, 0);
+      ctx.lineTo(r * 2.55, 0);
+      ctx.stroke();
+    } else if (weapon === 'katana') {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.35, 6);
+      ctx.quadraticCurveTo(r * 1.15, -4, r * 1.5, -12);
+      ctx.stroke();
+      ctx.fillStyle = aura;
+      ctx.fillRect(r * 0.3, 2, 5, 8);
+    } else if (weapon === 'wand' || weapon === 'orb') {
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.3, 4);
+      ctx.lineTo(r * 1.25, -4);
+      ctx.stroke();
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(r * 1.3, -5, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (weapon === 'shield') {
+      ctx.fillStyle = aura;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(r * 0.72, 0, r * 0.56, -Math.PI * 0.45, Math.PI * 0.45);
+      ctx.lineTo(r * 0.45, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (weapon === 'bow') {
+      ctx.strokeStyle = aura;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(r * 0.45, 0, r * 0.72, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.stroke();
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.62, -r * 0.68);
+      ctx.lineTo(r * 0.62, r * 0.68);
+      ctx.stroke();
+    } else if (weapon === 'cannon') {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(r * 0.25, -7.5, r * 0.95, 15);
+      ctx.fillStyle = aura;
+      ctx.fillRect(r * 1.05, -6, 5, 12);
+    } else if (weapon === 'umbrella') {
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(r * 0.85, 0, r * 0.62, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (weapon === 'spear' || weapon === 'axe') {
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.2, 5);
+      ctx.lineTo(r * 1.48, -3);
+      ctx.stroke();
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.65, -4.5);
+      ctx.lineTo(r * 1.28, -9);
+      ctx.lineTo(r * 1.32, 1);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(r * 0.35, -9, r * 0.62, 4.5);
+      ctx.fillRect(r * 0.35, 4.5, r * 0.62, 4.5);
+    }
+    ctx.restore();
+  }
+
+  function drawHat202(hat, aura, accent, r) {
+    ctx.save();
+    if (hat === 'crown' || hat === 'crystal' || hat === 'kadomatsu') {
+      ctx.fillStyle = aura;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-9, -r + 2);
+      ctx.lineTo(-6, -r - 8);
+      ctx.lineTo(0, -r - 3);
+      ctx.lineTo(6, -r - 8);
+      ctx.lineTo(9, -r + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (hat === 'horns' || hat === 'bunny' || hat === 'ears') {
+      ctx.fillStyle = hat === 'bunny' ? accent : aura;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.4;
+      const hLen = hat === 'bunny' ? 12 : 8;
+      ctx.beginPath();
+      ctx.ellipse(-6, -r - hLen * 0.35, 3.2, hLen * 0.55, -0.25, 0, Math.PI * 2);
+      ctx.ellipse(6, -r - hLen * 0.35, 3.2, hLen * 0.55, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (hat === 'wings') {
+      ctx.fillStyle = accent;
+      ctx.strokeStyle = aura;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-r + 2, -2);
+      ctx.lineTo(-r - 11, -10);
+      ctx.lineTo(-r - 7, 5);
+      ctx.closePath();
+      ctx.moveTo(r - 2, -2);
+      ctx.lineTo(r + 11, -10);
+      ctx.lineTo(r + 7, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (hat === 'halo' || hat === 'sun') {
+      ctx.strokeStyle = aura;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(0, -r - 6, 9, 3.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (hat === 'visor' || hat === 'scope') {
+      ctx.fillStyle = accent;
+      ctx.fillRect(-9, -5, 18, 5);
+      ctx.fillStyle = aura;
+      ctx.fillRect(-7, -4, 14, 3);
+    } else {
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, -r - 2, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function renderUnitVisual202(unit, isAlly) {
+    if (!unit || unit.dead || typeof unit.x !== 'number' || typeof unit.y !== 'number') return;
+    const ck = resolveCharKey202(unit);
+    const st = getVisualStyle202(ck);
+    const r = typeof unit.r === 'number' && unit.r > 4 ? unit.r : 16;
+    const ang = getAimAngle202(unit);
+
+    ctx.save();
+    ctx.translate(unit.x, unit.y);
+
+    // キャラ固有の足元リング
+    ctx.strokeStyle = st.aura;
+    ctx.lineWidth = isAlly ? 2.4 : 2.0;
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // 向きに合わせて武器を描画
+    ctx.save();
+    ctx.rotate(ang);
+    drawWeapon202(st.weapon, st.accent, st.aura, r);
+    ctx.restore();
+
+    // 頭飾り・エンブレムを描画
+    drawHat202(st.hat, st.aura, st.accent, r);
+
+    ctx.restore();
+  }
+
+  if (typeof drw === 'function') {
+    const _origDrw202 = drw;
+    drw = function() {
+      _origDrw202();
+      if (typeof play !== 'undefined' && !play) return;
+      if (typeof pl !== 'undefined' && pl) renderUnitVisual202(pl, true);
+      if (typeof al !== 'undefined' && Array.isArray(al)) {
+        al.forEach(u => renderUnitVisual202(u, true));
+      }
+      if (typeof en !== 'undefined' && Array.isArray(en)) {
+        en.forEach(u => renderUnitVisual202(u, false));
+      }
+    };
+  }
+
+  const newVer = 'v20.2';
+  const v20_2Items = new Array(
+    '🎨【キャラごとの専用見た目追加】全キャラに固有の足元リング・武器シルエット（ライフル／二連銃／長銃／刀／杖／盾／弓／大砲／傘／槍）・頭飾りを描き分ける演出を追加しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v20_2Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🎨 キャラごとの専用見た目（武器・頭飾り・オーラ）描画`,
+    date: 'NEW',
+    items: v20_2Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
