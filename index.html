@@ -33670,6 +33670,194 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v19.6 🌀 カオスドロップ 昇格・分裂ごとに残り1回へリセット ▼
+// =========================================================
+(function applyUpdateV19_6_ChaosResetTap() {
+  const rarTiers196 = new Array(
+    { n: 'レア',         col: '#2ecc71', glow: 'rgba(46,204,113,0.55)' },
+    { n: 'スーパーレア', col: '#38bdf8', glow: 'rgba(56,189,248,0.6)' },
+    { n: 'ハイパーレア', col: '#c084fc', glow: 'rgba(192,132,252,0.65)' },
+    { n: 'ウルトラレア', col: '#ef4444', glow: 'rgba(239,68,68,0.72)' },
+    { n: 'レジェンド',   col: '#fde047', glow: 'rgba(253,224,71,0.85)' }
+  );
+
+  const upRates196 = new Array(0.58, 0.48, 0.36, 0.26);
+  const splitRates196 = new Array(0.45, 0.48, 0.42);
+  const secretKeys196 = new Array('suramaru_god', 'banana_god', 'suramaru_bat');
+
+  function pickSkin196(rarList) {
+    if (typeof skins !== 'object') return null;
+    const pool = Object.keys(skins).filter(k => {
+      const s = skins[k];
+      if (!s || (Array.isArray(sv.sk) && sv.sk.includes(k))) return false;
+      if (s.isEvent || k === 'banana' || k === 'login_crown') return false;
+      return rarList.includes(s.rar);
+    });
+    if (pool.length === 0) return null;
+    const pickedKey = pool.at(Math.floor(Math.random() * pool.length));
+    if (!Array.isArray(sv.sk)) sv.sk = new Array('def');
+    sv.sk.push(pickedKey);
+    return skins[pickedKey];
+  }
+
+  function pickChar196() {
+    if (typeof C !== 'object') return null;
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+    const pool = Object.keys(C).filter(k => {
+      if (sv.unlocked.includes(k)) return false;
+      if (secretKeys196.includes(k) || (C[k] && C[k].isEventChar)) return false;
+      return true;
+    });
+    if (pool.length === 0) return null;
+    const picked = pool.at(Math.floor(Math.random() * pool.length));
+    sv.unlocked.push(picked);
+    return picked;
+  }
+
+  function rollChaosReward196(rarIdx) {
+    const r = Math.random();
+    if (rarIdx === 4 && r < 0.2) {
+      sv.emerald = (sv.emerald || 0) + 4;
+      return '💚 エメラルド +4';
+    }
+    if (rarIdx >= 3 && r < 0.45) {
+      const sk = pickSkin196(rarIdx === 4 ? new Array('ULR', 'LR') : new Array('UR', 'SR'));
+      if (sk) return `✨ スキン「${sk.n}」`;
+    }
+    if (rarIdx >= 2 && r < 0.35) {
+      const ck = pickChar196();
+      if (ck && C[ck]) return `🎉 新キャラ「${C[ck].n}」`;
+    }
+    const mult = rarIdx + 1;
+    const cnAdd = 75 * mult;
+    const ppAdd = 35 * mult;
+    const blAdd = 65 * mult;
+    sv.cn = (sv.cn || 0) + cnAdd;
+    sv.pp = (sv.pp || 0) + ppAdd;
+    sv.bling = (sv.bling || 0) + blAdd;
+    return `🪙+${cnAdd} / ⚡+${ppAdd} / 💎+${blAdd}`;
+  }
+
+  function renderChaos196(flash) {
+    const sess = window._dropSession195;
+    const stage = document.getElementById('bs-drop-stage-194');
+    if (!sess || !stage) return;
+    const rar = rarTiers196.at(sess.rar) || rarTiers196.at(0);
+    const total = sess.total;
+    const curNo = sess.index + 1;
+
+    stage.style.background = 'radial-gradient(circle at center,#7c3aed 0%,#3b0764 60%,#0f172a 100%)';
+    stage.style.display = 'flex';
+
+    const flashHtml = flash
+      ? `<div style="position:absolute;inset:0;background:${rar.col};pointer-events:none;animation:bsDropFlash194 0.35s ease-out forwards;"></div>`
+      : '';
+
+    if (sess.opened) {
+      const hasNext = sess.index + 1 < sess.total;
+      const splitBadge = sess.splitCount > 1
+        ? `<div style="font-size:15px;font-weight:900;color:#f472b6;text-shadow:2px 2px 0 #000;margin-bottom:4px;">🌀 ${sess.splitCount}個に分裂して開封！</div>`
+        : '';
+      stage.innerHTML =
+        flashHtml +
+        `<div style="position:relative;width:260px;height:160px;display:flex;align-items:center;justify-content:center;">` +
+          `<div style="position:absolute;width:140px;height:140px;border-radius:50%;border:6px solid ${rar.col};animation:bsDropRing194 0.65s ease-out forwards;"></div>` +
+          `<div class="bs-drop-pop-194" style="position:relative;font-size:74px;filter:drop-shadow(0 0 20px ${rar.col});">🌀</div>` +
+        `</div>` +
+        splitBadge +
+        `<div style="font-size:23px;font-weight:900;color:${rar.col};text-shadow:2px 2px 0 #000;margin-bottom:6px;">${rar.n} 獲得！</div>` +
+        `<div style="width:min(92vw,440px);max-height:220px;overflow-y:auto;background:rgba(15,23,42,0.92);border:3px solid ${rar.col};border-radius:14px;padding:10px 12px;font-size:13px;font-weight:bold;color:#4ade80;text-align:center;line-height:1.55;box-shadow:0 6px 0 #000;">${sess.resultHtml}</div>` +
+        `<button class="btn" style="margin-top:12px;padding:9px 26px;font-size:16px;" onclick="advanceDrop195()">${hasNext ? `次のドロップへ (${curNo + 1}/${total})` : '完了！'}</button>`;
+      return;
+    }
+
+    const isMaxed = sess.rar >= 4 && sess.splitCount >= 8;
+    const miniIcons = new Array(sess.splitCount).fill(0).map(() =>
+      `<span style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:${rar.col};border:2px solid #fff;font-size:16px;box-shadow:0 0 8px ${rar.glow};">🌀</span>`
+    ).join('');
+
+    stage.innerHTML =
+      flashHtml +
+      `<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center;max-width:300px;min-height:34px;margin-bottom:4px;">${miniIcons}</div>` +
+      `<div style="font-size:14px;font-weight:900;color:#f472b6;text-shadow:2px 2px 0 #000;margin-bottom:2px;">分裂数: ${sess.splitCount} / 8 個</div>` +
+      `<div style="position:relative;width:270px;height:270px;display:flex;align-items:center;justify-content:center;cursor:pointer;" onclick="tapChaosDrop195()">` +
+        `<div style="position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(${rar.glow} 0deg 14deg,transparent 14deg 30deg);animation:bsDropSpin194 9s linear infinite;"></div>` +
+        `<div class="bs-drop-pop-194" style="position:relative;width:144px;height:144px;border-radius:30px;background:${rar.col};border:5px solid #fff;box-shadow:0 0 36px ${rar.col},0 8px 0 #000;display:flex;align-items:center;justify-content:center;font-size:68px;">🌀</div>` +
+      `</div>` +
+      `<div style="font-size:13px;color:#e2e8f0;font-weight:bold;">🌀 カオスドロップ${total > 1 ? ` (${curNo} / ${total}個目)` : ''}</div>` +
+      `<div style="font-size:26px;font-weight:900;color:${rar.col};text-shadow:3px 3px 0 #000;margin:4px 0;">${sess.bannerText || rar.n}</div>` +
+      `<div style="font-size:13px;color:#fff;font-weight:bold;text-shadow:1px 1px 0 #000;">${isMaxed ? 'MAX到達！タップで 8 個まとめて開封！' : '残り 1 回（昇格・分裂するたびに 1 回に戻る！）'}</div>`;
+  }
+
+  window.tapChaosDrop195 = function() {
+    const sess = window._dropSession195;
+    if (!sess || sess.opened || sess.type !== 'chaos') return;
+
+    const canUp = sess.rar < 4;
+    const canSplit = sess.splitCount < 8;
+    const splitTier = sess.splitCount === 1 ? 0 : (sess.splitCount === 2 ? 1 : 2);
+    const upChance = canUp ? (upRates196.at(sess.rar) || 0) : 0;
+    const spChance = canSplit ? (splitRates196.at(splitTier) || 0) : 0;
+
+    const upgraded = canUp && Math.random() < upChance;
+    const didSplit = canSplit && Math.random() < spChance;
+
+    if (upgraded || didSplit) {
+      if (upgraded) sess.rar++;
+      if (didSplit) sess.splitCount = Math.min(8, sess.splitCount * 2);
+      sess.taps = 0;
+      const rar = rarTiers196.at(sess.rar) || rarTiers196.at(0);
+      if (upgraded && didSplit) {
+        sess.bannerText = `⬆昇格＆${sess.splitCount}分裂！ ${rar.n}`;
+      } else if (didSplit) {
+        sess.bannerText = `🌀 ${sess.splitCount}個に分裂！ ${rar.n}`;
+      } else {
+        sess.bannerText = `⬆ 昇格！ ${rar.n}`;
+      }
+      renderChaos196(true);
+      return;
+    }
+
+    const lines = new Array();
+    for (let i = 0; i < sess.splitCount; i++) {
+      lines.push(`#${i + 1}: ${rollChaosReward196(sess.rar)}`);
+    }
+    sess.opened = true;
+    sess.resultHtml = lines.join('<br>');
+    sess.logs.push(`🌀【${sess.splitCount}分裂】` + lines.join(' / '));
+    save();
+    renderChaos196(true);
+  };
+
+  const newVer = 'v19.6';
+  const v19_6Items = new Array(
+    '🌀【カオスドロップ 昇格・分裂で1回リセット】固定4回を廃止し、2個以上に分裂したりスーパーレア等へ昇格するたびに残りタップ数が「1回」へ戻る連続仕様に変更しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v19_6Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🌀 カオスドロップ 昇格・分裂で残り1回リセット`,
+    date: 'NEW',
+    items: v19_6Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
