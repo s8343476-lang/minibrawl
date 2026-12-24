@@ -35467,6 +35467,240 @@ openEvent = function() {
     ctx.restore();
   };
 })();
+(function humanoidAndRobotBodies() {
+  const kinds = ['human', 'robot', 'knight', 'ninja', 'mage', 'beast'];
+  const hairs = ['spiky', 'bob', 'hood', 'cap', 'antenna', 'visor'];
+  const weapons = ['gun', 'sword', 'staff', 'twin', 'shield', 'bow'];
+  const skins = ['#fde2c4', '#f4c7a1', '#d9a077', '#9c6644'];
+  const cache = {};
+
+  function getCharStyle(k, name) {
+    if (cache[k]) return cache[k];
+    const nm = String(name || '');
+    let h = 2166136261;
+    for (let i = 0; i < k.length; i++) {
+      h = Math.imul(h ^ k.charCodeAt(i), 16777619);
+    }
+    const n = h >>> 0;
+    let kind = kinds[n % kinds.length];
+    if (/(メカ|ロボ|サイバー|ビット|R-T|オメガ|ギア|テスラ|ドローン)/.test(nm)) kind = 'robot';
+    else if (/(忍|シノビ|カゼ|カゲ|レオン|ハヤブサ)/.test(nm)) kind = 'ninja';
+    else if (/(騎士|王|アーサー|ランス|イージス|盾|タンク|ゴリアテ|アトラス)/.test(nm)) kind = 'knight';
+    else if (/(メイジ|魔|ウィッチ|賢者|オラクル|ドルイド|ヒーラー|天使|セラフ)/.test(nm)) kind = 'mage';
+    else if (/(狼|狐|猫|クマ|竜|ドラゴン|バハムート|ビースト|ライコウ|鮫)/.test(nm)) kind = 'beast';
+
+    const hue = n % 360;
+    const style = {
+      kind: kind,
+      hair: hairs[(n >>> 3) % hairs.length],
+      weapon: weapons[(n >>> 6) % weapons.length],
+      skin: kind === 'robot' ? '#cbd5e1' : skins[(n >>> 9) % skins.length],
+      suit: 'hsl(' + hue + ',68%,46%)',
+      accent: 'hsl(' + ((hue + 150) % 360) + ',88%,64%)',
+      hairCol: 'hsl(' + ((hue + 35) % 360) + ',58%,28%)'
+    };
+    cache[k] = style;
+    return style;
+  }
+
+  function drawUnit(u) {
+    const st = getCharStyle(String(u.k || u.nm || 'bal'), (u.c && u.c.n) || u.nm);
+    const r = u.r || 17;
+    const sc = r / 17;
+    const step = Math.sin(tmr * 0.35 + u.x * 0.08 + u.y * 0.08) * 2.5;
+
+    ctx.save();
+    ctx.translate(u.x, u.y);
+    if (inB(u) || u.inv > 0) ctx.globalAlpha = 0.45;
+
+    ctx.fillStyle = stg === 'glacier' ? '#dff9fb' : (stg === 'magma' ? '#ffbe76' : (stg === 'cyber' ? '#2c3e50' : '#feca57'));
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.scale(sc, sc);
+
+    ctx.fillStyle = 'rgba(15,23,42,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0, 15, 11, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = u.isP ? '#fde047' : (u.tm === 'red' ? '#ef4444' : '#38bdf8');
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 15, 12, 5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = st.kind === 'robot' ? '#475569' : '#1e293b';
+    ctx.fillRect(-6, 8 + step * 0.5, 4.5, 7);
+    ctx.fillRect(1.5, 8 - step * 0.5, 4.5, 7);
+
+    if (st.kind === 'mage' || st.kind === 'knight') {
+      ctx.fillStyle = st.accent;
+      ctx.beginPath();
+      ctx.moveTo(-9, -2);
+      ctx.lineTo(9, -2);
+      ctx.lineTo(12, 11);
+      ctx.lineTo(-12, 11);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = st.suit;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.8;
+    if (st.kind === 'robot' || st.kind === 'knight') {
+      ctx.fillRect(-9, -3, 18, 13);
+      ctx.strokeRect(-9, -3, 18, 13);
+      ctx.fillStyle = st.accent;
+      ctx.fillRect(-4, 0, 8, 5);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-7, -3);
+      ctx.lineTo(7, -3);
+      ctx.lineTo(8.5, 10);
+      ctx.lineTo(-8.5, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = st.accent;
+      ctx.fillRect(-7.5, 4, 15, 2.6);
+    }
+
+    ctx.fillStyle = st.skin;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.8;
+    if (st.kind === 'robot') {
+      ctx.fillRect(-8.5, -17, 17, 13);
+      ctx.strokeRect(-8.5, -17, 17, 13);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-6, -13, 12, 5.5);
+      ctx.fillStyle = st.accent;
+      ctx.fillRect(-4.5, -11.5, 3.5, 2.5);
+      ctx.fillRect(1, -11.5, 3.5, 2.5);
+      ctx.strokeStyle = st.accent;
+      ctx.beginPath();
+      ctx.moveTo(0, -17);
+      ctx.lineTo(0, -22);
+      ctx.stroke();
+      ctx.fillRect(-2, -24, 4, 3);
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, -10.5, 8.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (st.kind === 'ninja') {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-7.8, -11, 15.6, 7);
+        ctx.fillStyle = st.accent;
+        ctx.fillRect(-8.2, -16, 16.4, 3.2);
+      } else if (st.kind === 'knight') {
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(0, -11.5, 8.8, Math.PI, 0);
+        ctx.lineTo(8.8, -6);
+        ctx.lineTo(-8.8, -6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-5.5, -11, 11, 3);
+      } else if (st.kind === 'mage') {
+        ctx.fillStyle = st.suit;
+        ctx.beginPath();
+        ctx.moveTo(-12, -14);
+        ctx.lineTo(12, -14);
+        ctx.lineTo(0, -26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = st.hairCol;
+        ctx.beginPath();
+        ctx.arc(0, -12, 8.4, Math.PI * 0.95, Math.PI * 2.05);
+        ctx.fill();
+        if (st.kind === 'beast') {
+          ctx.beginPath();
+          ctx.moveTo(-7, -15);
+          ctx.lineTo(-9, -23);
+          ctx.lineTo(-2, -18);
+          ctx.moveTo(7, -15);
+          ctx.lineTo(9, -23);
+          ctx.lineTo(2, -18);
+          ctx.fill();
+        }
+      }
+
+      if (st.kind !== 'knight') {
+        ctx.fillStyle = st.kind === 'ninja' ? '#fde047' : '#0f172a';
+        ctx.fillRect(-4, -10, 2.2, 2.8);
+        ctx.fillRect(1.8, -10, 2.2, 2.8);
+      }
+    }
+
+    ctx.fillStyle = '#1e293b';
+    if (st.weapon === 'sword') {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(9, -8, 3.2, 13);
+      ctx.fillStyle = st.accent;
+      ctx.fillRect(7, 2, 7.2, 2.5);
+    } else if (st.weapon === 'staff') {
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(9, -9, 2.6, 18);
+      ctx.fillStyle = st.accent;
+      ctx.beginPath();
+      ctx.arc(10.3, -10, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (st.weapon === 'shield') {
+      ctx.fillStyle = st.accent;
+      ctx.fillRect(7, -2, 6, 10);
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeRect(7, -2, 6, 10);
+    } else {
+      ctx.fillRect(8, 0, 10, 4.2);
+      ctx.fillStyle = st.accent;
+      ctx.fillRect(15, 0.5, 3, 3.2);
+    }
+
+    ctx.restore();
+  }
+
+  const prevDrw = drw;
+  drw = function() {
+    prevDrw();
+    if (!play || over || !Array.isArray(ch)) return;
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    for (let i = 0; i < ch.length; i++) {
+      const u = ch[i];
+      if (!u || u.dead) continue;
+      if (u.x < cam.x - 60 || u.x > cam.x + 860 || u.y < cam.y - 60 || u.y > cam.y + 580) continue;
+      drawUnit(u);
+    }
+    ctx.restore();
+  };
+})();
+  const newVer = 'v18.5';
+  const v18_5Items = [
+    '🤖【全キャラ2頭身ビジュアル化】丸い本体を廃止し、キャラごとに人型・ロボット・騎士・忍者・魔法使い・獣人の2頭身デザイン＋歩行アニメ＋武器を描き分けるよう変更！'
+  ];
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v18_5Items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🤖 全キャラ2頭身（人型・ロボット・騎士・忍者・魔法使い・獣人）化',
+    date: 'NEW',
+    items: v18_5Items
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
