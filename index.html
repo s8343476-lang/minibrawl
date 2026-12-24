@@ -34264,6 +34264,302 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v19.9 📅 毎月1回新キャラ自動追加 ＆ 1箱10個入り専用ボックス ▼
+// =========================================================
+(function applyUpdateV19_9_MonthlyCharAndTenBox() {
+  const monthlyRoster199 = new Array(
+    { id: 'mchar_12', n: 'フロストベル', icon: '❄️', col: '#38bdf8', hp: 3800, dmg: 540, spd: 3.1, rng: 290, cd: 30, role: '氷結シューター' },
+    { id: 'mchar_01', n: 'ニューイヤーレオン', icon: '🎍', col: '#facc15', hp: 3600, dmg: 590, spd: 3.3, rng: 270, cd: 28, role: '疾風アサシン' },
+    { id: 'mchar_02', n: 'ショコラメイジ', icon: '🍫', col: '#f472b6', hp: 3500, dmg: 560, spd: 3.0, rng: 310, cd: 31, role: 'スイートスロワー' },
+    { id: 'mchar_03', n: 'サクラブレイド', icon: '🌸', col: '#fda4af', hp: 4100, dmg: 610, spd: 3.25, rng: 220, cd: 26, role: '桜花ファイター' },
+    { id: 'mchar_04', n: 'ウインドカイト', icon: '🪁', col: '#4ade80', hp: 3450, dmg: 520, spd: 3.35, rng: 325, cd: 29, role: '春風スナイパー' },
+    { id: 'mchar_05', n: 'コイノボリタンク', icon: '🎏', col: '#60a5fa', hp: 5200, dmg: 490, spd: 2.85, rng: 205, cd: 32, role: '剛腕ディフェンダー' },
+    { id: 'mchar_06', n: 'レイニードロップ', icon: '☔', col: '#818cf8', hp: 3750, dmg: 530, spd: 3.05, rng: 295, cd: 29, role: '雨雲コントローラー' },
+    { id: 'mchar_07', n: 'ソーダスパーク', icon: '🥤', col: '#2dd4bf', hp: 3600, dmg: 575, spd: 3.2, rng: 275, cd: 27, role: '炭酸バースト' },
+    { id: 'mchar_08', n: 'サンシャインフレア', icon: '🌻', col: '#fb923c', hp: 3900, dmg: 600, spd: 3.1, rng: 285, cd: 30, role: '真夏アタッカー' },
+    { id: 'mchar_09', n: 'ムーンラビット', icon: '🌕', col: '#fde047', hp: 3550, dmg: 565, spd: 3.3, rng: 300, cd: 28, role: '月光ジャンパー' },
+    { id: 'mchar_10', n: 'パンプキンナイト', icon: '🎃', col: '#f97316', hp: 4400, dmg: 580, spd: 2.95, rng: 240, cd: 30, role: '南瓜ブルーザー' },
+    { id: 'mchar_11', n: 'メープルアーチャー', icon: '🍁', col: '#ef4444', hp: 3500, dmg: 615, spd: 3.15, rng: 335, cd: 31, role: '紅葉マークスマン' }
+  );
+
+  function getMonthKey199(dateObj) {
+    const d = dateObj || new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}`;
+  }
+
+  function buildMonthlySpec199(monthKey) {
+    const parts = monthKey.split('-');
+    const yearNum = Number(parts.at(0)) || 2026;
+    const monthNum = Number(parts.at(1)) || 12;
+    const base = monthlyRoster199.find(x => x.id.endsWith('_' + String(monthNum).padStart(2, '0'))) || monthlyRoster199.at(0);
+    const charKey = `monthly_${yearNum}_${String(monthNum).padStart(2, '0')}`;
+    const displayName = yearNum > 2026 && monthNum === 12
+      ? `${base.n} (${yearNum})`
+      : base.n;
+    return {
+      monthKey: monthKey,
+      charKey: charKey,
+      n: displayName,
+      icon: base.icon,
+      col: base.col,
+      hp: base.hp,
+      dmg: base.dmg,
+      spd: base.spd,
+      rng: base.rng,
+      cd: base.cd,
+      role: base.role
+    };
+  }
+
+  function registerCharIntoGame199(spec) {
+    if (typeof C !== 'object' || !C) return;
+    if (C[spec.charKey]) return;
+    const templateKey = (C.bal && 'bal') || Object.keys(C).at(0);
+    const templateObj = templateKey ? C[templateKey] : {};
+    C[spec.charKey] = Object.assign({}, templateObj, {
+      n: spec.n,
+      hp: spec.hp,
+      mhp: spec.hp,
+      dmg: spec.dmg,
+      spd: spec.spd,
+      rng: spec.rng,
+      cd: spec.cd,
+      col: spec.col,
+      icon: spec.icon,
+      isMonthlyChar199: true,
+      monthKey199: spec.monthKey,
+      roleLabel199: spec.role
+    });
+  }
+
+  function ensureMonthlyState199() {
+    if (!sv.monthlyBox199 || typeof sv.monthlyBox199 !== 'object') {
+      sv.monthlyBox199 = {
+        history: new Array(),
+        boxesByMonth: {},
+        openedByMonth: {},
+        freeClaimedMonth: ''
+      };
+    }
+    const st = sv.monthlyBox199;
+    if (!Array.isArray(st.history)) st.history = new Array();
+    if (!st.boxesByMonth || typeof st.boxesByMonth !== 'object') st.boxesByMonth = {};
+    if (!st.openedByMonth || typeof st.openedByMonth !== 'object') st.openedByMonth = {};
+
+    const curMonth = getMonthKey199();
+    if (!st.history.includes(curMonth)) {
+      st.history.push(curMonth);
+      st.boxesByMonth[curMonth] = Math.max(1, Number(st.boxesByMonth[curMonth]) || 0);
+      save();
+    }
+
+    st.history.forEach(mk => {
+      registerCharIntoGame199(buildMonthlySpec199(mk));
+    });
+
+    const curSpec = buildMonthlySpec199(curMonth);
+    registerCharIntoGame199(curSpec);
+    return { st: st, curSpec: curSpec };
+  }
+
+  function rollTenItemsFromBox199(spec, openedCountAfter) {
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+    if (!sv.monthlyPp199 || typeof sv.monthlyPp199 !== 'object') sv.monthlyPp199 = {};
+    const alreadyOwned = sv.unlocked.includes(spec.charKey);
+    const items = new Array();
+    let unlockedNow = false;
+
+    for (let slot = 1; slot <= 10; slot++) {
+      const pityHit = slot === 10 && !alreadyOwned && !unlockedNow && openedCountAfter >= 5;
+      const luckyHit = !alreadyOwned && !unlockedNow && Math.random() < 0.08;
+      if (pityHit || luckyHit) {
+        sv.unlocked.push(spec.charKey);
+        unlockedNow = true;
+        items.push({
+          slot: slot,
+          icon: spec.icon,
+          label: `新キャラ「${spec.n}」解放！`,
+          accent: '#fde047',
+          big: true
+        });
+        continue;
+      }
+
+      const r = Math.random();
+      if (r < 0.34) {
+        const pp = 25 + Math.floor(Math.random() * 26);
+        sv.monthlyPp199[spec.charKey] = (sv.monthlyPp199[spec.charKey] || 0) + pp;
+        sv.pp = (sv.pp || 0) + pp;
+        items.push({ slot: slot, icon: '⚡', label: `${spec.n}専用PP +${pp}`, accent: spec.col, big: false });
+      } else if (r < 0.62) {
+        const cn = 60 + Math.floor(Math.random() * 61);
+        sv.cn = (sv.cn || 0) + cn;
+        items.push({ slot: slot, icon: '🪙', label: `コイン +${cn}`, accent: '#facc15', big: false });
+      } else if (r < 0.82) {
+        const bl = 50 + Math.floor(Math.random() * 51);
+        sv.bling = (sv.bling || 0) + bl;
+        items.push({ slot: slot, icon: '💎', label: `ジュエルチップ +${bl}`, accent: '#38bdf8', big: false });
+      } else if (r < 0.95) {
+        const cr = 25 + Math.floor(Math.random() * 26);
+        sv.cred = (sv.cred || 0) + cr;
+        items.push({ slot: slot, icon: '💠', label: `クレジット +${cr}`, accent: '#a78bfa', big: false });
+      } else {
+        sv.emerald = (sv.emerald || 0) + 2;
+        items.push({ slot: slot, icon: '💚', label: 'エメラルド +2', accent: '#4ade80', big: true });
+      }
+    }
+    return items;
+  }
+
+  let scr199 = document.getElementById('s-monthly-box-199');
+  if (!scr199) {
+    scr199 = document.createElement('div');
+    scr199.id = 's-monthly-box-199';
+    scr199.className = 'scr';
+    document.body.appendChild(scr199);
+  }
+
+  window._lastMonthlyTenResults199 = null;
+
+  window.openMonthlyBox199 = function() {
+    const info = ensureMonthlyState199();
+    const st = info.st;
+    const spec = info.curSpec;
+    const stock = Math.max(0, Number(st.boxesByMonth[spec.monthKey]) || 0);
+    const opened = Math.max(0, Number(st.openedByMonth[spec.monthKey]) || 0);
+    const isUnlocked = Array.isArray(sv.unlocked) && sv.unlocked.includes(spec.charKey);
+    const canFreeClaim = st.freeClaimedMonth !== spec.monthKey;
+    const remainPity = Math.max(0, 5 - opened);
+    const charPp = (sv.monthlyPp199 && sv.monthlyPp199[spec.charKey]) || 0;
+
+    let resultGridHtml = '<div style="font-size:12px;color:#cbd5e1;">専用ボックスを1個開けると、10個の報酬がここにズラッと並びます！</div>';
+    if (Array.isArray(window._lastMonthlyTenResults199) && window._lastMonthlyTenResults199.length > 0) {
+      const cells = window._lastMonthlyTenResults199.map(it =>
+        `<div style="background:${it.big ? 'rgba(253,224,71,0.16)' : 'rgba(30,41,59,0.92)'};border:2px solid ${it.accent};border-radius:9px;padding:6px 4px;text-align:center;">` +
+          `<div style="font-size:10px;color:#94a3b8;">#${it.slot}</div>` +
+          `<div style="font-size:20px;line-height:1.15;">${it.icon}</div>` +
+          `<div style="font-size:11px;font-weight:bold;color:#fff;line-height:1.25;">${it.label}</div>` +
+        `</div>`
+      ).join('');
+      resultGridHtml =
+        `<div style="font-size:12px;font-weight:bold;color:#4ade80;margin-bottom:6px;">🎉 1箱で 10個 獲得しました！</div>` +
+        `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">${cells}</div>`;
+    }
+
+    scr199.innerHTML =
+      `<h3 style="margin:0 0 6px 0;color:#fde047;font-size:16px;">📅 今月の新キャラ専用ボックス（${spec.monthKey}）</h3>` +
+      `<div style="width:100%;max-width:460px;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);border:3px solid ${spec.col};border-radius:14px;padding:12px;text-align:center;box-shadow:0 5px 0 #000;">` +
+        `<div style="font-size:46px;line-height:1.1;">${spec.icon}</div>` +
+        `<div style="font-size:17px;font-weight:900;color:${spec.col};">${spec.n}</div>` +
+        `<div style="font-size:11px;color:#cbd5e1;margin:2px 0 6px 0;">${spec.role} ｜ HP ${spec.hp} ｜ 攻撃 ${spec.dmg} ｜ ${isUnlocked ? '✅ 解放済み' : `未解放（あと ${remainPity} 箱で確定）`}</div>` +
+        `<div style="font-size:12px;color:#fde047;margin-bottom:8px;">専用ボックス所持: <b>${stock}箱</b>（1箱＝10個排出）｜ 専用PP: <b>${charPp}</b></div>` +
+        `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">` +
+          `<button class="btn" style="margin:0;padding:7px 16px;font-size:14px;" onclick="pullMonthlyTenBox199()">🎁 専用ボックスを開ける (10個獲得)</button>` +
+          `<button class="sm" style="margin:0;padding:7px 12px;background:${canFreeClaim ? '#22c55e' : '#475569'};color:#0f172a;font-weight:bold;" onclick="claimMonthlyFreeBox199()">${canFreeClaim ? '今月の無料1箱を受け取る' : '今月の無料分は受取済み'}</button>` +
+        `</div>` +
+      `</div>` +
+      `<div style="width:100%;max-width:460px;max-height:250px;overflow-y:auto;background:#0f172a;border:2px solid #475569;border-radius:10px;padding:8px;margin-top:8px;">${resultGridHtml}</div>` +
+      `<div style="display:flex;gap:8px;margin-top:8px;">` +
+        `<button class="sm" style="background:#38bdf8;color:#0f172a;" onclick="openSpecialDrops193('chaos')">🌀 特別ドロップへ</button>` +
+        `<button class="sm" onclick="go('s1')">ロビーに戻る</button>` +
+      `</div>`;
+    go('s-monthly-box-199');
+  };
+
+  window.claimMonthlyFreeBox199 = function() {
+    const info = ensureMonthlyState199();
+    const st = info.st;
+    const mk = info.curSpec.monthKey;
+    if (st.freeClaimedMonth === mk) return;
+    st.freeClaimedMonth = mk;
+    st.boxesByMonth[mk] = (Number(st.boxesByMonth[mk]) || 0) + 1;
+    save();
+    window.openMonthlyBox199();
+  };
+
+  window.pullMonthlyTenBox199 = function() {
+    const info = ensureMonthlyState199();
+    const st = info.st;
+    const spec = info.curSpec;
+    const curStock = Math.max(0, Number(st.boxesByMonth[spec.monthKey]) || 0);
+    if (curStock <= 0) {
+      window._lastMonthlyTenResults199 = new Array({
+        slot: 1,
+        icon: '📦',
+        label: 'ボックス不足（勝利時の運ドロップ20%・毎月無料で入手）',
+        accent: '#f87171',
+        big: false
+      });
+      window.openMonthlyBox199();
+      return;
+    }
+    st.boxesByMonth[spec.monthKey] = curStock - 1;
+    const nextOpened = (Number(st.openedByMonth[spec.monthKey]) || 0) + 1;
+    st.openedByMonth[spec.monthKey] = nextOpened;
+    window._lastMonthlyTenResults199 = rollTenItemsFromBox199(spec, nextOpened);
+    save();
+    window.openMonthlyBox199();
+  };
+
+  // 勝利時に20%の運で今月の新キャラ専用ボックスも追加ドロップ
+  if (typeof window.rollVictorySpecialDrop197 === 'function') {
+    const _prevVictoryRoll199 = window.rollVictorySpecialDrop197;
+    window.rollVictorySpecialDrop197 = function(isWin) {
+      const res = _prevVictoryRoll199(isWin);
+      if (isWin && Math.random() < 0.2) {
+        const info = ensureMonthlyState199();
+        const mk = info.curSpec.monthKey;
+        info.st.boxesByMonth[mk] = (Number(info.st.boxesByMonth[mk]) || 0) + 1;
+        save();
+        window._lastDropSummary194 = `${window._lastDropSummary194 || ''}<br>📦 運ボーナス！${info.curSpec.icon} ${info.curSpec.n}専用ボックス(10個入) +1`;
+      }
+      return res;
+    };
+  }
+
+  // ドロワーに月替わり専用ボックスへのボタンを追加
+  const drawer199 = document.getElementById('bs-drawer');
+  if (drawer199 && !drawer199.innerHTML.includes('openMonthlyBox199')) {
+    const btnHtml = `<button class="sm" style="background:linear-gradient(135deg,#38bdf8,#a78bfa);color:#0f172a;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openMonthlyBox199()">📅 月替わり新キャラBOX (10個入)</button>`;
+    if (drawer199.children.item(1)) {
+      drawer199.children.item(1).insertAdjacentHTML('afterend', btnHtml);
+    }
+  }
+
+  ensureMonthlyState199();
+
+  const newVer = 'v19.9';
+  const v19_9Items = new Array(
+    '📅【毎月1回の新キャラ自動追加】月が変わるたびに新しい月替わりキャラが1体ずつ自動追加される仕組みを実装しました！',
+    '📦【1箱10個入り専用ボックス】今月の新キャラ専用ボックスを開けると1箱で10個の報酬が一気に出現します（5箱で新キャラ確定・勝利時20%でもドロップ）！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v19_9Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 📅 毎月1回新キャラ自動追加 ＆ 1箱10個入り専用ボックス`,
+    date: 'NEW',
+    items: v19_9Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
