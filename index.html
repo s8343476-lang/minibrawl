@@ -31956,6 +31956,350 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v18.7 🌟 厳選9機能パック（1,5,6,8,16,17,27,28,29） ▼
+// =========================================================
+(function applyUpdateV18_7_SelectedNine() {
+  const secretKeys187 = new Array('suramaru_god', 'banana_god', 'suramaru_bat');
+
+  // -------------------------------------------------------
+  // [1] ダメージ・回復・炎上・毒ポップアップの色分け
+  // -------------------------------------------------------
+  const _origHitColor187 = hit;
+  hit = function(att, tgt, raw) {
+    const prevLen = Array.isArray(pp) ? pp.length : 0;
+    _origHitColor187(att, tgt, raw);
+    if (!Array.isArray(pp) || !tgt) return;
+
+    let dmgCol = '#ffffff';
+    if (!att) {
+      if ((tgt.psnT || 0) > 0) dmgCol = '#c084fc';
+      else if ((tgt.brn || 0) > 0) dmgCol = '#fb923c';
+    }
+    for (let i = prevLen; i < pp.length; i++) {
+      const p = pp.at(i);
+      if (!p || typeof p.t !== 'string') continue;
+      if (p.t.startsWith('+')) p.c = '#4ade80';
+      else if (p.t.startsWith('-') && dmgCol !== '#ffffff') p.c = dmgCol;
+    }
+  };
+
+  // -------------------------------------------------------
+  // [5] 攻撃・必殺ボタンのキャンセル領域（中央へ戻して離すとキャンセル）
+  // -------------------------------------------------------
+  new Array('ba', 'bu').forEach(btnId => {
+    const btn = document.getElementById(btnId);
+    if (!btn || btn.dataset.v187CancelBound) return;
+    btn.dataset.v187CancelBound = '1';
+    let sx = 0, sy = 0, draggedOut = false, tid = null;
+
+    btn.addEventListener('touchstart', e => {
+      const t = e.changedTouches.item(0);
+      if (!t) return;
+      tid = t.identifier;
+      sx = t.clientX;
+      sy = t.clientY;
+      draggedOut = false;
+      window._aimCanceled187 = false;
+    }, { capture: true, passive: true });
+
+    btn.addEventListener('touchmove', e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== tid) continue;
+        const dist = Math.hypot(t.clientX - sx, t.clientY - sy);
+        if (dist > 28) draggedOut = true;
+        window._aimCanceled187 = draggedOut && dist < 18;
+      }
+    }, { capture: true, passive: true });
+
+    btn.addEventListener('touchend', e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== tid) continue;
+        const dist = Math.hypot(t.clientX - sx, t.clientY - sy);
+        if (draggedOut && dist < 18) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          ms.aim = false;
+          window._aimCanceled187 = false;
+          if (pl) pp.push({ x: pl.x, y: pl.y - 28, t: '✕キャンセル', l: 20, c: '#cbd5e1' });
+        }
+        tid = null;
+        draggedOut = false;
+      }
+    }, { capture: true, passive: false });
+  });
+
+  // -------------------------------------------------------
+  // [8] 試合開始前3秒のカウントダウン
+  // -------------------------------------------------------
+  window._preMatchCd187 = 0;
+
+  const _origShtGuard187 = sht;
+  sht = function(sh, tx, ty, isU) {
+    if ((window._preMatchCd187 || 0) > 0) return;
+    _origShtGuard187(sh, tx, ty, isU);
+  };
+
+  const _origUltGuard187 = ult;
+  ult = function(sh, tx, ty) {
+    if ((window._preMatchCd187 || 0) > 0) return;
+    _origUltGuard187(sh, tx, ty);
+  };
+
+  const _origGadGuard187 = gad;
+  gad = function(c) {
+    if ((window._preMatchCd187 || 0) > 0) return;
+    _origGadGuard187(c);
+  };
+
+  const _origMvGuard187 = mv;
+  mv = function(c, dx, dy) {
+    if ((window._preMatchCd187 || 0) > 0) return;
+    _origMvGuard187(c, dx, dy);
+  };
+
+  // -------------------------------------------------------
+  // [16] ミラーマッチ ＆ [17] 弾倉1発・超火力ワンショット戦
+  // -------------------------------------------------------
+  const _origGoMod187 = go;
+  go = function(id) {
+    _origGoMod187(id);
+    if (id === 's2') {
+      const sel = document.querySelector('#s2-mod-bar select');
+      if (sel && !sel.innerHTML.includes('mirror')) {
+        sel.insertAdjacentHTML('beforeend',
+          '<option value="mirror">🪞 ミラーマッチ（全員同じキャラ）</option>' +
+          '<option value="oneshot">💥 ワンショット戦（HP1・弾倉1発）</option>'
+        );
+      }
+    }
+  };
+
+  const _origReset187 = reset;
+  reset = function() {
+    _origReset187();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    window._preMatchCd187 = (curMd === 'train') ? 0 : 99;
+
+    if (md !== 'online' && md !== 'ranked' && Array.isArray(ch)) {
+      if (window._customMod === 'mirror' && pl && !secretKeys187.includes(pl.k) && C[pl.k]) {
+        const ref = C[pl.k];
+        ch.forEach(c => {
+          if (!c || c.isP) return;
+          c.k = pl.k;
+          c.c = ref;
+          c.mhp = Math.round(ref.hp * (c.mul || 1));
+          c.hp = c.mhp;
+          c.s = ref.s * 0.92;
+          c.mam = ref.am || 3;
+          c.am = c.mam;
+          c.rs = ref.rs || 1.0;
+        });
+      } else if (window._customMod === 'oneshot') {
+        ch.forEach(c => {
+          if (!c) return;
+          c.mhp = 1;
+          c.hp = 1;
+          c.mam = 1;
+          c.am = 1;
+        });
+      }
+    }
+  };
+
+  const _origUpd187 = upd;
+  upd = function() {
+    if (play && !over && (window._preMatchCd187 || 0) > 0) {
+      window._preMatchCd187--;
+      return;
+    }
+    _origUpd187();
+  };
+
+  // -------------------------------------------------------
+  // [6] 敵リスポーン1.5秒前予告リング ＆ [8] 開始前3秒描画
+  // -------------------------------------------------------
+  const _origDrw187 = drw;
+  drw = function() {
+    _origDrw187();
+    if (!play || over) return;
+
+    if (Array.isArray(ch)) {
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+      ch.forEach(c => {
+        if (!c || !c.dead || c.isClone) return;
+        const isEnemy = pl ? c.tm !== pl.tm : c.tm === 'red';
+        if (isEnemy && c.rsp > 0 && c.rsp <= 50) {
+          const rx = c.tm === 'blue' ? 340 : 2860;
+          const ry = 1040;
+          const pulse = 18 + Math.sin(tmr * 0.4) * 5;
+          ctx.strokeStyle = '#ff4757';
+          ctx.lineWidth = 3.5;
+          ctx.setLineDash(new Array(6, 5));
+          ctx.beginPath();
+          ctx.arc(rx, ry, pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash(new Array());
+        }
+      });
+      ctx.restore();
+    }
+
+    if ((window._preMatchCd187 || 0) > 0) {
+      const sec = Math.max(1, Math.ceil(window._preMatchCd187 / 33));
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.fillRect(0, 0, 800, 520);
+      ctx.font = '900 68px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText(String(sec), 400, 260);
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(String(sec), 400, 260);
+      ctx.restore();
+    }
+  };
+
+  // -------------------------------------------------------
+  // [27] 称号のレア度別カラー枠
+  // -------------------------------------------------------
+  function styleTitleBadge187(el, ttlStr) {
+    if (!el) return;
+    const t = String(ttlStr || '');
+    if (t.includes('支配者') || t.includes('超越') || t.includes('創造神') || t.includes('マック') || t.includes('ハンバーガー') || t.includes('ポテト') || t.includes('スマイル')) {
+      el.style.background = 'linear-gradient(135deg,#e056fd,#38bdf8)';
+      el.style.color = '#fff';
+    } else if (t.includes('極み') || t.includes('覇王') || t.includes('伝説') || t.includes('王')) {
+      el.style.background = 'linear-gradient(135deg,#fde047,#f59e0b)';
+      el.style.color = '#0f172a';
+    } else {
+      el.style.background = '#4ade80';
+      el.style.color = '#0f172a';
+    }
+  }
+
+  const _origApplyPrefs187 = applyPrefs;
+  applyPrefs = function() {
+    _origApplyPrefs187();
+    styleTitleBadge187(document.getElementById('lob-ttl'), sv.curTtl);
+  };
+  applyPrefs();
+
+  // -------------------------------------------------------
+  // [28] ショップのエメラルド・高額購入時の誤購入確認ダイアログ
+  // -------------------------------------------------------
+  if (typeof buyGmEmeraldShopItem === 'function') {
+    const _origBuyEm187 = buyGmEmeraldShopItem;
+    buyGmEmeraldShopItem = function(idx) {
+      const list = Array.isArray(sv.gmEmShopItems) ? sv.gmEmShopItems : new Array();
+      const it = list.at(idx);
+      if (it && !confirm(`「${it.n}」を 💚${it.cost}エメラルドで購入しますか？`)) return;
+      _origBuyEm187(idx);
+    };
+  }
+  if (typeof buyCatalogSkin === 'function') {
+    const _origBuyCat187 = buyCatalogSkin;
+    buyCatalogSkin = function(skId, cost) {
+      const s = skins[skId];
+      if (s && !sv.sk.includes(skId) && cost >= 5000) {
+        if (!confirm(`高額スキン「${s.n.split('(').at(0)}」を 💎${cost} で購入しますか？`)) return;
+      }
+      _origBuyCat187(skId, cost);
+    };
+  }
+
+  // -------------------------------------------------------
+  // [29] セーブデータのJSONファイル書き出し／読み込み
+  // -------------------------------------------------------
+  window.exportSaveJsonFile187 = function() {
+    save();
+    try {
+      const blob = new Blob(new Array(JSON.stringify(sv, null, 2)), { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'minibrawl_save_v18_7.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      alert('JSONファイルの書き出しに失敗しました');
+    }
+  };
+
+  window.importSaveJsonFile187 = function(input) {
+    const file = input && input.files && input.files.item(0);
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const parsed = JSON.parse(String(e.target.result || ''));
+        if (!parsed || typeof parsed !== 'object' || parsed.t === undefined) throw new Error('invalid');
+        sv = Object.assign(sv, parsed);
+        if (typeof migrateSaveData === 'function') migrateSaveData();
+        save();
+        alert('JSONファイルからセーブデータを復元しました！');
+        go('s1');
+      } catch (err) {
+        alert('正しいセーブJSONファイルではありません');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const _origOpenSet187 = openSet;
+  openSet = function() {
+    _origOpenSet187();
+    const accBox = document.getElementById('acc-code-box');
+    if (accBox && accBox.parentElement && !document.getElementById('json-save-btns-187')) {
+      accBox.parentElement.insertAdjacentHTML('beforeend',
+        `<div id="json-save-btns-187" style="display:flex;gap:4px;margin-top:6px;">` +
+          `<button class="sm" style="background:#0abde3;color:#1e272e;flex:1;margin:0;" onclick="exportSaveJsonFile187()">📁 JSON書き出し</button>` +
+          `<label class="sm" style="background:#a29bfe;color:#1e272e;flex:1;margin:0;text-align:center;cursor:pointer;">📂 JSON読込<input type="file" accept=".json,application/json" style="display:none;" onchange="importSaveJsonFile187(this)"></label>` +
+        `</div>`
+      );
+    }
+  };
+
+  // -------------------------------------------------------
+  // ★ バージョンを v18.7 へ自動更新 ＆ アプデ一覧の先頭へ登録
+  // -------------------------------------------------------
+  const newVer = 'v18.7';
+  const v18_7Items = new Array(
+    '🎨【ダメージ・状態異常の色分け】通常白・回復緑・炎上オレンジ・毒紫に色分けして視認性を改善！',
+    '✕【攻撃・必殺ドラッグキャンセル】ドラッグした指をボタン中央へ戻して離すと撃たずにキャンセル可能！',
+    '⭕【敵リスポーン予告リング＆開始前3秒カウントダウン】復活1.5秒前の予告輪と、試合開始前3秒のカウントダウンを追加！',
+    '🪞【新特殊ルール2種】全員同キャラで戦う「ミラーマッチ」と、HP1・弾倉1発の「ワンショット戦」を追加！',
+    '🏷️【称号レア度カラー枠・誤購入確認・JSON保存】称号枠のレア度色分け、高額・エメラルド購入時の確認ダイアログ、JSONファイル書き出し／読込を追加！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v18_7Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🌟 厳選9機能（色分け・キャンセル・予告輪・開始前3秒・新ルール2種・JSON保存）`,
+    date: 'NEW',
+    items: v18_7Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
