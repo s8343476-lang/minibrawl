@@ -35817,6 +35817,76 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function removeDefaultCircleBodyV20_6() {
+  function skipCircleFor(u) {
+    if (!u || u.dead) return false;
+    if (u.k === 'banana_god' || u.k === 'suramaru_god' || u.k === 'mc_bigmac' || u.k === 'mc_fries' || u.k === 'mc_shake') {
+      return false;
+    }
+    if (u.sk && typeof skins === 'object' && skins[u.sk]) {
+      const s = skins[u.sk];
+      if (s.rar === 'ULR' || s.customModel || s.customArt) return false;
+    }
+    if (u.c && (u.c.customArt || u.c.ulrModel)) return false;
+    if (u.c && u.c.customLook && u.c.customLook.shape && u.c.customLook.shape !== 'round') return false;
+    if (typeof getEffectiveSkin === 'function') {
+      const eff = getEffectiveSkin(u);
+      if (eff && (eff.rar === 'ULR' || eff.customModel || eff.customArt)) return false;
+    }
+    return true;
+  }
+
+  const origArc = ctx.arc.bind(ctx);
+  let hidingBodyCircle = false;
+
+  ctx.arc = function(x, y, radius, startAngle, endAngle, counterclockwise) {
+    if (hidingBodyCircle && Array.isArray(ch)) {
+      const fullTurn = Math.abs(endAngle - startAngle) >= 6.2;
+      if (fullTurn) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch[i];
+          if (!skipCircleFor(u)) continue;
+          const r = u.r || 17;
+          if (Math.abs(x - u.x) < 0.5 && Math.abs(y - u.y) < 0.5 && (Math.abs(radius - r) < 0.6 || Math.abs(radius - (r + 2.5)) < 0.6)) {
+            return;
+          }
+        }
+      }
+    }
+    return origArc(x, y, radius, startAngle, endAngle, counterclockwise);
+  };
+
+  const prevDrw = drw;
+  drw = function() {
+    hidingBodyCircle = true;
+    try {
+      prevDrw();
+    } finally {
+      hidingBodyCircle = false;
+    }
+  };
+
+  const newVer = 'v20.6';
+  const items = [
+    '🧹【通常キャラの丸い本体を削除】専用見た目・ULR・手描き立ち絵以外のキャラで描かれていた元の丸と塗りつぶし丸を消し、2頭身キャラだけが表示されるよう修正しました！'
+  ];
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🧹 通常キャラの丸い本体を削除',
+    date: 'NEW',
+    items: items
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
