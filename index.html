@@ -33858,6 +33858,247 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v19.7 🍀 特別ドロップをコイン購入廃止 → 勝利ボーナス＆運ストック開封へ ▼
+// =========================================================
+(function applyUpdateV19_7_LuckVictorySpecialDrops() {
+  const dropMeta197 = {
+    chaos: {
+      id: 'chaos',
+      title: '🌀 カオスドロップ',
+      icon: '🌀',
+      bg: 'radial-gradient(circle at center,#7c3aed 0%,#3b0764 60%,#0f172a 100%)',
+      accent: '#f472b6',
+      desc: '勝利ボーナスや運試しで入手！昇格・最大8分裂するたびに残り1回へ戻る混沌ドロップ'
+    },
+    angel: {
+      id: 'angel',
+      title: '👼 天使ドロップ',
+      icon: '👼',
+      bg: 'radial-gradient(circle at center,#38bdf8 0%,#1d4ed8 55%,#0f172a 100%)',
+      accent: '#fde047',
+      desc: '勝利ボーナスや運試しで入手！長押しで光の縁を一周させると開く聖光ドロップ'
+    },
+    demon: {
+      id: 'demon',
+      title: '😈 悪魔ドロップ',
+      icon: '😈',
+      bg: 'radial-gradient(circle at center,#dc2626 0%,#450a0a 60%,#0f172a 100%)',
+      accent: '#fb923c',
+      desc: '勝利ボーナスや運試しで入手！長押しで炎の縁を一周させると開く魔界ドロップ'
+    }
+  };
+
+  function ensureDropStock197() {
+    if (!sv.spDrops || typeof sv.spDrops !== 'object') {
+      sv.spDrops = { chaos: 1, angel: 1, demon: 1 };
+    }
+    sv.spDrops.chaos = Math.max(0, Number(sv.spDrops.chaos) || 0);
+    sv.spDrops.angel = Math.max(0, Number(sv.spDrops.angel) || 0);
+    sv.spDrops.demon = Math.max(0, Number(sv.spDrops.demon) || 0);
+    return sv.spDrops;
+  }
+
+  function rollRandomDropType197() {
+    const r = Math.random();
+    if (r < 0.4) return 'chaos';
+    if (r < 0.7) return 'angel';
+    return 'demon';
+  }
+
+  function getTodayKey197() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  // 試合勝利時に運で特別ドロップを付与（他の勝利フックからも呼べるよう公開）
+  window.rollVictorySpecialDrop197 = function(isWin) {
+    if (!isWin) return null;
+    if (Math.random() >= 0.35) return null;
+    const stock = ensureDropStock197();
+    const picked = rollRandomDropType197();
+    stock[picked] += 1;
+    save();
+    const meta = dropMeta197[picked];
+    window._lastDropSummary194 = `🍀 勝利ボーナス発動！${meta.title} を 1個 ゲット！（所持: ${stock[picked]}個）`;
+    return picked;
+  };
+
+  // デイリー運試し（1日1回無料）
+  window.claimDailyLuckDrop197 = function() {
+    const today = getTodayKey197();
+    if (sv.lastLuckDropDay197 === today) {
+      window._lastDropSummary194 = '⏳ 今日の運試しドロップは受取済みです！試合に勝つと運で追加ドロップします。';
+      openSpecialDrops193(window._selectedDropType193 || 'chaos');
+      return;
+    }
+    sv.lastLuckDropDay197 = today;
+    const stock = ensureDropStock197();
+    const picked = rollRandomDropType197();
+    const add = Math.random() < 0.15 ? 2 : 1;
+    stock[picked] += add;
+    save();
+    const meta = dropMeta197[picked];
+    window._lastDropSummary194 = `🎲 今日の運試し！${meta.title} ×${add} 個ゲット！`;
+    openSpecialDrops193(picked);
+  };
+
+  // リザルト終了（over が false → true に切り替わった瞬間）を監視して勝利ボーナス判定
+  let prevOver197 = false;
+  if (typeof drw === 'function') {
+    const _origDrw197 = drw;
+    drw = function() {
+      _origDrw197();
+      if (over && !prevOver197) {
+        const won = Boolean(
+          (typeof win !== 'undefined' && win) ||
+          (typeof window._lastMatchWon !== 'undefined' && window._lastMatchWon) ||
+          (pl && !pl.dead && typeof en !== 'undefined' && Array.isArray(en) && en.length > 0 && en.every(e => e && e.dead))
+        );
+        const got = window.rollVictorySpecialDrop197(won);
+        if (got) {
+          window._victoryDropToast197 = { type: got, timer: 210 };
+        }
+      }
+      prevOver197 = Boolean(over);
+
+      if (window._victoryDropToast197 && window._victoryDropToast197.timer > 0) {
+        const toast = window._victoryDropToast197;
+        toast.timer -= 1;
+        const meta = dropMeta197[toast.type] || dropMeta197.chaos;
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.fillRect(205, 58, 390, 48);
+        ctx.strokeStyle = meta.accent;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(205, 58, 390, 48);
+        ctx.font = 'bold 16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(`🍀 勝利ボーナス！ ${meta.title} +1`, 400, 82);
+        ctx.restore();
+      }
+    };
+  }
+
+  // ガチャ画面を「所持ドロップ開封＋デイリー運試し」仕様に上書き
+  window.openSpecialDrops193 = function(typeKey) {
+    if (typeKey && dropMeta197[typeKey]) {
+      window._selectedDropType193 = typeKey;
+    }
+    const stock = ensureDropStock197();
+    const def = dropMeta197[window._selectedDropType193] || dropMeta197.chaos;
+    const owned = stock[def.id] || 0;
+    const dailyReady = sv.lastLuckDropDay197 !== getTodayKey197();
+
+    const tabsHtml = Object.values(dropMeta197).map(d => {
+      const active = d.id === def.id;
+      const cnt = stock[d.id] || 0;
+      return `<button class="sm" style="margin:0;padding:6px 10px;background:${active ? d.accent : '#1e293b'};color:${active ? '#0f172a' : '#fff'};font-weight:bold;" onclick="openSpecialDrops193('${d.id}')">${d.icon} ${d.title.replace(/^[^\s]+\s/, '')} (${cnt})</button>`;
+    }).join('');
+
+    const scr = document.getElementById('s-special-drops');
+    if (!scr) return;
+    scr.innerHTML =
+      `<h3 style="margin:0 0 6px 0;color:#fde047;font-size:16px;">🍀 特別ドロップ（勝利ボーナス＆運ドロップ）</h3>` +
+      `<div style="font-size:12px;color:#cbd5e1;margin-bottom:6px;">所持ストック: 🌀<b>${stock.chaos}</b> ｜ 👼<b>${stock.angel}</b> ｜ 😈<b>${stock.demon}</b>（勝利時 35% でドロップ）</div>` +
+      `<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">${tabsHtml}</div>` +
+      `<div style="width:100%;max-width:460px;background:${def.bg};border:3px solid ${def.accent};border-radius:14px;padding:12px;text-align:center;box-shadow:0 5px 0 #000;">` +
+        `<div style="font-size:50px;line-height:1.1;margin-bottom:4px;">${def.icon}</div>` +
+        `<div style="font-size:16px;font-weight:bold;color:#fff;text-shadow:1px 1px 2px #000;">${def.title}（所持: ${owned}個）</div>` +
+        `<div style="font-size:11px;color:#f8fafc;margin:4px 0 8px 0;">${def.desc}</div>` +
+        `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">` +
+          `<button class="btn" style="margin:0;padding:7px 16px;font-size:14px;" onclick="pullSpecialDrop193('${def.id}',1)">1個開ける (所持:${owned})</button>` +
+          `<button class="btn" style="margin:0;padding:7px 16px;font-size:14px;" onclick="pullSpecialDrop193('${def.id}',3)">3個まとめて開ける</button>` +
+        `</div>` +
+      `</div>` +
+      `<div style="margin-top:8px;">` +
+        `<button class="sm" style="background:${dailyReady ? '#22c55e' : '#475569'};color:#0f172a;font-weight:bold;padding:6px 14px;" onclick="claimDailyLuckDrop197()">${dailyReady ? '🎲 今日の運試しドロップを引く（無料）' : '✅ 今日の運試しは受取済み'}</button>` +
+      `</div>` +
+      `<div style="width:100%;max-width:460px;min-height:52px;background:#0f172a;border:2px solid #475569;border-radius:10px;padding:8px;margin-top:8px;font-size:12px;color:#4ade80;font-weight:bold;text-align:center;line-height:1.5;">${window._lastDropSummary194}</div>` +
+      `<div style="display:flex;gap:8px;margin-top:8px;">` +
+        `<button class="sm" style="background:#38bdf8;color:#0f172a;" onclick="openStarRoad()">🛣️ スターロードへ</button>` +
+        `<button class="sm" onclick="go('s1')">ロビーに戻る</button>` +
+      `</div>`;
+    go('s-special-drops');
+  };
+
+  window.pullSpecialDrop193 = function(dropType, count) {
+    const stock = ensureDropStock197();
+    const def = dropMeta197[dropType] || dropMeta197.chaos;
+    const need = count === 3 ? 3 : 1;
+    const owned = stock[def.id] || 0;
+    if (owned < need) {
+      window._lastDropSummary194 = `🍀 ${def.title} が足りません！（所持: ${owned}個 / 試合勝利の運ボーナスや今日の運試しで入手）`;
+      openSpecialDrops193(def.id);
+      return;
+    }
+    stock[def.id] = owned - need;
+    save();
+    window._dropSession195 = {
+      type: def.id,
+      total: need,
+      index: 0,
+      taps: 0,
+      rar: 0,
+      splitCount: 1,
+      bannerText: '',
+      holdProg: 0,
+      holding: false,
+      opened: false,
+      resultHtml: '',
+      logs: new Array()
+    };
+    if (typeof window.tapChaosDrop195 === 'function' && def.id === 'chaos') {
+      window.tapChaosDrop195();
+      return;
+    }
+    const stage = document.getElementById('bs-drop-stage-194');
+    if (stage) {
+      stage.style.background = def.bg;
+      stage.style.display = 'flex';
+      stage.innerHTML =
+        `<div style="font-size:14px;color:#e2e8f0;font-weight:bold;margin-bottom:10px;">${def.title}${need > 1 ? ` (1 / ${need}個目)` : ''}</div>` +
+        `<div id="bs-hold-ring-195" onpointerdown="startHoldDrop195(event)" onpointerup="endHoldDrop195()" onpointercancel="endHoldDrop195()" onpointerleave="endHoldDrop195()" style="position:relative;width:210px;height:210px;border-radius:50%;padding:12px;background:conic-gradient(${def.accent} 0deg 0deg, rgba(255,255,255,0.16) 0deg 360deg);display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;">` +
+          `<div id="bs-hold-core-195" style="width:100%;height:100%;border-radius:50%;background:rgba(15,23,42,0.92);border:4px solid #fff;display:flex;align-items:center;justify-content:center;font-size:78px;">${def.icon}</div>` +
+        `</div>` +
+        `<div id="bs-hold-pct-195" style="font-size:14px;color:${def.accent};font-weight:900;text-shadow:1px 1px 0 #000;margin-top:14px;">ドロップを長押しして縁を一周させよう！</div>`;
+    }
+  };
+
+  ensureDropStock197();
+
+  const newVer = 'v19.7';
+  const v19_7Items = new Array(
+    '🍀【特別ドロップをコイン購入から運ドロップへ変更】カオス・天使・悪魔ドロップは試合勝利時の運ボーナス（35%）や1日1回の無料運試しでストックし、所持数から開ける仕様にしました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v19_7Items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🍀 特別ドロップ 勝利ボーナス＆運ストック開封`,
+    date: 'NEW',
+    items: v19_7Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
