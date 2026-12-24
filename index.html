@@ -34099,6 +34099,171 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v19.8 🏆 勝利スタドロ枠を運でカオス/天使/悪魔化 ＆ 獲得一覧表示 ▼
+// =========================================================
+(function applyUpdateV19_8_VictoryStarDropTransform() {
+  const dropTable198 = new Array(
+    {
+      key: 'normal',
+      rate: 0.45,
+      rateLabel: '45%',
+      icon: '⭐',
+      title: '通常スタードロップ',
+      accent: '#fde047',
+      note: 'スターロード（通常スタドロ枠）に加算'
+    },
+    {
+      key: 'chaos',
+      rate: 0.22,
+      rateLabel: '22%',
+      icon: '🌀',
+      title: 'カオスドロップ',
+      accent: '#f472b6',
+      note: '昇格・最大8分裂のたびに残り1回へリセット'
+    },
+    {
+      key: 'angel',
+      rate: 0.17,
+      rateLabel: '17%',
+      icon: '👼',
+      title: '天使ドロップ',
+      accent: '#38bdf8',
+      note: '長押しで光の縁を一周させて開封'
+    },
+    {
+      key: 'demon',
+      rate: 0.16,
+      rateLabel: '16%',
+      icon: '😈',
+      title: '悪魔ドロップ',
+      accent: '#fb923c',
+      note: '長押しで炎の縁を一周させて開封'
+    }
+  );
+
+  function ensureStocks198() {
+    if (!sv.spDrops || typeof sv.spDrops !== 'object') {
+      sv.spDrops = { chaos: 1, angel: 1, demon: 1 };
+    }
+    sv.spDrops.chaos = Math.max(0, Number(sv.spDrops.chaos) || 0);
+    sv.spDrops.angel = Math.max(0, Number(sv.spDrops.angel) || 0);
+    sv.spDrops.demon = Math.max(0, Number(sv.spDrops.demon) || 0);
+    sv.winStarDropStock198 = Math.max(0, Number(sv.winStarDropStock198) || 0);
+    return sv.spDrops;
+  }
+
+  function rollVictorySlot198() {
+    const r = Math.random();
+    let acc = 0;
+    for (let i = 0; i < dropTable198.length; i++) {
+      const entry = dropTable198.at(i);
+      acc += entry.rate;
+      if (r < acc) return entry;
+    }
+    return dropTable198.at(0);
+  }
+
+  let popup198 = document.getElementById('victory-reward-modal-198');
+  if (!popup198) {
+    popup198 = document.createElement('div');
+    popup198.id = 'victory-reward-modal-198';
+    popup198.style.cssText = 'display:none;position:fixed;inset:0;z-index:99990;background:rgba(2,6,23,0.72);align-items:center;justify-content:center;padding:16px;';
+    document.body.appendChild(popup198);
+  }
+
+  window.closeVictoryReward198 = function() {
+    popup198.style.display = 'none';
+  };
+
+  window.openRolledVictoryDrop198 = function(dropKey) {
+    popup198.style.display = 'none';
+    if (dropKey === 'normal') {
+      if (typeof openStarRoad === 'function') openStarRoad();
+      return;
+    }
+    if (typeof window.openSpecialDrops193 === 'function') {
+      window.openSpecialDrops193(dropKey);
+    }
+  };
+
+  function showVictoryRewardCard198(entry) {
+    const sp = ensureStocks198();
+    const rateRows = dropTable198.map(item => {
+      const isHit = item.key === entry.key;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;border-radius:8px;background:${isHit ? 'rgba(253,224,71,0.18)' : 'rgba(255,255,255,0.04)'};border:1px solid ${isHit ? item.accent : 'transparent'};font-size:12px;">` +
+        `<span>${item.icon} ${item.title}${isHit ? ' ◀ 今回獲得！' : ''}</span>` +
+        `<b style="color:${item.accent};">${item.rateLabel}</b>` +
+      `</div>`;
+    }).join('');
+
+    popup198.innerHTML =
+      `<div style="width:min(92vw,420px);background:#0f172a;border:3px solid ${entry.accent};border-radius:16px;padding:14px;text-align:center;color:#fff;box-shadow:0 8px 0 #000;">` +
+        `<div style="font-size:13px;font-weight:bold;color:#fde047;">🏆 勝利スタードロップ抽選結果</div>` +
+        `<div style="font-size:54px;line-height:1.15;margin:4px 0;">${entry.icon}</div>` +
+        `<div style="font-size:20px;font-weight:900;color:${entry.accent};">${entry.title} ×1 獲得！</div>` +
+        `<div style="font-size:11px;color:#cbd5e1;margin:4px 0 8px 0;">${entry.note}</div>` +
+        `<div style="background:rgba(30,41,59,0.9);border-radius:10px;padding:7px;font-size:12px;margin-bottom:8px;">` +
+          `現在の所持数：⭐<b>${sv.winStarDropStock198}</b> ｜ 🌀<b>${sp.chaos}</b> ｜ 👼<b>${sp.angel}</b> ｜ 😈<b>${sp.demon}</b>` +
+        `</div>` +
+        `<div style="display:flex;flex-direction:column;gap:4px;text-align:left;margin-bottom:10px;">${rateRows}</div>` +
+        `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">` +
+          `<button class="btn" style="margin:0;padding:7px 16px;font-size:14px;" onclick="openRolledVictoryDrop198('${entry.key}')">今すぐ開ける！</button>` +
+          `<button class="sm" style="margin:0;padding:7px 14px;" onclick="closeVictoryReward198()">閉じる</button>` +
+        `</div>` +
+      `</div>`;
+    popup198.style.display = 'flex';
+  }
+
+  // v19.7 の勝利フックを上書きし、勝利スタドロ枠そのものを運で変化させて一覧表示
+  window.rollVictorySpecialDrop197 = function(isWin) {
+    if (!isWin) return null;
+    const sp = ensureStocks198();
+    const picked = rollVictorySlot198();
+    if (picked.key === 'normal') {
+      sv.winStarDropStock198 += 1;
+    } else {
+      sp[picked.key] += 1;
+    }
+    save();
+    window._lastVictoryDrop198 = picked;
+    window._victoryDropToast197 = null;
+    window._lastDropSummary194 = `🏆 勝利スタドロ変化！${picked.icon} ${picked.title} ×1 を獲得！`;
+    showVictoryRewardCard198(picked);
+    return picked.key;
+  };
+
+  ensureStocks198();
+
+  const newVer = 'v19.8';
+  const v19_8Items = new Array(
+    '🏆【勝利スタドロ枠の運変化】勝利時のスタードロップが運で通常スタドロ(45%)・カオス(22%)・天使(17%)・悪魔(16%)に変化するようにしました！',
+    '🎁【勝利ボーナス獲得パネル表示】勝利直後に今回もらえたドロップ・所持ストック・確率内訳・今すぐ開けるボタンを画面中央へ表示します！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v19_8Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🏆 勝利スタドロ枠を運でカオス/天使/悪魔化 ＆ 獲得一覧表示`,
+    date: 'NEW',
+    items: v19_8Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
