@@ -35681,8 +35681,8 @@ openEvent = function() {
     ctx.restore();
   };
 })();
-  const newVer = 'v18.5';
-  const v18_5Items = [
+  const newVer = 'v20.3';
+  const v20_3Items = [
     '🤖【全キャラ2頭身ビジュアル化】丸い本体を廃止し、キャラごとに人型・ロボット・騎士・忍者・魔法使い・獣人の2頭身デザイン＋歩行アニメ＋武器を描き分けるよう変更！'
   ];
   document.title = 'MINI BRAWL ' + newVer;
@@ -35690,14 +35690,14 @@ openEvent = function() {
   if (verEl) verEl.textContent = newVer;
   try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
   if (typeof window.setGameVersion === 'function') {
-    window.setGameVersion(newVer, 'NEW', v18_5Items);
+    window.setGameVersion(newVer, 'NEW', v20_3Items);
   }
   if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
   window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
   window.gameUpdateLogs.unshift({
     ver: newVer + ' 🤖 全キャラ2頭身（人型・ロボット・騎士・忍者・魔法使い・獣人）化',
     date: 'NEW',
-    items: v18_5Items
+    items: v20_3Items
   });
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
