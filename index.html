@@ -32300,6 +32300,174 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v19.0 🛡️ 復活無敵シールド(3秒) ＆ 味方のリス地付近リスポーン統合版 ▼
+// =========================================================
+(function applyUpdateV19_0_RespawnShieldAndAllyHomeSpawn() {
+  // 試合開始時の各キャラの初期リス地座標を記録
+  const _origResetSaveHome190 = reset;
+  reset = function() {
+    _origResetSaveHome190();
+    if (!Array.isArray(ch)) return;
+    ch.forEach(c => {
+      if (!c) return;
+      c._homeSpawnX190 = c.x;
+      c._homeSpawnY190 = c.y;
+      c._plannedSpawn190 = null;
+      c._respawnFullShield190 = 0;
+    });
+  };
+
+  // 味方の初期リス地に近い安全な復活座標を算出
+  function calcNearAllyHomeSpawn190(c) {
+    const fallbackX = c.tm === 'blue' ? 340 : 2860;
+    const fallbackY = 1040;
+    if (!Array.isArray(ch)) return { x: fallbackX, y: fallbackY };
+
+    const allyHomes = ch
+      .filter(a => a && a !== c && !a.isClone && a.tm === c.tm && typeof a._homeSpawnX190 === 'number')
+      .map(a => ({ x: a._homeSpawnX190, y: a._homeSpawnY190 }));
+
+    let baseX = typeof c._homeSpawnX190 === 'number' ? c._homeSpawnX190 : fallbackX;
+    let baseY = typeof c._homeSpawnY190 === 'number' ? c._homeSpawnY190 : fallbackY;
+
+    if (allyHomes.length > 0) {
+      allyHomes.sort((a, b) => Math.hypot(a.x - baseX, a.y - baseY) - Math.hypot(b.x - baseX, b.y - baseY));
+      const targetHome = allyHomes.at(0);
+      const offsetY = baseY <= targetHome.y ? -55 : 55;
+      baseX = Math.max(80, Math.min(MW - 80, targetHome.x));
+      baseY = Math.max(80, Math.min(MH - 80, targetHome.y + offsetY));
+    }
+
+    const probe = { x: baseX, y: baseY, r: c.r || 18, c: c.c || { tr: 'none' } };
+    if (typeof unstuck === 'function') unstuck(probe);
+    return { x: probe.x, y: probe.y };
+  }
+
+  // 復活シールド中はダメージを完全に無効化
+  const _origHitRespawnShield190 = hit;
+  hit = function(att, tgt, raw) {
+    if (tgt && !tgt.dead && (tgt._respawnFullShield190 || 0) > 0 && raw > 0) {
+      if (Array.isArray(pp)) {
+        pp.push({ x: tgt.x, y: tgt.y - 26, t: '🛡️無効', l: 18, c: '#38bdf8' });
+      }
+      return;
+    }
+    _origHitRespawnShield190(att, tgt, raw);
+  };
+
+  // 通常攻撃・必殺技を撃ったら復活シールドを即解除
+  const _origShtClearShield190 = sht;
+  sht = function(sh, tx, ty, isU) {
+    if (sh && (sh._respawnFullShield190 || 0) > 0) sh._respawnFullShield190 = 0;
+    _origShtClearShield190(sh, tx, ty, isU);
+  };
+
+  const _origUltClearShield190 = ult;
+  ult = function(sh, tx, ty) {
+    if (sh && (sh._respawnFullShield190 || 0) > 0) sh._respawnFullShield190 = 0;
+    _origUltClearShield190(sh, tx, ty);
+  };
+
+  // 復活1.5秒前の予告地点算出・復活時の座標変更・3秒無敵シールド付与
+  const _origUpdRespawn190 = upd;
+  upd = function() {
+    const prevDead = new Map();
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c) return;
+        prevDead.set(c, !!c.dead);
+        if (c.dead && !c.isClone && c.rsp > 0 && c.rsp <= 50 && !c._plannedSpawn190) {
+          c._plannedSpawn190 = calcNearAllyHomeSpawn190(c);
+        }
+      });
+    }
+
+    _origUpdRespawn190();
+
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c) return;
+        if (!c.dead && prevDead.get(c) === true && !c.isClone) {
+          const spot = c._plannedSpawn190 || calcNearAllyHomeSpawn190(c);
+          c._plannedSpawn190 = null;
+          c.x = spot.x;
+          c.y = spot.y;
+          c._respawnFullShield190 = 99;
+          c.shd = Math.max(c.shd || 0, 99);
+          if (typeof spawnPtc === 'function') spawnPtc(c.x, c.y, '#38bdf8', 14, 5);
+          if (Array.isArray(pp)) {
+            pp.push({ x: c.x, y: c.y - 34, t: '🛡️復活シールド!', l: 35, c: '#38bdf8' });
+          }
+        }
+
+        if ((c._respawnFullShield190 || 0) > 0) {
+          c._respawnFullShield190--;
+        }
+      });
+    }
+  };
+
+  // 復活シールド中の水色リング＆敵の復活予定地点リング描画
+  const _origDrwRespawn190 = drw;
+  drw = function() {
+    _origDrwRespawn190();
+    if (!play || over || !Array.isArray(ch)) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    ch.forEach(c => {
+      if (!c) return;
+      if (!c.dead && (c._respawnFullShield190 || 0) > 0) {
+        ctx.strokeStyle = '#00f2fe';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, (c.r || 18) + 11, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (c.dead && !c.isClone && c._plannedSpawn190 && c.rsp > 0 && c.rsp <= 50) {
+        const isEnemy = pl ? c.tm !== pl.tm : c.tm === 'red';
+        if (isEnemy) {
+          ctx.strokeStyle = '#ff4757';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(c._plannedSpawn190.x, c._plannedSpawn190.y, 16, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    });
+    ctx.restore();
+  };
+
+  // バージョンを v19.0 へ更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ登録
+  const newVer = 'v19.0';
+  const v19_0Items = new Array(
+    '🛡️【復活無敵シールド追加】リスポーン直後から3秒間ダメージを完全無効化する復活シールドを追加（攻撃または必殺技を使うと即解除）！',
+    '📍【復活位置を味方のリス地付近へ変更】味方チームの初期リスポーン地点（リス地）のすぐ近くに復活するよう変更！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v19_0Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🛡️ 復活無敵シールド(3秒)＆味方リス地付近リスポーン統合版`,
+    date: 'NEW',
+    items: v19_0Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
