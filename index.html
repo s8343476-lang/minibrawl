@@ -32468,6 +32468,93 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v19.1 📍 復活地点を本家ブロスタ並みの近距離(38px)へ調整 ▼
+// =========================================================
+(function applyUpdateV19_1_BrawlStarsTightSpawn() {
+  // 本家ブロスタの3vs3初期配置のように、味方リス地のすぐ隣(38px)の座標を返す
+  function calcBrawlTightSpawn191(c) {
+    const fallbackX = c.tm === 'blue' ? 340 : 2860;
+    const fallbackY = 1040;
+    if (!Array.isArray(ch)) return { x: fallbackX, y: fallbackY };
+
+    const allyHomes = ch
+      .filter(a => a && a !== c && !a.isClone && a.tm === c.tm && typeof a._homeSpawnX190 === 'number')
+      .map(a => ({ x: a._homeSpawnX190, y: a._homeSpawnY190 }));
+
+    let baseX = typeof c._homeSpawnX190 === 'number' ? c._homeSpawnX190 : fallbackX;
+    let baseY = typeof c._homeSpawnY190 === 'number' ? c._homeSpawnY190 : fallbackY;
+
+    if (allyHomes.length > 0) {
+      allyHomes.sort((a, b) => Math.hypot(a.x - baseX, a.y - baseY) - Math.hypot(b.x - baseX, b.y - baseY));
+      const targetHome = allyHomes.at(0);
+      const offsetY = baseY <= targetHome.y ? -38 : 38;
+      baseX = Math.max(80, Math.min(MW - 80, targetHome.x));
+      baseY = Math.max(80, Math.min(MH - 80, targetHome.y + offsetY));
+    }
+
+    const probe = { x: baseX, y: baseY, r: c.r || 18, c: c.c || { tr: 'none' } };
+    if (typeof unstuck === 'function') unstuck(probe);
+    return { x: probe.x, y: probe.y };
+  }
+
+  // v19.0 の復活予定座標・復活直後座標を本家並みの近距離(38px)で上書き
+  const _origUpdTightSpawn191 = upd;
+  upd = function() {
+    const prevDead = new Map();
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (!c) return;
+        prevDead.set(c, !!c.dead);
+        if (c.dead && !c.isClone && c.rsp > 0 && c.rsp <= 50) {
+          c._plannedSpawn190 = calcBrawlTightSpawn191(c);
+        }
+      });
+    }
+
+    _origUpdTightSpawn191();
+
+    if (play && !over && Array.isArray(ch)) {
+      ch.forEach(c => {
+        if (c && !c.dead && prevDead.get(c) === true && !c.isClone) {
+          const spot = calcBrawlTightSpawn191(c);
+          c.x = spot.x;
+          c.y = spot.y;
+          c._plannedSpawn190 = null;
+        }
+      });
+    }
+  };
+
+  // バージョンを v19.1 へ自動更新 ＆ 「📢 新ギミック・アプデ」一覧の先頭へ登録
+  const newVer = 'v19.1';
+  const v19_1Items = new Array(
+    '📍【復活地点を本家ブロスタ並みに近接化】味方の初期リス地との間隔を 55px → 38px まで詰め、3vs3のスポーン並びと同じ距離感で復活するよう調整しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v19_1Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 📍 復活地点を本家ブロスタ並みの近距離(38px)へ調整`,
+    date: 'NEW',
+    items: v19_1Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
