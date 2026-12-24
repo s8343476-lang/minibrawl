@@ -35887,6 +35887,133 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function includeBananaAndSpecialsV20_7() {
+  const origArc = ctx.arc.bind(ctx);
+  let active = false;
+
+  ctx.arc = function(x, y, radius, startAngle, endAngle, counterclockwise) {
+    if (active && Array.isArray(ch) && Math.abs(endAngle - startAngle) >= 6.2) {
+      for (let i = 0; i < ch.length; i++) {
+        const u = ch[i];
+        if (!u || u.dead) continue;
+        const r = u.r || 17;
+        const nearUnit = Math.abs(x - u.x) < 0.8 && Math.abs(y - u.y) < 0.8;
+        const isBodyCircle =
+          Math.abs(radius - r) < 0.8 ||
+          Math.abs(radius - (r + 2.5)) < 0.8 ||
+          Math.abs(radius - (r * 0.72)) < 0.8;
+        if (nearUnit && isBodyCircle) return;
+      }
+    }
+    return origArc(x, y, radius, startAngle, endAngle, counterclockwise);
+  };
+
+  function drawSpecialHumanoid(u) {
+    const r = u.r || 17;
+    const sc = r / 17;
+    const step = Math.sin(tmr * 0.35 + u.x * 0.08 + u.y * 0.08) * 2.5;
+    const isBanana = u.k === 'banana_god' || u.sk === 'banana';
+    const isSuramaru = u.k === 'suramaru_god';
+    const isMc = u.k === 'mc_bigmac' || u.k === 'mc_fries' || u.k === 'mc_shake';
+    if (!isBanana && !isSuramaru && !isMc) return;
+
+    ctx.save();
+    ctx.translate(u.x, u.y);
+    if (inB(u) || u.inv > 0) ctx.globalAlpha = 0.45;
+    ctx.scale(sc, sc);
+
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-6, 8 + step * 0.5, 4.5, 7);
+    ctx.fillRect(1.5, 8 - step * 0.5, 4.5, 7);
+
+    if (isBanana) {
+      ctx.fillStyle = '#ffe135';
+      ctx.strokeStyle = '#713f12';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -21);
+      ctx.quadraticCurveTo(13, -8, 6, 10);
+      ctx.quadraticCurveTo(-4, 10, -8, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#713f12';
+      ctx.fillRect(-8, -24, 4.5, 4.5);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-3, -9, 2.3, 2.8);
+      ctx.fillRect(2, -9, 2.3, 2.8);
+    } else if (isSuramaru) {
+      ctx.fillStyle = '#d980fa';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-9, -4, 18, 13);
+      ctx.strokeRect(-9, -4, 18, 13);
+      ctx.fillStyle = '#4b7bec';
+      ctx.fillRect(-9, -18, 9, 13);
+      ctx.fillStyle = '#eb3b5a';
+      ctx.fillRect(0, -18, 9, 13);
+      ctx.strokeRect(-9, -18, 18, 13);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-5.5, -13, 3.2, 3.2);
+      ctx.fillRect(2.3, -13, 3.2, 3.2);
+    } else {
+      ctx.fillStyle = u.k === 'mc_fries' ? '#dc2626' : (u.k === 'mc_shake' ? '#f472b6' : '#f59e0b');
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-9, -4, 18, 13);
+      ctx.strokeRect(-9, -4, 18, 13);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-8.5, -17, 17, 12);
+      ctx.strokeRect(-8.5, -17, 17, 12);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-4.5, -12, 2.4, 2.8);
+      ctx.fillRect(2.1, -12, 2.4, 2.8);
+    }
+
+    ctx.restore();
+  }
+
+  const prevDrw = drw;
+  drw = function() {
+    active = true;
+    try {
+      prevDrw();
+    } finally {
+      active = false;
+    }
+    if (!play || over || !Array.isArray(ch)) return;
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+    for (let i = 0; i < ch.length; i++) {
+      const u = ch[i];
+      if (!u || u.dead) continue;
+      if (u.x < cam.x - 60 || u.x > cam.x + 860 || u.y < cam.y - 60 || u.y > cam.y + 580) continue;
+      drawSpecialHumanoid(u);
+    }
+    ctx.restore();
+  };
+
+  const newVer = 'v20.7';
+  const items = [
+    '🍌【バナナ・特別キャラの見た目変更対応】banana_god・suramaru_god・マック3体でも元の丸を消し、専用の2頭身デザインで描画するよう変更しました！'
+  ];
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🍌 バナナ・特別キャラの2頭身デザイン対応',
+    date: 'NEW',
+    items: items
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
