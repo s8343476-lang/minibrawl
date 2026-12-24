@@ -34856,6 +34856,127 @@ openEvent = function() {
     newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
   }
 })();
+// =========================================================
+// ▼ v20.1 🛠️ 勝利したのに敗北判定になるバグ修正 ▼
+// =========================================================
+(function applyUpdateV20_1_FixWinDetection() {
+  let lastCanvasResult201 = null;
+  let handledThisMatch201 = false;
+  let prevOver201 = false;
+
+  const winWordRe201 = /(VICTORY|YOU WIN|\bWIN\b|勝利|優勝|1位)/i;
+  const loseWordRe201 = /(DEFEAT|YOU LOSE|\bLOSE\b|GAME OVER|敗北)/i;
+
+  // キャンバスに描画された勝敗文字をフックして正確な結果を記録
+  if (typeof ctx !== 'undefined' && ctx && typeof ctx.fillText === 'function' && !ctx._hookedWin201) {
+    const _origFillText201 = ctx.fillText.bind(ctx);
+    ctx.fillText = function(text, x, y, maxWidth) {
+      if (typeof over !== 'undefined' && over && typeof text === 'string') {
+        if (winWordRe201.test(text)) {
+          lastCanvasResult201 = true;
+        } else if (loseWordRe201.test(text)) {
+          lastCanvasResult201 = false;
+        }
+      }
+      return maxWidth !== undefined ? _origFillText201(text, x, y, maxWidth) : _origFillText201(text, x, y);
+    };
+    ctx._hookedWin201 = true;
+  }
+
+  function detectAccurateWin201() {
+    if (lastCanvasResult201 !== null) return lastCanvasResult201;
+
+    if (typeof window._lastMatchWon === 'boolean') return window._lastMatchWon;
+    if (typeof win === 'boolean') return win;
+
+    const domCandidates = new Array('res-title', 'result-title', 'end-title', 's-res', 's-result', 'res');
+    for (let i = 0; i < domCandidates.length; i++) {
+      const el = document.getElementById(domCandidates.at(i));
+      if (!el) continue;
+      const txt = el.textContent || '';
+      if (winWordRe201.test(txt)) return true;
+      if (loseWordRe201.test(txt)) return false;
+    }
+
+    const scorePairs = new Array(
+      new Array(typeof myScore !== 'undefined' ? myScore : null, typeof enScore !== 'undefined' ? enScore : null),
+      new Array(typeof bScore !== 'undefined' ? bScore : null, typeof rScore !== 'undefined' ? rScore : null),
+      new Array(typeof pScore !== 'undefined' ? pScore : null, typeof eScore !== 'undefined' ? eScore : null),
+      new Array(typeof myKills !== 'undefined' ? myKills : null, typeof enKills !== 'undefined' ? enKills : null)
+    );
+    for (let i = 0; i < scorePairs.length; i++) {
+      const pair = scorePairs.at(i);
+      const mine = pair.at(0);
+      const theirs = pair.at(1);
+      if (typeof mine === 'number' && typeof theirs === 'number' && mine !== theirs) {
+        return mine > theirs;
+      }
+    }
+
+    if (typeof pl !== 'undefined' && pl && !pl.dead) {
+      if (typeof en !== 'undefined' && Array.isArray(en) && en.some(e => e && e.dead)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 1試合1回だけ正確な勝敗で rollVictorySpecialDrop197 を実行
+  const _origHook201 = window.rollVictorySpecialDrop197;
+  window.rollVictorySpecialDrop197 = function(isWin) {
+    if (handledThisMatch201) return null;
+    handledThisMatch201 = true;
+    const fixedWin = Boolean(isWin || detectAccurateWin201());
+    if (typeof _origHook201 === 'function') {
+      return _origHook201(fixedWin);
+    }
+    return null;
+  };
+
+  if (typeof drw === 'function') {
+    const _origDrw201 = drw;
+    drw = function() {
+      if (!over && prevOver201) {
+        lastCanvasResult201 = null;
+        handledThisMatch201 = false;
+      }
+      _origDrw201();
+      if (over && !prevOver201 && !handledThisMatch201) {
+        const wonNow = detectAccurateWin201();
+        window.rollVictorySpecialDrop197(wonNow);
+      }
+      prevOver201 = Boolean(over);
+    };
+  }
+
+  const newVer = 'v20.1';
+  const v20_1Items = new Array(
+    '🛠️【勝敗判定の修正】リザルト表示の「VICTORY / 勝利 / 1位」とスコア比較を直接読み取るよう修正し、勝ったのに敗北判定になる不具合を解消しました！'
+  );
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', v20_1Items);
+  }
+
+  if (!Array.isArray(window.gameUpdateLogs)) {
+    window.gameUpdateLogs = new Array();
+  }
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: `${newVer} 🛠️ 勝利したのに敗北判定になるバグ修正`,
+    date: 'NEW',
+    items: v20_1Items
+  });
+
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) {
+    newsBtn.textContent = `📢 アプデ情報 (${newVer} NEW!)`;
+  }
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
