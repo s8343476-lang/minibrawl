@@ -36735,6 +36735,166 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV21_1_CancelOnAttackAndLeftHalfStick() {
+  const newVer = 'v21.1';
+  const items = [
+    '✕【攻撃キャンセル範囲を通常攻撃ボタン上に重ねて表示】v20.9の中央下部のキャンセル円を消し、エイム中は通常攻撃ボタン（#ba）の真上に赤いキャンセル枠をかぶせて表示するよう変更しました！',
+    '🕹️【画面左半分どこでも移動スティック対応】バトル中、画面の左側半分ならどこをタッチ・ドラッグしても移動スティック（#jz）がその位置へ追従して移動できるよう改善しました！'
+  ];
+
+  // 1. 通常攻撃ボタン（#ba）の真上にかぶせるキャンセル表示オーバーレイ
+  let cancelBadge = document.getElementById('ba-cancel-overlay-211');
+  if (!cancelBadge) {
+    cancelBadge = document.createElement('div');
+    cancelBadge.id = 'ba-cancel-overlay-211';
+    cancelBadge.style.cssText =
+      'display:none;position:fixed;pointer-events:none;z-index:80;border-radius:50%;' +
+      'background:rgba(239,68,68,0.34);border:3px dashed #ef4444;color:#fff;' +
+      'font-size:11px;font-weight:900;align-items:center;justify-content:center;' +
+      'text-align:center;text-shadow:1px 1px 0 #000;box-sizing:border-box;';
+    cancelBadge.textContent = '✕ キャンセル';
+    document.body.appendChild(cancelBadge);
+  }
+
+  function syncCancelOverlay() {
+    const ba = document.getElementById('ba');
+    const show = Boolean(play && !over && ms && ms.aim && ba);
+    if (!show) {
+      cancelBadge.style.display = 'none';
+      return;
+    }
+    const r = ba.getBoundingClientRect();
+    cancelBadge.style.left = r.left + 'px';
+    cancelBadge.style.top = r.top + 'px';
+    cancelBadge.style.width = r.width + 'px';
+    cancelBadge.style.height = r.height + 'px';
+    cancelBadge.style.display = 'flex';
+  }
+
+  // v20.9 でキャンバス中央下部 (400, 445) に描いていたキャンセル円だけを描画スキップ
+  const origArc = ctx.arc.bind(ctx);
+  let insideDrw211 = false;
+  ctx.arc = function(x, y, rad, sAng, eAng, ccw) {
+    if (insideDrw211 && ms && ms.aim && Math.abs(x - 400) < 0.5 && Math.abs(y - 445) < 0.5 && Math.abs(rad - 38) < 1) {
+      return;
+    }
+    return origArc(x, y, rad, sAng, eAng, ccw);
+  };
+  const origFillText = ctx.fillText.bind(ctx);
+  ctx.fillText = function(txt, x, y, maxW) {
+    if (insideDrw211 && txt === '✕ キャンセル範囲') return;
+    return maxW !== undefined ? origFillText(txt, x, y, maxW) : origFillText(txt, x, y);
+  };
+
+  const prevDrw211 = drw;
+  drw = function() {
+    insideDrw211 = true;
+    try {
+      prevDrw211();
+    } finally {
+      insideDrw211 = false;
+    }
+    syncCancelOverlay();
+  };
+
+  // 2. 画面の左半分ならどこを押しても移動スティックが反応するフローティング化
+  const padEl = document.getElementById('pad');
+  const jzEl = document.getElementById('jz');
+  const jkEl = document.getElementById('jk');
+  let leftTid = null;
+  let originX = 0;
+  let originY = 0;
+
+  function moveFloatingStick(cx, cy) {
+    const sc = ((sv && sv.pad) ? sv.pad : 100) / 100;
+    const maxDist = 36 * sc;
+    const dx = cx - originX;
+    const dy = cy - originY;
+    const d = Math.hypot(dx, dy);
+    const rx = d > maxDist ? (dx / d) * maxDist : dx;
+    const ry = d > maxDist ? (dy / d) * maxDist : dy;
+    joy.dx = maxDist > 0 ? rx / maxDist : 0;
+    joy.dy = maxDist > 0 ? ry / maxDist : 0;
+    if (jkEl) {
+      jkEl.style.left = (32 + rx / sc) + 'px';
+      jkEl.style.top = (32 + ry / sc) + 'px';
+    }
+  }
+
+  if (padEl && jzEl) {
+    padEl.addEventListener('touchstart', function(e) {
+      if (!play || over || window._padEditMode) return;
+      if (leftTid !== null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.clientX > window.innerWidth * 0.5) continue;
+        if (t.target && t.target.closest && t.target.closest('button, #ab-wrap, #train-custom-bar, #msg')) continue;
+        e.preventDefault();
+        leftTid = t.identifier;
+        originX = t.clientX;
+        originY = t.clientY;
+        const sc = ((sv && sv.pad) ? sv.pad : 100) / 100;
+        const half = 52 * sc;
+        jzEl.style.left = (originX - half) + 'px';
+        jzEl.style.top = (originY - half) + 'px';
+        jzEl.style.bottom = 'auto';
+        joy.act = true;
+        joy.id = t.identifier;
+        moveFloatingStick(t.clientX, t.clientY);
+        break;
+      }
+    }, { passive: false });
+
+    window.addEventListener('touchmove', function(e) {
+      if (leftTid === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === leftTid) {
+          e.preventDefault();
+          moveFloatingStick(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    function endLeftStick(e) {
+      if (leftTid === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === leftTid) {
+          leftTid = null;
+          joy.act = false;
+          joy.dx = 0;
+          joy.dy = 0;
+          if (jkEl) {
+            jkEl.style.left = '32px';
+            jkEl.style.top = '32px';
+          }
+          break;
+        }
+      }
+    }
+    window.addEventListener('touchend', endLeftStick);
+    window.addEventListener('touchcancel', endLeftStick);
+  }
+
+  // バージョン＆アプデ一覧更新
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' ✕ 通常ボタン上キャンセル表示 ＆ 🕹️ 左半分どこでも移動',
+    date: 'NEW',
+    items: items
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
