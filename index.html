@@ -36596,6 +36596,145 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV21_0_BananaBuffieSupport() {
+  const newVer = 'v21.0';
+  const items = [
+    '🍌【バナナのバフィー獲得対応】ショップ（あいことば・限定購入など）で「バナナ（banana_god）」を獲得すると、未所持のバフィー（ガジェ・スタパ・ハイパー）も自動で1種解放＆装備されるようにしました！',
+    '💎【バフィーガチャ＆図鑑対象化】バフィーガチャの抽選プールとバフィー図鑑に「バナナ」を追加し、残りのバフィーもガチャや鍵から集められるようにしました！'
+  ];
+
+  const bfyNames = {
+    gad: '🟢 ガジェットバフィー',
+    star: '🟡 スターバフィー',
+    hyper: '🟣 ハイパーバフィー'
+  };
+
+  function ensureBfyStore() {
+    if (!sv || typeof sv !== 'object') return;
+    if (!sv.bfyOwn || typeof sv.bfyOwn !== 'object') sv.bfyOwn = {};
+    if (!sv.bfyEq || typeof sv.bfyEq !== 'object') sv.bfyEq = {};
+    if (!sv.bfyOwn.banana_god || typeof sv.bfyOwn.banana_god !== 'object') {
+      sv.bfyOwn.banana_god = {};
+    }
+  }
+
+  function grantNextBananaBuffie() {
+    ensureBfyStore();
+    const order = ['gad', 'star', 'hyper'];
+    const map = sv.bfyOwn.banana_god;
+    for (let i = 0; i < order.length; i++) {
+      const k = order[i];
+      if (!map[k]) {
+        map[k] = true;
+        if (!sv.bfyEq.banana_god) sv.bfyEq.banana_god = k;
+        return k;
+      }
+    }
+    return '';
+  }
+
+  function hasBananaOwned() {
+    if (!sv) return false;
+    if (Array.isArray(sv.unlocked) && sv.unlocked.includes('banana_god')) return true;
+    if (sv.codes && sv.codes.banana_char) return true;
+    return false;
+  }
+
+  let prevOwnedBanana = hasBananaOwned();
+
+  // ショップあいことば等でバナナを獲得した瞬間にバフィーを1種解放
+  const prevSave = save;
+  save = function() {
+    const nowOwned = hasBananaOwned();
+    if (nowOwned && !prevOwnedBanana) {
+      prevOwnedBanana = true;
+      const gotKey = grantNextBananaBuffie();
+      if (gotKey && typeof addLog === 'function') {
+        addLog('🍌 バナナ獲得ボーナス！' + bfyNames[gotKey] + ' を解放しました！');
+      }
+    }
+    prevSave();
+  };
+
+  // バナナがすでに解放済みでも、バフィー未所持なら初回1種を付与
+  if (prevOwnedBanana) {
+    ensureBfyStore();
+    const m = sv.bfyOwn.banana_god;
+    if (!m.gad && !m.star && !m.hyper) {
+      grantNextBananaBuffie();
+    }
+  }
+
+  // バフィーガチャ（pullBuffieGacha）でバナナの未所持バフィーも抽選対象に追加
+  const prevPullBfy = window.pullBuffieGacha;
+  if (typeof prevPullBfy === 'function') {
+    window.pullBuffieGacha = function(times) {
+      const beforeCn = sv.cn || 0;
+      prevPullBfy(times);
+      if ((sv.cn || 0) < beforeCn && hasBananaOwned()) {
+        ensureBfyStore();
+        const m = sv.bfyOwn.banana_god;
+        const missing = ['gad', 'star', 'hyper'].filter(k => !m[k]);
+        if (missing.length > 0 && Math.random() < 0.35) {
+          const picked = missing[Math.floor(Math.random() * missing.length)];
+          m[picked] = true;
+          if (!sv.bfyEq.banana_god) sv.bfyEq.banana_god = picked;
+          window._lastBfyPullLog = (window._lastBfyPullLog ? window._lastBfyPullLog + '<br>' : '') +
+            '🎉 <b>バナナ</b> の【' + bfyNames[picked] + '】を獲得！';
+          save();
+          if (typeof openShop === 'function') openShop();
+        }
+      }
+    };
+  }
+
+  // バフィー図鑑にもバナナ行を表示
+  const prevOpenBfyDex = window.openBuffieDex;
+  if (typeof prevOpenBfyDex === 'function') {
+    window.openBuffieDex = function() {
+      prevOpenBfyDex();
+      ensureBfyStore();
+      const listEl = document.getElementById('bfydex-list');
+      if (!listEl || listEl.innerHTML.includes('🍌バナナ')) return;
+      const m = sv.bfyOwn.banana_god || {};
+      const chip = function(has, icon, label) {
+        return '<span style="padding:1px 5px;border-radius:4px;font-size:9px;background:' +
+          (has ? '#1e293b' : '#0f172a') + ';color:' + (has ? '#4ade80' : '#475569') +
+          ';border:1px solid ' + (has ? '#4ade80' : '#334155') + ';">' +
+          (has ? icon : '🔒') + label + '</span>';
+      };
+      listEl.insertAdjacentHTML(
+        'afterbegin',
+        '<div style="display:flex;justify-content:space-between;align-items:center;padding:5px;border-bottom:1px solid #334155;font-size:11px;">' +
+          '<b style="color:#fde047;">🍌バナナ</b>' +
+          '<div style="display:flex;gap:3px;">' +
+            chip(m.gad, '🟢', 'ガジェ') +
+            chip(m.star, '🟡', 'スタパ') +
+            chip(m.hyper, '🟣', 'ハイパー') +
+          '</div>' +
+        '</div>'
+      );
+    };
+  }
+
+  // バージョン＆アプデ一覧更新
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🍌 バナナ獲得時のバフィー解放＆ガチャ・図鑑対応',
+    date: 'NEW',
+    items: items
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
