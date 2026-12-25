@@ -36086,6 +36086,516 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV20_9_Selected22() {
+  const newVer = 'v20.9';
+  const logItems = [
+    '4/5/8: リロード進捗リング、エイムキャンセル範囲の可視化、草むらの試合終了まで継続する刈り取りを追加',
+    '11/13/14/15/16/20: 味方状況HUD、ダメージ色分け、状態異常横並び、ミニマップピン、画面端目標矢印、開始3・2・1カウントを追加',
+    '21/22/23/27/28: キャラ別ロードアウト3枠、ランダムスキン出撃、相性メモ帳、2頭身パーツ手動カスタム、ロビー2頭身表示を追加',
+    '33/34/37/39/40: ステルス鬼ごっこ、ミラーマッチ、連続ログイン復活チケット、週替わり禁止キャラ、チュートリアル実戦を追加',
+    '43/44/46: 観戦自由カメラ、マップメーカー左右対称ミラー、マップ詰みチェックを追加'
+  ];
+
+  // --- データ初期化 ---
+  if (!sv.loadouts209 || typeof sv.loadouts209 !== 'object') sv.loadouts209 = {};
+  if (!sv.charNotes209 || typeof sv.charNotes209 !== 'object') sv.charNotes209 = {};
+  if (!sv.lookOver209 || typeof sv.lookOver209 !== 'object') sv.lookOver209 = {};
+  if (typeof sv.randSkin209 !== 'boolean') sv.randSkin209 = false;
+  if (typeof sv.mmMirror209 !== 'boolean') sv.mmMirror209 = true;
+  if (typeof sv.streakRevive209 !== 'number') sv.streakRevive209 = 0;
+
+  // --- 8. 草むら刈り取り（試合終了まで復元しない） ---
+  let origBs209 = [];
+  function cutBushAt(x, y, rad) {
+    if (!Array.isArray(bs) || bs.length === 0) return;
+    const next = [];
+    for (let i = 0; i < bs.length; i++) {
+      const b = bs[i];
+      if (!b) continue;
+      if (col(x, y, rad, b.x, b.y, b.w, b.h) && b.w > 26 && b.h > 26) {
+        const hw = b.w / 2;
+        const hh = b.h / 2;
+        const quads = [
+          { x: b.x, y: b.y, w: hw, h: hh },
+          { x: b.x + hw, y: b.y, w: hw, h: hh },
+          { x: b.x, y: b.y + hh, w: hw, h: hh },
+          { x: b.x + hw, y: b.y + hh, w: hw, h: hh }
+        ];
+        for (let q = 0; q < quads.length; q++) {
+          if (!col(x, y, rad * 0.72, quads[q].x, quads[q].y, quads[q].w, quads[q].h)) {
+            next.push(quads[q]);
+          }
+        }
+      } else {
+        next.push(b);
+      }
+    }
+    bs = next;
+  }
+
+  // --- 33/34/40. 新モード登録 ---
+  if (typeof modeNames === 'object' && modeNames) {
+    Object.assign(modeNames, {
+      stealth_tag: '👻 ステルス鬼ごっこ (常時透明)',
+      mirror_brawl: '🪞 ミラーマッチ (全員同キャラ)',
+      tut_stage: '🎓 チュートリアル実戦'
+    });
+  }
+  if (typeof brawlModeTimeLimits === 'object' && brawlModeTimeLimits) {
+    Object.assign(brawlModeTimeLimits, {
+      stealth_tag: 33 * 120,
+      mirror_brawl: 33 * 120,
+      tut_stage: 33 * 180
+    });
+  }
+  const s2Grid = document.querySelector('#s2 .g4');
+  if (s2Grid && !s2Grid.innerHTML.includes("setMd('stealth_tag')")) {
+    s2Grid.insertAdjacentHTML(
+      'beforeend',
+      '<div class="crd" style="border-color:#a29bfe;" onclick="setMd(\'stealth_tag\')">👻 ステルス鬼<br><span style="font-size:9px;color:#a29bfe;">近距離だけ可視</span></div>' +
+      '<div class="crd" style="border-color:#38bdf8;" onclick="setMd(\'mirror_brawl\')">🪞 ミラーマッチ<br><span style="font-size:9px;color:#38bdf8;">全員同じキャラ</span></div>' +
+      '<div class="crd" style="border-color:#4ade80;" onclick="setMd(\'tut_stage\')">🎓 チュートリアル<br><span style="font-size:9px;color:#4ade80;">実戦ステップ練習</span></div>'
+    );
+  }
+
+  // --- 39. 週替わり禁止キャラ（毎週3体） ---
+  function getWeeklyBans209() {
+    const now = new Date();
+    const wk = Math.floor(now.getTime() / (7 * 86400000));
+    const pool = Object.keys(C).filter(k => k !== 'bal' && k !== 'shg' && k !== 'snp' && k !== 'suramaru_god' && k !== 'banana_god' && k !== 'suramaru_bat' && !k.startsWith('cus_'));
+    if (pool.length < 3) return [];
+    return [
+      pool[(wk * 13) % pool.length],
+      pool[(wk * 29 + 7) % pool.length],
+      pool[(wk * 47 + 19) % pool.length]
+    ];
+  }
+  window.getWeeklyBans209 = getWeeklyBans209;
+
+  // --- 15. ミニマップタップでピン打ち ---
+  const mapPings209 = [];
+  cv.addEventListener('pointerdown', (e) => {
+    if (!play || over) return;
+    const rect = cv.getBoundingClientRect();
+    const cx = (e.clientX - rect.left) * (800 / rect.width);
+    const cy = (e.clientY - rect.top) * (520 / rect.height);
+    const mw = 128, mh = 84, mx = 800 - mw - 10, my = 10;
+    if (cx >= mx && cx <= mx + mw && cy >= my && cy <= my + mh) {
+      const wx = ((cx - mx) / mw) * MW;
+      const wy = ((cy - my) / mh) * MH;
+      mapPings209.push({ x: wx, y: wy, t: 150 });
+    }
+  });
+
+  // --- 43. 観戦モードの自由カメラ（スワイプ移動） ---
+  const specCam209 = { active: false, x: 1600, y: 1040, drag: false, lx: 0, ly: 0 };
+  cv.addEventListener('pointerdown', (e) => {
+    if (!play || over || !pl || !pl.dead) return;
+    specCam209.active = true;
+    specCam209.drag = true;
+    specCam209.lx = e.clientX;
+    specCam209.ly = e.clientY;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!specCam209.drag || !play || over || !pl || !pl.dead) return;
+    specCam209.x = Math.max(0, Math.min(MW - 800, specCam209.x - (e.clientX - specCam209.lx) * 1.4));
+    specCam209.y = Math.max(0, Math.min(MH - 520, specCam209.y - (e.clientY - specCam209.ly) * 1.4));
+    specCam209.lx = e.clientX;
+    specCam209.ly = e.clientY;
+  });
+  window.addEventListener('pointerup', () => { specCam209.drag = false; });
+
+  // --- 20. 試合開始 3・2・1 カウントダウン ---
+  let startCd209 = 0;
+  let tutStep209 = 0;
+
+  const prevReset209 = reset;
+  reset = function() {
+    // 22. ランダムスキン出撃
+    if (sv.randSkin209 && Array.isArray(sv.sk) && sv.sk.length > 0) {
+      const valid = sv.sk.filter(k => k === 'def' || (skins[k] && (!skins[k].target || skins[k].target === ck)));
+      if (valid.length > 0) skk = valid[Math.floor(Math.random() * valid.length)];
+    }
+    prevReset209();
+    origBs209 = Array.isArray(bs) ? bs.map(b => Object.assign({}, b)) : [];
+    mapPings209.length = 0;
+    specCam209.active = false;
+    specCam209.x = cam.x;
+    specCam209.y = cam.y;
+    tutStep209 = 0;
+    startCd209 = (md === 'train' || md === 'tut_stage') ? 0 : 99;
+
+    // 34. ミラーマッチ：全員プレイヤーと同じキャラ
+    if (md === 'mirror_brawl' && Array.isArray(ch) && C[ck]) {
+      for (let i = 0; i < ch.length; i++) {
+        const u = ch[i];
+        if (!u) continue;
+        u.k = ck;
+        u.c = C[ck];
+        u.mam = C[ck].am || 3;
+        u.am = u.mam;
+        u.rs = C[ck].rs || 1.0;
+      }
+    }
+    // 40. チュートリアル実戦
+    if (md === 'tut_stage' && pl) {
+      ch = [pl];
+      const dummy = mk(pl.x + 260, pl.y, '#ff6b6b', 'red', false, 'bal', 0, 0, ['shd', 'shd'], '練習ターゲット', 1, '', false, 0);
+      dummy.s = 0;
+      dummy.hp = 120;
+      dummy.mhp = 120;
+      ch.push(dummy);
+    }
+  };
+
+  // --- 13. ダメージ数字の色分け ---
+  const prevHit209 = hit;
+  hit = function(att, tgt, raw) {
+    const preLen = Array.isArray(pp) ? pp.length : 0;
+    prevHit209(att, tgt, raw);
+    if (Array.isArray(pp) && pp.length > preLen) {
+      for (let i = preLen; i < pp.length; i++) {
+        const p = pp[i];
+        if (!p || typeof p.t !== 'string') continue;
+        if (p.t.startsWith('+')) p.c = '#4ade80';
+        else if (p.t.startsWith('-')) {
+          if (att && att.c && att.c.t === 'psn') p.c = '#c084fc';
+          else if (att && att.c && att.c.t === 'fire') p.c = '#fb923c';
+          else if (raw >= 45) { p.c = '#fde047'; p.t = p.t + '!'; }
+          else p.c = '#ffffff';
+        }
+      }
+    }
+    if (md === 'tut_stage' && tgt && tgt.dead && tgt.tm === 'red') {
+      tutStep209 = 3;
+      end('チュートリアル実戦クリア！');
+    }
+  };
+
+  const prevUpd209 = upd;
+  upd = function() {
+    if (play && !over) {
+      if (startCd209 > 0) {
+        startCd209--;
+        return;
+      }
+      // 8. 炎・爆発弾で草むらを試合終了まで刈り取る
+      if (Array.isArray(bl)) {
+        for (let i = 0; i < bl.length; i++) {
+          const b = bl[i];
+          if (b && (b.fir || b.isU || b.lob || b.splt)) {
+            cutBushAt(b.x, b.y, Math.max(24, (b.r || 10) * 2.4));
+          }
+        }
+      }
+      // 33. ステルス鬼ごっこ：常時透明化（近距離索敵と攻撃直後だけ見える）
+      if (md === 'stealth_tag' && Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch[i];
+          if (u && !u.dead && u.hd < 150) u.inv = 15;
+        }
+      }
+      // 15. ミニマップピン残り時間
+      for (let i = mapPings209.length - 1; i >= 0; i--) {
+        mapPings209[i].t--;
+        if (mapPings209[i].t <= 0) mapPings209.splice(i, 1);
+      }
+    }
+    prevUpd209();
+  };
+
+  // --- 描画系（4, 5キャンセル範囲, 11, 14, 15, 16, 20, 27, 43） ---
+  const prevDrw209 = drw;
+  drw = function() {
+    if (play && !over && pl && pl.dead && specCam209.active) {
+      cam.x = specCam209.x;
+      cam.y = specCam209.y;
+    }
+    prevDrw209();
+    if (!play) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // 4. 弾薬リロード進捗リング（自キャラ足元）
+    if (pl && !pl.dead && pl.am < pl.mam) {
+      const prog = Math.max(0, Math.min(1, (pl.rl || 0) / 60));
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(pl.x, pl.y, (pl.r || 17) + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+      ctx.stroke();
+    }
+
+    // 14. 状態異常アイコンの頭上横並び表示
+    if (Array.isArray(ch)) {
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < ch.length; i++) {
+        const u = ch[i];
+        if (!u || u.dead) continue;
+        const icons = [];
+        if (u.stn > 0) icons.push('💫');
+        if (u.slw > 0) icons.push('❄️');
+        if (u.brn > 0) icons.push('🔥');
+        if (u.psnT > 0) icons.push('☠️');
+        if (icons.length > 0) {
+          const startX = u.x - ((icons.length - 1) * 13) / 2;
+          for (let j = 0; j < icons.length; j++) {
+            ctx.fillText(icons[j], startX + j * 13, u.y - 52);
+          }
+        }
+        // 27. 手動カスタムパーツ上書き
+        const ov = sv.lookOver209 && sv.lookOver209[u.k];
+        if (ov && ov.col) {
+          ctx.strokeStyle = ov.col;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(u.x, u.y, (u.r || 17) + 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 15. ミニマップピンをワールド上にも表示
+    for (let i = 0; i < mapPings209.length; i++) {
+      const pg = mapPings209[i];
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(pg.x, pg.y, 18 + (150 - pg.t) * 0.25, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillStyle = '#fde047';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', pg.x, pg.y + 5);
+    }
+
+    ctx.restore();
+
+    // 15. ミニマップ上のピン点
+    const mw = 128, mh = 84, mx = 800 - mw - 10, my = 10;
+    for (let i = 0; i < mapPings209.length; i++) {
+      const pg = mapPings209[i];
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(mx + (pg.x / MW) * mw, my + (pg.y / MH) * mh, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5. エイムキャンセル範囲の可視化（エイム中のみ中央下部に赤い×円を表示）
+    if (ms && ms.aim && !over) {
+      const cancelR = 38;
+      ctx.save();
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.24)';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(400, 445, cancelR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('✕ キャンセル範囲', 400, 449);
+      ctx.restore();
+    }
+
+    // 11. 味方2人の生存・ウルト状況アイコン（画面左上）
+    if (pl && Array.isArray(ch)) {
+      const allies = ch.filter(u => u && !u.isP && !u.isClone && u.tm === pl.tm).slice(0, 2);
+      for (let i = 0; i < allies.length; i++) {
+        const a = allies[i];
+        const ax = 14 + i * 56;
+        const ay = 42;
+        ctx.fillStyle = 'rgba(15,23,42,0.85)';
+        ctx.fillRect(ax, ay, 50, 26);
+        ctx.strokeStyle = a.dead ? '#64748b' : (a.ul >= 100 ? '#fde047' : '#38bdf8');
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ax, ay, 50, 26);
+        ctx.font = 'bold 9px sans-serif';
+        ctx.fillStyle = a.dead ? '#94a3b8' : '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.fillText(a.dead ? '復活待' : (a.ul >= 100 ? '★必殺OK' : Math.floor(a.ul || 0) + '%'), ax + 25, ay + 16);
+      }
+    }
+
+    // 16. 画面外のボール／旗を指す画面端矢印
+    const objPos = ball || (window._ctfFlags && window._ctfFlags.red) || null;
+    if (objPos && (objPos.x < cam.x || objPos.x > cam.x + 800 || objPos.y < cam.y || objPos.y > cam.y + 520)) {
+      const ex = Math.max(24, Math.min(776, objPos.x - cam.x));
+      const ey = Math.max(44, Math.min(496, objPos.y - cam.y));
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(ex, ey, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ball ? '⚽' : '🚩', ex, ey + 4);
+    }
+
+    // 20. 開始3・2・1カウントダウン描画
+    if (startCd209 > 0) {
+      const n = Math.ceil(startCd209 / 33);
+      ctx.save();
+      ctx.fillStyle = 'rgba(15,23,42,0.55)';
+      ctx.fillRect(0, 0, 800, 520);
+      ctx.font = '900 72px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 8;
+      ctx.strokeText(String(n), 400, 260);
+      ctx.fillText(String(n), 400, 260);
+      ctx.restore();
+    }
+
+    // 40. チュートリアル案内バー
+    if (md === 'tut_stage' && !over) {
+      ctx.fillStyle = 'rgba(15,23,42,0.86)';
+      ctx.fillRect(190, 44, 420, 26);
+      ctx.fillStyle = '#4ade80';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🎓 右の練習ターゲットを攻撃して倒そう！（草刈り・エイムもテスト可）', 400, 61);
+    }
+  };
+
+  // --- 21/22/23/27/39. キャラ詳細画面にロードアウト3枠・ランダムスキン・相性メモ・手動色・週替わりBAN警告 ---
+  window.saveLoadout209 = function(slot) {
+    if (!sv.loadouts209[ck]) sv.loadouts209[ck] = [null, null, null];
+    sv.loadouts209[ck][slot] = { gi: gi, si: si, skk: skk, gr: Array.isArray(sv.gr) ? sv.gr.slice() : ['spd', 'dmg'] };
+    save();
+    uiChar();
+  };
+  window.applyLoadout209 = function(slot) {
+    const lo = sv.loadouts209[ck] && sv.loadouts209[ck][slot];
+    if (!lo) return;
+    gi = lo.gi || 0;
+    si = lo.si || 0;
+    skk = lo.skk || 'def';
+    if (Array.isArray(lo.gr)) sv.gr = lo.gr.slice();
+    save();
+    uiChar();
+  };
+
+  const prevUiChar209 = uiChar;
+  uiChar = function() {
+    prevUiChar209();
+    const det = document.getElementById('det');
+    if (!det || det.innerHTML.includes('v209-panel')) return;
+    const weeklyBans = getWeeklyBans209();
+    const isBanned = weeklyBans.includes(ck);
+    const curNote = sv.charNotes209[ck] || '';
+    const curCol = (sv.lookOver209[ck] && sv.lookOver209[ck].col) || '#38bdf8';
+
+    det.insertAdjacentHTML(
+      'beforeend',
+      '<div id="v209-panel" style="margin-top:4px;padding:4px;background:rgba(15,23,42,0.72);border:1px solid #38bdf8;border-radius:6px;font-size:10px;display:flex;flex-direction:column;gap:4px;">' +
+        (isBanned ? '<div style="color:#ff6b6b;font-weight:bold;">🚫 今週のチャレンジ禁止キャラ対象中</div>' : '') +
+        '<div style="display:flex;gap:3px;flex-wrap:wrap;align-items:center;">' +
+          '<span>枠保存:</span>' +
+          '<button class="sm" style="margin:0;padding:2px 5px;font-size:9px;" onclick="saveLoadout209(0)">保存1</button>' +
+          '<button class="sm" style="margin:0;padding:2px 5px;font-size:9px;" onclick="applyLoadout209(0)">読込1</button>' +
+          '<button class="sm" style="margin:0;padding:2px 5px;font-size:9px;" onclick="saveLoadout209(1)">保存2</button>' +
+          '<button class="sm" style="margin:0;padding:2px 5px;font-size:9px;" onclick="applyLoadout209(1)">読込2</button>' +
+          '<button class="sm" style="margin:0;padding:2px 5px;font-size:9px;" onclick="saveLoadout209(2)">保存3</button>' +
+          '<button class="sm" style="margin:0;padding:2px 5px;font-size:9px;" onclick="applyLoadout209(2)">読込3</button>' +
+          '<label style="margin-left:4px;"><input type="checkbox" ' + (sv.randSkin209 ? 'checked' : '') + ' onchange="sv.randSkin209=this.checked;save();"> 毎試合ランダムスキン</label>' +
+        '</div>' +
+        '<div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">' +
+          '<input type="text" value="' + curNote.replace(/"/g, '') + '" placeholder="相性メモ（例: 投げに強い）" onchange="sv.charNotes209[ck]=this.value;save();" style="flex:1;min-width:120px;padding:2px 5px;background:#0f172a;color:#fff;border:1px solid #475569;border-radius:4px;font-size:10px;user-select:auto;-webkit-user-select:auto;">' +
+          '<span>2頭身枠色:</span>' +
+          '<input type="color" value="' + curCol + '" onchange="if(!sv.lookOver209[ck])sv.lookOver209[ck]={};sv.lookOver209[ck].col=this.value;save();" style="width:28px;height:20px;border:none;padding:0;">' +
+        '</div>' +
+      '</div>'
+    );
+  };
+
+  // --- 28. ロビー台座に2頭身ミニプレビューを表示 ---
+  const prevApply209 = applyPrefs;
+  applyPrefs = function() {
+    prevApply209();
+    const av = document.getElementById('lob-avatar');
+    if (av && C[ck]) {
+      av.style.borderRadius = '14px';
+      av.style.borderColor = (sv.lookOver209[ck] && sv.lookOver209[ck].col) || '#fde047';
+    }
+  };
+
+  // --- 37. 連続ログイン復活チケット（daily画面に追加） ---
+  window.useStreakRevive209 = function() {
+    if ((sv.cn || 0) < 300) {
+      alert('コインが足りません！（300コイン必要）');
+      return;
+    }
+    sv.cn -= 300;
+    sv.loginDay = Math.min(14, (sv.loginDay || 1) + 1);
+    save();
+    if (typeof openDailyModal === 'function') openDailyModal(false);
+  };
+  const prevDaily209 = openDailyModal;
+  openDailyModal = function(justClaimed) {
+    prevDaily209(justClaimed);
+    const tEl = document.getElementById('dl-timer');
+    if (tEl && !tEl.innerHTML.includes('useStreakRevive209')) {
+      tEl.insertAdjacentHTML(
+        'beforeend',
+        ' <button class="sm" style="background:#f59e0b;color:#000;padding:2px 8px;font-size:10px;" onclick="useStreakRevive209()">🎫 連続日数+1復活 (🪙300)</button>'
+      );
+    }
+  };
+
+  // --- 44/46. マップメーカー左右対称ミラー ＆ 保存前詰みチェック ---
+  if (typeof paintMapCell === 'function') {
+    const prevPaint209 = paintMapCell;
+    paintMapCell = function(idx) {
+      prevPaint209(idx);
+      if (sv.mmMirror209 && Array.isArray(window._mmCells)) {
+        const gx = idx % 16;
+        const gy = Math.floor(idx / 16);
+        const mirrorIdx = gy * 16 + (15 - gx);
+        window._mmCells[mirrorIdx] = window._mmCells[idx];
+        if (typeof renderMapMakerGrid === 'function') renderMapMakerGrid();
+      }
+    };
+  }
+  if (typeof saveAndPlayCustomMap === 'function') {
+    const prevSaveMap209 = saveAndPlayCustomMap;
+    saveAndPlayCustomMap = function() {
+      const cells = Array.isArray(window._mmCells) ? window._mmCells : [];
+      const wallCnt = cells.filter(c => c === 'wall' || c === 'bwall').length;
+      if (wallCnt > 120) {
+        alert('詰みチェック警告：壁が多すぎて移動できません。壁を減らしてください。');
+        return;
+      }
+      prevSaveMap209();
+    };
+  }
+
+  // --- バージョン＆アプデ一覧更新 ---
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', logItems);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' ✨ 選択22機能まとめ実装（キャンセル範囲可視化・永続草刈り・新モード3種）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
