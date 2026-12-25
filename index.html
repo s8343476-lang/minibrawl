@@ -36014,6 +36014,78 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function bushNearRevealV20_8() {
+  const revealR = 135;
+  const prevDrw = drw;
+
+  drw = function() {
+    prevDrw();
+    if (!play || over || !pl || pl.dead || !Array.isArray(ch)) return;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    if (inB(pl)) {
+      ctx.strokeStyle = 'rgba(29, 209, 161, 0.38)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(pl.x, pl.y, revealR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    for (let i = 0; i < ch.length; i++) {
+      const e = ch[i];
+      if (!e || e.dead || e === pl || e.tm === pl.tm) continue;
+      if (!inB(e)) continue;
+      if (Math.hypot(e.x - pl.x, e.y - pl.y) > revealR) continue;
+      if (e.inv > 0) continue;
+
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.strokeStyle = '#ff6b6b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, (e.r || 17) + 4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(e.x - 20, e.y - 34, 40, 6);
+      ctx.fillStyle = '#ff6b6b';
+      ctx.fillRect(e.x - 20, e.y - 34, 40 * Math.max(0, (e.hp || 0) / Math.max(1, e.mhp || 1)), 6);
+
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(String(e.nm || ''), e.x, e.y - 40);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  };
+
+  const newVer = 'v20.8';
+  const items = [
+    '🌿【草むら近距離索敵】自分の周囲（半径135px）の草むらに隠れている敵の輪郭・HPバー・名前が見えるようになりました！'
+  ];
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🌿 草むら近距離索敵（周囲可視化）追加',
+    date: 'NEW',
+    items: items
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
