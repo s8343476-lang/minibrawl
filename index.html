@@ -36834,6 +36834,46 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function forceSingleCountdown() {
+  const numBox = document.createElement('div');
+  numBox.id = 'bs-force-cd-num';
+  numBox.style.cssText =
+    'display:none;position:fixed;inset:0;z-index:99996;pointer-events:none;' +
+    'align-items:center;justify-content:center;font-size:92px;font-weight:900;' +
+    'color:#fde047;-webkit-text-stroke:5px #0f172a;text-shadow:0 6px 0 #000;';
+  document.body.appendChild(numBox);
+
+  // キャンバス中央 (400, 260) に描かれ続ける古い「3 / 2 / 1」を止める
+  const oStroke = ctx.strokeText.bind(ctx);
+  const oFill = ctx.fillText.bind(ctx);
+  ctx.strokeText = function(t, x, y, w) {
+    if ((t === '3' || t === '2' || t === '1') && Math.abs(x - 400) < 2 && Math.abs(y - 260) < 2) return;
+    return w !== undefined ? oStroke(t, x, y, w) : oStroke(t, x, y);
+  };
+  ctx.fillText = function(t, x, y, w) {
+    if ((t === '3' || t === '2' || t === '1') && Math.abs(x - 400) < 2 && Math.abs(y - 260) < 2) return;
+    return w !== undefined ? oFill(t, x, y, w) : oFill(t, x, y);
+  };
+
+  let timers = [];
+  function clearTimers() {
+    while (timers.length) clearTimeout(timers.pop());
+    numBox.style.display = 'none';
+  }
+
+  const prevReset = reset;
+  reset = function() {
+    clearTimers();
+    prevReset();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'train' || curMd === 'tut_stage') return;
+    timers.push(setTimeout(function() { numBox.textContent = '3'; numBox.style.display = 'flex'; }, 3000));
+    timers.push(setTimeout(function() { numBox.textContent = '2'; }, 4000));
+    timers.push(setTimeout(function() { numBox.textContent = '1'; }, 5000));
+    timers.push(setTimeout(function() { numBox.style.display = 'none'; }, 6000));
+  };
+})();
+
 checkDailyLogin();
 requestAnimationFrame(loop);
 </script>
