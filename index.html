@@ -36757,6 +36757,24 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV18_9_StartLoopFix() {
+  const newVer = 'v18.9';
+  const logItems = [
+    '🔄【メインループ初回起動を追加】function loop(t) を起動時に1回呼び出す処理を追加し、バトル画面の描画と更新が回るよう修正！'
+  ];
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  } else {
+    document.title = 'MINI BRAWL ' + newVer;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({ ver: newVer + ' メインループ初回起動修正版', date: 'NEW', items: logItems });
+  }
+  if (typeof loop === 'function') requestAnimationFrame(loop);
+})();
+
 checkDailyLogin();
 requestAnimationFrame(loop);
 </script>
