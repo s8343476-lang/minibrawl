@@ -31583,97 +31583,6 @@ openEvent = function() {
       `<div style="font-size:11px;color:#4ade80;font-weight:bold;margin-bottom:4px;">📤 ① 共有したい自作データを選んでコード作成</div>` +
       `<div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:6px;">` +
         `<select id="share-asset-sel" style="padding:4px;border-radius:5px;font-weight:bold;max-width:240px;"></select>` +
-        `<button class="sm" style="background:#38bdf8;color:#000;margin:0;" onclick="exportSharedAssetCode()">📤 コード生成</button>` +
-      `</div>` +
-      `<textarea id="share-code-io" rows="3" placeholder="ここに共有コードが表示されます（読み込み時は貼り付け）" style="width:100%;font-size:10px;background:#1e293b;color:#4ade80;border:1px solid #475569;border-radius:5px;padding:4px;user-select:auto;-webkit-user-select:auto;"></textarea>` +
-      `<button class="sm" style="background:#4ade80;color:#000;margin-top:4px;" onclick="importSharedAssetCode()">📥 コードから取り込む</button>` +
-    `</div>` +
-    `<button class="sm" style="margin-top:6px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
-  document.body.appendChild(shareScr);
-
-  window.openShareBox = function() {
-    const sel = document.getElementById('share-asset-sel');
-    if (sel) {
-      const opts = [];
-      Object.keys(sv.my || {}).forEach(k => opts.push(`<option value="char::${k}">👊 ${sv.my[k].n}</option>`));
-      Object.keys(sv.gmCustomSkins || {}).forEach(k => opts.push(`<option value="skin::${k}">🎨 ${sv.gmCustomSkins[k].n}</option>`));
-      Object.keys(sv.gmCustomPets || {}).forEach(k => opts.push(`<option value="pet::${k}">🐾 ${sv.gmCustomPets[k].name}</option>`));
-      if (sv.customMap) opts.push(`<option value="map::main">🗺️ ${sv.customMap.name || 'マイステージ'}</option>`);
-      sel.innerHTML = opts.join('') || '<option value="">自作データがありません</option>';
-    }
-    go('s-sharebox');
-  };
-
-  window.exportSharedAssetCode = function() {
-    const val = (document.getElementById('share-asset-sel') || {}).value || '';
-    if (!val) return;
-    const [type, id] = val.split('::');
-    const data = type === 'char' ? sv.my[id] : (type === 'skin' ? sv.gmCustomSkins[id] : (type === 'pet' ? sv.gmCustomPets[id] : sv.customMap));
-    if (!data) return;
-    const code = btoa(unescape(encodeURIComponent(JSON.stringify({ type, id, data }))));
-    const io = document.getElementById('share-code-io');
-    if (io) { io.value = code; io.select(); }
-  };
-
-  window.importSharedAssetCode = function() {
-    const io = document.getElementById('share-code-io');
-    const raw = (io && io.value || '').trim();
-    if (!raw) return;
-    try {
-      const obj = JSON.parse(decodeURIComponent(escape(atob(raw))));
-      if (obj.type === 'char' && obj.data) {
-        const cid = 'cus_' + Date.now();
-        C[cid] = obj.data;
-        if (!sv.my) sv.my = {};
-        sv.my[cid] = obj.data;
-        if (!sv.unlocked.includes(cid)) sv.unlocked.push(cid);
-      } else if (obj.type === 'skin' && obj.data) {
-        const sid = 'gmsk_' + Date.now();
-        skins[sid] = obj.data;
-        if (!sv.gmCustomSkins) sv.gmCustomSkins = {};
-        sv.gmCustomSkins[sid] = obj.data;
-        if (!sv.sk.includes(sid)) sv.sk.push(sid);
-      } else if (obj.type === 'pet' && obj.data) {
-        const pid = 'gmpet_' + Date.now();
-        if (!sv.gmCustomPets) sv.gmCustomPets = {};
-        sv.gmCustomPets[pid] = obj.data;
-        if (!sv.ownedPets.includes(pid)) sv.ownedPets.push(pid);
-      } else if (obj.type === 'map' && obj.data) {
-        sv.customMap = obj.data;
-      }
-      save();
-      alert('📥 共有コードから自作データを取り込みました！');
-    } catch (e) {
-      alert('❌ 共有コードが正しくありません');
-    }
-  };
-})();
-
-(function applyUpdateV18_6_BootFix() {
-  const newVer = 'v18.6';
-  const logItems = [
-    '🛠️【起動停止バグ完全修正】generateAllCharSkins() 付近の構文エラーと欠落していた sv / getLv / getPrst / rankedTitle / jz・jk 定義を復元！',
-    '🔄【メインループ起動保証】requestAnimationFrame(loop) の初回起動とファイル末尾の閉じタグを補完し、正常に起動・操作できるよう修正！'
-  ];
-  if (typeof window.setGameVersion === 'function') {
-    window.setGameVersion(newVer, 'BUGFIX', logItems);
-  } else {
-    document.title = 'MINI BRAWL ' + newVer;
-    const verEl = document.getElementById('app-ver-disp');
-    if (verEl) verEl.textContent = newVer;
-  }
-  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
-    window.gameUpdateLogs.unshift({ ver: newVer + ' 起動停止バグ完全修正版', date: 'NEW', items: logItems });
-  }
-  if (typeof applyPrefs === 'function') applyPrefs();
-  if (typeof loop === 'function') requestAnimationFrame(loop);
-})();
-    `<h3 style="margin:0 0 4px 0;color:#38bdf8;font-size:16px;">📦 自作コンテンツ共有コード（友達と交換）</h3>` +
-    `<div style="font-size:11px;color:#fde047;margin-bottom:6px;">自作キャラ・スキン・ミニペット・自作マップを1本のコードにして友達に送れます！</div>` +
-    `<div style="width:100%;max-width:460px;background:#0f172a;border:2px solid #38bdf8;border-radius:10px;padding:8px;margin-bottom:6px;">` +
-      `<div style="font-size:11px;color:#4ade80;font-weight:bold;margin-bottom:4px;">📤 ① 共有したい自作データを選んでコード作成</div>` +
-      `<div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:6px;">` +
-        `<select id="share-asset-sel" style="padding:4px;border-radius:5px;font-weight:bold;max-width:240px;"></select>` +
         `<button class="sm" style="background:#4ade80;color:#000;margin:0;" onclick="generateAssetShareCode()">📤 コード発行＆コピー</button>` +
       `</div>` +
       `<div style="font-size:11px;color:#f472b6;font-weight:bold;margin-bottom:4px;">📥 ② 友達からもらった共有コードを貼り付けて受け取る</div>` +
@@ -35479,6 +35388,7 @@ openEvent = function() {
     ctx.restore();
   };
 })();
+(function applyUpdateV20_3_VersionTag() {
   const newVer = 'v20.3';
   const v20_3Items = [
     '🤖【全キャラ2頭身ビジュアル化】丸い本体を廃止し、キャラごとに人型・ロボット・騎士・忍者・魔法使い・獣人の2頭身デザイン＋歩行アニメ＋武器を描き分けるよう変更！'
@@ -35499,6 +35409,7 @@ openEvent = function() {
   });
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 (function applyUpdateV20_4() {
   if (typeof C === 'object' && C && C.bal) {
     C.bal.d = 50;
@@ -35509,7 +35420,6 @@ openEvent = function() {
       }
     }
   }
-
   const prevDrw = drw;
   drw = function() {
     prevDrw();
@@ -36756,23 +36666,6 @@ openEvent = function() {
   try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
-})();
-(function applyUpdateV18_9_StartLoopFix() {
-  const newVer = 'v18.9';
-  const logItems = [
-    '🔄【メインループ初回起動を追加】function loop(t) を起動時に1回呼び出す処理を追加し、バトル画面の描画と更新が回るよう修正！'
-  ];
-  if (typeof window.setGameVersion === 'function') {
-    window.setGameVersion(newVer, 'BUGFIX', logItems);
-  } else {
-    document.title = 'MINI BRAWL ' + newVer;
-    const verEl = document.getElementById('app-ver-disp');
-    if (verEl) verEl.textContent = newVer;
-  }
-  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
-    window.gameUpdateLogs.unshift({ ver: newVer + ' メインループ初回起動修正版', date: 'NEW', items: logItems });
-  }
-  if (typeof loop === 'function') requestAnimationFrame(loop);
 })();
 
 checkDailyLogin();
