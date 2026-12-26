@@ -11857,10 +11857,10 @@ applyPrefs = function() {
 applyPrefs();
 
 // 5. バトル開始時に本家ブロスタ風「VS BRAWL!」カットインを表示
+function showBrawlVsIntro() {}
 const _origResetBsIntro = reset;
 reset = function() {
   _origResetBsIntro();
-function showBrawlVsIntro() {}
 };
 // =========================================================
 // ▼ ガチャ廃止 ＆ 本家ブロスタ最新仕様「スターロード＋勝利スタードロップ」実装 ▼
