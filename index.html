@@ -35338,64 +35338,6 @@ openEvent = function() {
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 (function applyUpdateV20_4() {
   if (typeof C === 'object' && C && C.bal) {
-    C.bal.d = 34;
-    if (Array.isArray(ch)) {
-      for (let i = 0; i < ch.length; i++) {
-        const u = ch[i];
-        if (u && u.k === 'bal') u.c = C.bal;
-      }
-    }
-  }
-
-  const prevDrw = drw;
-  drw = function() {
-    prevDrw();
-    if (!play || !Array.isArray(ch)) return;
-    ctx.save();
-    ctx.translate(-cam.x, -cam.y);
-    ctx.font = 'bold 9px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let i = 0; i < ch.length; i++) {
-      const u = ch[i];
-      if (!u || u.dead) continue;
-      const isAlly = pl ? u.tm === pl.tm : u.tm === 'blue';
-      if (!isAlly && ((inB(u) && !(pl && (hasGr(pl, 'vis') || pl.visT > 0))) || u.inv > 0) && !u.ball && !u.bomb) continue;
-      if (u.x < cam.x - 60 || u.x > cam.x + 860 || u.y < cam.y - 60 || u.y > cam.y + 580) continue;
-      const hpTxt = String(Math.max(0, Math.ceil(u.hp || 0)));
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#0f172a';
-      ctx.strokeText(hpTxt, u.x, u.y - 31);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(hpTxt, u.x, u.y - 31);
-    }
-    ctx.restore();
-  };
-
-  const newVer = 'v20.4';
-  const items = [
-    '⚔️【バランス型ダメージ強化】バランス型（bal）の基礎ダメージを 25 → 34 に引き上げました！',
-    '❤️【HPゲージ数値表示】バトル中、各キャラの頭上HPバー上に現在の残りHP数値を表示するよう追加しました！'
-  ];
-  document.title = 'MINI BRAWL ' + newVer;
-  const verEl = document.getElementById('app-ver-disp');
-  if (verEl) verEl.textContent = newVer;
-  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
-  if (typeof window.setGameVersion === 'function') {
-    window.setGameVersion(newVer, 'NEW', items);
-  }
-  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
-  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
-  window.gameUpdateLogs.unshift({
-    ver: newVer + ' ⚔️ バランス型火力強化 ＆ ❤️ HPゲージ数値表示',
-    date: 'NEW',
-    items: items
-  });
-  const newsBtn = document.getElementById('lob-news-btn');
-  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
-})();
-(function applyUpdateV20_4() {
-  if (typeof C === 'object' && C && C.bal) {
     C.bal.d = 50;
     if (Array.isArray(ch)) {
       for (let i = 0; i < ch.length; i++) {
@@ -35858,7 +35800,7 @@ openEvent = function() {
     specCam209.x = cam.x;
     specCam209.y = cam.y;
     tutStep209 = 0;
-    startCd209 = (md === 'train' || md === 'tut_stage') ? 0 : 99;
+    startCd209 = 0;
 
     // 34. ミラーマッチ：全員プレイヤーと同じキャラ
     if (md === 'mirror_brawl' && Array.isArray(ch) && C[ck]) {
@@ -36651,53 +36593,6 @@ openEvent = function() {
   try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
-})();
-(function singleReliableCountdown() {
-  const oldNum = document.getElementById('bs-force-cd-num');
-  if (oldNum) oldNum.remove();
-  const oldCard = document.getElementById('bs-single-intro');
-  if (oldCard) oldCard.remove();
-
-  const numBox = document.createElement('div');
-  numBox.id = 'bs-single-cd-box';
-  numBox.style.cssText =
-    'display:none;position:fixed;inset:0;z-index:99996;pointer-events:none;' +
-    'align-items:center;justify-content:center;font-size:92px;font-weight:900;' +
-    'color:#fde047;-webkit-text-stroke:5px #0f172a;text-shadow:0 6px 0 #000;';
-  document.body.appendChild(numBox);
-
-  let matchStartMs = 0;
-  let active = false;
-
-  const prevReset = reset;
-  reset = function() {
-    prevReset();
-    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
-    if (curMd === 'train' || curMd === 'tut_stage') {
-      active = false;
-      numBox.style.display = 'none';
-      return;
-    }
-    matchStartMs = performance.now();
-    active = true;
-  };
-
-  function tickCd() {
-    if (active && play && !over) {
-      const t = performance.now() - matchStartMs;
-      if (t >= 3000 && t < 6000) {
-        numBox.textContent = String(3 - Math.floor((t - 3000) / 1000));
-        numBox.style.display = 'flex';
-      } else {
-        numBox.style.display = 'none';
-        if (t >= 6000) active = false;
-      }
-    } else {
-      numBox.style.display = 'none';
-    }
-    requestAnimationFrame(tickCd);
-  }
-  requestAnimationFrame(tickCd);
 })();
 checkDailyLogin();
 requestAnimationFrame(loop);
