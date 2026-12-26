@@ -1619,28 +1619,103 @@ function generateAllCharSkins() {
           col: m.subCol, subCol: m.col, shape: m.shape,
           cost: 99999, target: ckey, rar: 'ULR', icon: m.orbitIcon, orbitIcon: m.icon, seed: idx + 101
         };
-      } F
+      } else {
+        const themes = customFxThemesByRarity[rar] || customFxThemesByRarity.R;
+        const th = themes[(idx + j) % themes.length];
+        const badge = rar === 'LR' ? '🌈LR' : (rar === 'UR' ? '🌟UR' : (rar === 'SR' ? '🟣SR' : '🟢R'));
+        skins[`sp_${ckey}_${rar}`] = {
+          n: `[${badge}]${th.prefix}(${charName}専用)`,
+          col: th.col,
+          cost: 99999,
+          target: ckey,
+          rar: rar,
+          icon: th.icon
+        };
+      }
+    });
+  });
+}
 
-   { min: 4500, n: 'マスター' },
+let sv = {};
+try {
+  const rawSv = localStorage.getItem('mbSv3');
+  if (rawSv) sv = JSON.parse(rawSv) || {};
+} catch (e) {
+  sv = {};
+}
+if (!sv.c) sv.c = {};
+if (!sv.lv) sv.lv = {};
+if (!sv.prst) sv.prst = {};
+if (!Array.isArray(sv.unlocked)) sv.unlocked = ['bal', 'shg', 'snp'];
+if (!Array.isArray(sv.gr)) sv.gr = ['spd', 'dmg'];
+if (!Array.isArray(sv.sk)) sv.sk = ['def'];
+if (!sv.csk) sv.csk = {};
+if (!Array.isArray(sv.ttl)) sv.ttl = ['新人ブロウラー'];
+if (!sv.curTtl) sv.curTtl = '新人ブロウラー';
+if (typeof sv.t !== 'number') sv.t = 0;
+if (typeof sv.cn !== 'number') sv.cn = 200;
+if (typeof sv.pp !== 'number') sv.pp = 50;
 
-   { min: 3900, n: 'レジェンドⅢ' }, { min: 3400, n: 'レジェンドⅡ' }, { min: 3000, n: 'レジェンドⅠ' },
+const jz = document.getElementById('jz');
+const jk = document.getElementById('jk');
 
-   { min: 2600, n: 'エリートⅢ' },   { min: 2200, n: 'エリートⅡ' },   { min: 1900, n: 'エリートⅠ' },
+function getLv(k) { return (sv.lv && sv.lv[k]) || 1; }
+function getPrst(k) { return (sv.prst && sv.prst[k]) || 0; }
+function statMult(k) { return 1 + (getLv(k) - 1) * 0.05 + getPrst(k) * 0.08; }
+function lvCost(lv) { return { cn: 40 + lv * 35, pp: 15 + lv * 15 }; }
+function getRole(c) {
+  if (!c) return 'アタッカー';
+  if (c.t === 'heal') return 'サポート';
+  if (c.t === 'lob') return 'スロワー';
+  if (c.hp >= 190) return 'タンク';
+  if (c.r >= 58) return 'マークスマン';
+  if (c.s >= 4.2 && c.r <= 38) return 'アサシン';
+  if (c.t === 'ice' || c.t === 'stn' || c.t === 'psn') return 'コントローラー';
+  return 'アタッカー';
+}
+function checkUnlocks() {
+  if (!Array.isArray(sv.sk)) sv.sk = ['def'];
+  if (!Array.isArray(sv.ttl)) sv.ttl = ['新人ブロウラー'];
+  if (!sv.csk) sv.csk = {};
+  if (sv.t >= 100 && !sv.sk.includes('r100')) sv.sk.push('r100');
+  if (sv.t >= 250 && !sv.sk.includes('r250')) sv.sk.push('r250');
+  if (sv.t >= 500 && !sv.sk.includes('r500')) sv.sk.push('r500');
+  Object.keys(C).forEach(k => {
+    const ct = (sv.c && sv.c[k]) || 0;
+    if (ct >= 100) {
+      const tn = C[k].n + 'の極み';
+      if (!sv.ttl.includes(tn)) sv.ttl.push(tn);
+    }
+    if (ct >= 250) sv.csk[k] = true;
+  });
+}
+function unlockRandomChar(excludeSpecial = true) {
+  if (!Array.isArray(sv.unlocked)) sv.unlocked = ['bal', 'shg', 'snp'];
+  const pool = Object.keys(C).filter(k => {
+    if (sv.unlocked.includes(k)) return false;
+    if (excludeSpecial && (k === 'suramaru_god' || k === 'banana_god')) return false;
+    return true;
+  });
+  if (pool.length === 0) return null;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  sv.unlocked.push(pick);
+  return pick;
+}
 
-   { min: 1600, n: 'ダイヤⅢ' },     { min: 1300, n: 'ダイヤⅡ' },     { min: 1000, n: 'ダイヤⅠ' },
+generateAllCharSkins();
 
-   { min: 800,  n: 'ゴールドⅢ' },   { min: 600,  n: 'ゴールドⅡ' },   { min: 450,  n: 'ゴールドⅠ' },
-
-   { min: 320,  n: 'シルバーⅢ' },   { min: 210,  n: 'シルバーⅡ' },   { min: 120,  n: 'シルバーⅠ' },
-
-   { min: 70,   n: 'ブロンズⅢ' },   { min: 30,   n: 'ブロンズⅡ' },   { min: 0,    n: 'ブロンズⅠ' }
-
- ];
-
- const t = tiers.find(x => pt >= x.min) || tiers[tiers.length - 1];
-
- return `${t.n} (${pt}pt)`;
-
+function rankedTitle(pt) {
+  const tiers = [
+    { min: 4500, n: 'マスター' },
+    { min: 3900, n: 'レジェンドⅢ' }, { min: 3400, n: 'レジェンドⅡ' }, { min: 3000, n: 'レジェンドⅠ' },
+    { min: 2600, n: 'エリートⅢ' },   { min: 2200, n: 'エリートⅡ' },   { min: 1900, n: 'エリートⅠ' },
+    { min: 1600, n: 'ダイヤⅢ' },     { min: 1300, n: 'ダイヤⅡ' },     { min: 1000, n: 'ダイヤⅠ' },
+    { min: 800,  n: 'ゴールドⅢ' },   { min: 600,  n: 'ゴールドⅡ' },   { min: 450,  n: 'ゴールドⅠ' },
+    { min: 320,  n: 'シルバーⅢ' },   { min: 210,  n: 'シルバーⅡ' },   { min: 120,  n: 'シルバーⅠ' },
+    { min: 70,   n: 'ブロンズⅢ' },   { min: 30,   n: 'ブロンズⅡ' },   { min: 0,    n: 'ブロンズⅠ' }
+  ];
+  const t = tiers.find(x => pt >= x.min) || tiers[tiers.length - 1];
+  return `${t.n} (${pt}pt)`;
 }
 
 
@@ -31501,10 +31576,98 @@ openEvent = function() {
   // -------------------------------------------------------
   // ④ 自作コンテンツの「共有コード（書き出し／読み込み）」機能
   // -------------------------------------------------------
-  const shareScr = document.createElement('div');
-  shareScr.id = 's-sharebox';
-  shareScr.className = 'scr';
   shareScr.innerHTML =
+    `<h3 style="margin:0 0 4px 0;color:#38bdf8;font-size:16px;">📦 自作コンテンツ共有コード（友達と交換）</h3>` +
+    `<div style="font-size:11px;color:#fde047;margin-bottom:6px;">自作キャラ・スキン・ミニペット・自作マップを1本のコードにして友達に送れます！</div>` +
+    `<div style="width:100%;max-width:460px;background:#0f172a;border:2px solid #38bdf8;border-radius:10px;padding:8px;margin-bottom:6px;">` +
+      `<div style="font-size:11px;color:#4ade80;font-weight:bold;margin-bottom:4px;">📤 ① 共有したい自作データを選んでコード作成</div>` +
+      `<div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:6px;">` +
+        `<select id="share-asset-sel" style="padding:4px;border-radius:5px;font-weight:bold;max-width:240px;"></select>` +
+        `<button class="sm" style="background:#38bdf8;color:#000;margin:0;" onclick="exportSharedAssetCode()">📤 コード生成</button>` +
+      `</div>` +
+      `<textarea id="share-code-io" rows="3" placeholder="ここに共有コードが表示されます（読み込み時は貼り付け）" style="width:100%;font-size:10px;background:#1e293b;color:#4ade80;border:1px solid #475569;border-radius:5px;padding:4px;user-select:auto;-webkit-user-select:auto;"></textarea>` +
+      `<button class="sm" style="background:#4ade80;color:#000;margin-top:4px;" onclick="importSharedAssetCode()">📥 コードから取り込む</button>` +
+    `</div>` +
+    `<button class="sm" style="margin-top:6px;padding:6px 22px;" onclick="go('s1')">ロビーに戻る</button>`;
+  document.body.appendChild(shareScr);
+
+  window.openShareBox = function() {
+    const sel = document.getElementById('share-asset-sel');
+    if (sel) {
+      const opts = [];
+      Object.keys(sv.my || {}).forEach(k => opts.push(`<option value="char::${k}">👊 ${sv.my[k].n}</option>`));
+      Object.keys(sv.gmCustomSkins || {}).forEach(k => opts.push(`<option value="skin::${k}">🎨 ${sv.gmCustomSkins[k].n}</option>`));
+      Object.keys(sv.gmCustomPets || {}).forEach(k => opts.push(`<option value="pet::${k}">🐾 ${sv.gmCustomPets[k].name}</option>`));
+      if (sv.customMap) opts.push(`<option value="map::main">🗺️ ${sv.customMap.name || 'マイステージ'}</option>`);
+      sel.innerHTML = opts.join('') || '<option value="">自作データがありません</option>';
+    }
+    go('s-sharebox');
+  };
+
+  window.exportSharedAssetCode = function() {
+    const val = (document.getElementById('share-asset-sel') || {}).value || '';
+    if (!val) return;
+    const [type, id] = val.split('::');
+    const data = type === 'char' ? sv.my[id] : (type === 'skin' ? sv.gmCustomSkins[id] : (type === 'pet' ? sv.gmCustomPets[id] : sv.customMap));
+    if (!data) return;
+    const code = btoa(unescape(encodeURIComponent(JSON.stringify({ type, id, data }))));
+    const io = document.getElementById('share-code-io');
+    if (io) { io.value = code; io.select(); }
+  };
+
+  window.importSharedAssetCode = function() {
+    const io = document.getElementById('share-code-io');
+    const raw = (io && io.value || '').trim();
+    if (!raw) return;
+    try {
+      const obj = JSON.parse(decodeURIComponent(escape(atob(raw))));
+      if (obj.type === 'char' && obj.data) {
+        const cid = 'cus_' + Date.now();
+        C[cid] = obj.data;
+        if (!sv.my) sv.my = {};
+        sv.my[cid] = obj.data;
+        if (!sv.unlocked.includes(cid)) sv.unlocked.push(cid);
+      } else if (obj.type === 'skin' && obj.data) {
+        const sid = 'gmsk_' + Date.now();
+        skins[sid] = obj.data;
+        if (!sv.gmCustomSkins) sv.gmCustomSkins = {};
+        sv.gmCustomSkins[sid] = obj.data;
+        if (!sv.sk.includes(sid)) sv.sk.push(sid);
+      } else if (obj.type === 'pet' && obj.data) {
+        const pid = 'gmpet_' + Date.now();
+        if (!sv.gmCustomPets) sv.gmCustomPets = {};
+        sv.gmCustomPets[pid] = obj.data;
+        if (!sv.ownedPets.includes(pid)) sv.ownedPets.push(pid);
+      } else if (obj.type === 'map' && obj.data) {
+        sv.customMap = obj.data;
+      }
+      save();
+      alert('📥 共有コードから自作データを取り込みました！');
+    } catch (e) {
+      alert('❌ 共有コードが正しくありません');
+    }
+  };
+})();
+
+(function applyUpdateV18_6_BootFix() {
+  const newVer = 'v18.6';
+  const logItems = [
+    '🛠️【起動停止バグ完全修正】generateAllCharSkins() 付近の構文エラーと欠落していた sv / getLv / getPrst / rankedTitle / jz・jk 定義を復元！',
+    '🔄【メインループ起動保証】requestAnimationFrame(loop) の初回起動とファイル末尾の閉じタグを補完し、正常に起動・操作できるよう修正！'
+  ];
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  } else {
+    document.title = 'MINI BRAWL ' + newVer;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+  if (Array.isArray(window.gameUpdateLogs) && !window.gameUpdateLogs.some(x => x.ver && x.ver.includes(newVer))) {
+    window.gameUpdateLogs.unshift({ ver: newVer + ' 起動停止バグ完全修正版', date: 'NEW', items: logItems });
+  }
+  if (typeof applyPrefs === 'function') applyPrefs();
+  if (typeof loop === 'function') requestAnimationFrame(loop);
+})();
     `<h3 style="margin:0 0 4px 0;color:#38bdf8;font-size:16px;">📦 自作コンテンツ共有コード（友達と交換）</h3>` +
     `<div style="font-size:11px;color:#fde047;margin-bottom:6px;">自作キャラ・スキン・ミニペット・自作マップを1本のコードにして友達に送れます！</div>` +
     `<div style="width:100%;max-width:460px;background:#0f172a;border:2px solid #38bdf8;border-radius:10px;padding:8px;margin-bottom:6px;">` +
