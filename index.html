@@ -36893,6 +36893,117 @@ openEvent = function() {
     }
   }, 50);
 })();
+(function singleCleanStartV21_6() {
+  const newVer = 'v21.6';
+  const items = [
+    '開始時の多重待機（3・2・1の後にさらに3秒×2回止まる不具合）を解消し、カード3秒→3・2・1(3秒)→即開始の1回だけに統一しました'
+  ];
+
+  // 古い開始オーバーレイ要素を常時非表示にする
+  const st = document.createElement('style');
+  st.textContent = '#bs-intro, #bs-pre-intro-212 { display: none !important; }';
+  document.head.appendChild(st);
+
+  // 既存の開始待ち変数をすべて即0に保つヘルパー
+  function clearOtherStartTimers() {
+    if (typeof startCd209 !== 'undefined') startCd209 = 0;
+    if (typeof cdFrames213 !== 'undefined') cdFrames213 = 0;
+    if (typeof stT !== 'undefined') stT = 0;
+    if (typeof window._startWait !== 'undefined') window._startWait = 0;
+  }
+
+  let phase = 'done'; // 'card' | 'cd' | 'done'
+  let startedAt = 0;
+
+  // 既存の cardOverlay (#bs-card-intro-214) があれば流用、なければ作成
+  let cardEl = document.getElementById('bs-card-intro-214');
+  if (!cardEl) {
+    cardEl = document.createElement('div');
+    cardEl.id = 'bs-card-intro-214';
+    cardEl.style.cssText =
+      'display:none;position:fixed;inset:0;z-index:99994;pointer-events:none;' +
+      'background:linear-gradient(135deg,rgba(15,23,42,0.95) 0%,rgba(30,58,138,0.94) 50%,rgba(15,23,42,0.95) 100%);' +
+      'flex-direction:column;align-items:center;justify-content:center;padding:16px;color:#fff;';
+    document.body.appendChild(cardEl);
+  }
+
+  const baseReset = reset;
+  reset = function() {
+    baseReset();
+    clearOtherStartTimers();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'train' || curMd === 'tut_stage') {
+      phase = 'done';
+      cardEl.style.display = 'none';
+      return;
+    }
+    phase = 'card';
+    startedAt = performance.now();
+    cardEl.style.display = 'flex';
+  };
+
+  const baseUpd = upd;
+  upd = function() {
+    clearOtherStartTimers();
+    if (play && !over && phase !== 'done') {
+      const elapsed = performance.now() - startedAt;
+      if (phase === 'card') {
+        if (elapsed >= 3000) {
+          cardEl.style.display = 'none';
+          phase = 'cd';
+          startedAt = performance.now();
+        }
+        return;
+      }
+      if (phase === 'cd') {
+        if (elapsed >= 3000) {
+          phase = 'done';
+          cardEl.style.display = 'none';
+          clearOtherStartTimers();
+        }
+        return;
+      }
+    }
+    baseUpd();
+  };
+
+  const baseDrw = drw;
+  drw = function() {
+    baseDrw();
+    if (play && !over && phase === 'cd') {
+      const rem = 3 - Math.floor((performance.now() - startedAt) / 1000);
+      if (rem >= 1) {
+        ctx.save();
+        ctx.font = '900 84px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = '#0f172a';
+        ctx.strokeText(String(rem), 400, 260);
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(String(rem), 400, 260);
+        ctx.restore();
+      }
+    }
+  };
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 開始カウント後の多重待機を解消',
+    date: 'NEW',
+    items: items
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
