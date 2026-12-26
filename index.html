@@ -37029,6 +37029,42 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function fixDarkScreenAfterCountdown() {
+  const darkIds = ['bs-card-intro-217', 'bs-intro', 'bs-pre-intro-212', 'bs-card-intro-214'];
+
+  function clearDarkOverlays() {
+    for (let i = 0; i < darkIds.length; i++) {
+      const el = document.getElementById(darkIds[i]);
+      if (el) {
+        el.style.display = 'none';
+        el.style.opacity = '0';
+        el.style.background = 'none';
+      }
+    }
+    const gScr = document.getElementById('g-scr');
+    if (gScr) {
+      gScr.style.opacity = '1';
+      gScr.style.filter = 'none';
+    }
+    if (cv) {
+      cv.style.opacity = '1';
+      cv.style.filter = 'none';
+    }
+  }
+
+  const prevDrw = drw;
+  drw = function() {
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    prevDrw();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    if (play && !over && !document.querySelector('#bs-card-intro-217[style*="flex"]')) {
+      clearDarkOverlays();
+    }
+  };
+})();
+
 checkDailyLogin();
 requestAnimationFrame(loop);
 </script>
