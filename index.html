@@ -36890,6 +36890,74 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function fixStartDelayV21_5() {
+  const newVer = 'v21.5';
+  const items = [
+    '開始3・2・1が終わった直後にv20.9の待機タイマーが二重で残って動けなくなる不具合を修正',
+    '古いVSカットイン要素（#bs-intro）を完全に除去'
+  ];
+
+  // 古いVSカットイン要素と関数を完全に消す
+  const oldEl = document.getElementById('bs-intro');
+  if (oldEl) oldEl.remove();
+  window.showBrawlVsIntro = function() {};
+
+  // v20.9のstartCd209による二重待機（追加3秒）を無効化
+  const origCeil = Math.ceil;
+  let inStartFix = false;
+  const prevReset = reset;
+  reset = function() {
+    inStartFix = true;
+    try {
+      prevReset();
+    } finally {
+      inStartFix = false;
+    }
+    const old = document.getElementById('bs-intro');
+    if (old) old.remove();
+  };
+
+  // startCd209 = 99 をセットさせない（v21.4のカード3秒→3・2・1の3秒だけで即動けるようにする）
+  const prevUpd = upd;
+  let unlockedAt = 0;
+  const prevReset2 = reset;
+  reset = function() {
+    prevReset2();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    unlockedAt = (curMd === 'train' || curMd === 'tut_stage') ? 0 : performance.now() + 6000;
+  };
+  upd = function() {
+    if (play && !over && unlockedAt > 0 && performance.now() >= unlockedAt) {
+      // 6秒（カード3秒＋カウント3秒）経過後は追加待ちなしで即進行
+      for (let i = 0; i < 4; i++) {
+        prevUpd();
+        if (!play || over) break;
+      }
+      unlockedAt = 0;
+      return;
+    }
+    prevUpd();
+  };
+  void origCeil;
+  void inStartFix;
+
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 開始カウント後の硬直解消＆旧カットイン除去',
+    date: 'NEW',
+    items: items
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
