@@ -36895,6 +36895,187 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV21_2_FixPcCancelAndStartSequence() {
+  const newVer = 'v21.2';
+  const items = [
+    '🖱️【PCのキャンセル表示ズレ修正】PC画面（タッチ操作以外）では右下ボタン用のキャンセル枠（#ba-cancel-overlay-211）を出さないよう修正しました！',
+    '🎬【開始演出の順番修正】バトル開始前に名前・キャラ・モード紹介を3秒間表示して完全に消してから、1回だけ「3・2・1」カウントダウンが流れるようにしました！'
+  ];
+
+  // 1. PCではキャンセルオーバーレイを出さない（タッチ端末のみ通常攻撃ボタン #ba 上に表示）
+  const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  const cancelStyle = document.createElement('style');
+  cancelStyle.textContent = isTouchDevice
+    ? '#ba-cancel-overlay-211 { transform: none !important; }'
+    : '#ba-cancel-overlay-211 { display: none !important; visibility: hidden !important; }';
+  document.head.appendChild(cancelStyle);
+
+  // 2. バトル開始前「名前・キャラ・モード紹介（3秒）」→ 消去 → 「3・2・1（3秒）」を1回だけ実行
+  let introOverlay = document.getElementById('bs-pre-intro-212');
+  if (!introOverlay) {
+    introOverlay = document.createElement('div');
+    introOverlay.id = 'bs-pre-intro-212';
+    introOverlay.style.cssText =
+      'display:none;position:fixed;inset:0;z-index:99992;pointer-events:none;' +
+      'background:linear-gradient(135deg,rgba(14,165,233,0.92) 0%,rgba(15,23,42,0.95) 50%,rgba(239,68,68,0.92) 100%);' +
+      'flex-direction:column;align-items:center;justify-content:center;padding:14px;color:#fff;';
+    document.body.appendChild(introOverlay);
+  }
+
+  // 旧VSカットインが二重に出ないよう抑制
+  const oldIntro = document.getElementById('bs-intro');
+  if (oldIntro) {
+    oldIntro.style.display = 'none';
+    oldIntro.style.visibility = 'hidden';
+  }
+
+  let seqPhase = 'idle'; // 'idle' | 'intro' | 'cd' | 'done'
+  let phaseFrames = 0;
+
+  function renderPreIntroPanel() {
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const list = Array.isArray(ch) ? ch.filter(u => u && !u.isClone) : [];
+    const allies = list.filter(u => u.isP || (pl && u.tm === pl.tm)).slice(0, 3);
+    const enemies = list.filter(u => !u.isP && (!pl || u.tm !== pl.tm)).slice(0, 3);
+
+    const cardHtml = function(u, borderCol) {
+      const cName = (u.c && u.c.n) ? u.c.n : String(u.k || '');
+      const pName = String(u.nm || 'プレイヤー');
+      return '<div style="background:#0f172a;border:2.5px solid ' + borderCol + ';border-radius:10px;padding:7px 10px;min-width:96px;text-align:center;">' +
+        '<div style="font-size:12px;font-weight:900;color:#fde047;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px;">' + pName + '</div>' +
+        '<div style="font-size:10px;color:#38bdf8;margin-top:2px;">' + cName + '</div>' +
+        '<div style="font-size:9px;color:#cbd5e1;">Lv.' + (u.lv || 1) + '</div>' +
+      '</div>';
+    };
+
+    introOverlay.innerHTML =
+      '<div style="font-size:14px;font-weight:bold;color:#fde047;margin-bottom:10px;text-shadow:2px 2px 0 #000;">' +
+        ((typeof modeNames === 'object' && modeNames[curMd]) || curMd) + ' ｜ ' + ((typeof stgNames === 'object' && stgNames[stg]) || stg) +
+      '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;">' +
+        allies.map(u => cardHtml(u, '#38bdf8')).join('') +
+      '</div>' +
+      '<div style="font-size:32px;font-weight:900;color:#fde047;text-shadow:3px 3px 0 #000;margin:4px 0;">VS</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px;">' +
+        enemies.map(u => cardHtml(u, '#ef4444')).join('') +
+      '</div>';
+    introOverlay.style.display = 'flex';
+  }
+
+  // v20.9 の重複カウントダウン数字（「1」「2」「3」の単独文字描画）を止めて1回だけに統一
+  const origStrokeText = ctx.strokeText.bind(ctx);
+  const origFillText = ctx.fillText.bind(ctx);
+  let hideOldStartCd = false;
+
+  ctx.strokeText = function(txt, x, y, maxW) {
+    if (hideOldStartCd && (txt === '1' || txt === '2' || txt === '3') && Math.abs(x - 400) < 1 && Math.abs(y - 260) < 1) {
+      return;
+    }
+    return maxW !== undefined ? origStrokeText(txt, x, y, maxW) : origStrokeText(txt, x, y);
+  };
+  ctx.fillText = function(txt, x, y, maxW) {
+    if (hideOldStartCd && (txt === '1' || txt === '2' || txt === '3') && Math.abs(x - 400) < 1 && Math.abs(y - 260) < 1) {
+      return;
+    }
+    return maxW !== undefined ? origFillText(txt, x, y, maxW) : origFillText(txt, x, y);
+  };
+
+  const prevReset212 = reset;
+  reset = function() {
+    prevReset212();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'train' || curMd === 'tut_stage') {
+      seqPhase = 'done';
+      phaseFrames = 0;
+      introOverlay.style.display = 'none';
+      return;
+    }
+    seqPhase = 'intro';
+    phaseFrames = 99; // 3秒（約33FPS × 3）
+    renderPreIntroPanel();
+  };
+
+  const prevUpd212 = upd;
+  upd = function() {
+    if (play && !over && (seqPhase === 'intro' || seqPhase === 'cd')) {
+      phaseFrames--;
+      if (seqPhase === 'intro') {
+        if (phaseFrames <= 0) {
+          introOverlay.style.display = 'none';
+          seqPhase = 'cd';
+          phaseFrames = 99; // 名前表示を消してから 3・2・1 を1回だけ 3秒
+        }
+        return;
+      }
+      if (seqPhase === 'cd') {
+        if (phaseFrames <= 0) {
+          seqPhase = 'done';
+        }
+        return;
+      }
+    }
+    prevUpd212();
+  };
+
+  const prevDrw212 = drw;
+  drw = function() {
+    hideOldStartCd = true;
+    try {
+      prevDrw212();
+    } finally {
+      hideOldStartCd = false;
+    }
+
+    if (!isTouchDevice) {
+      const badge = document.getElementById('ba-cancel-overlay-211');
+      if (badge) badge.style.display = 'none';
+    }
+
+    if (play && !over && seqPhase === 'cd' && phaseFrames > 0) {
+      const num = Math.max(1, Math.min(3, Math.ceil(phaseFrames / 33)));
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
+      ctx.fillRect(0, 0, 800, 520);
+      ctx.font = '900 74px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#0f172a';
+      origStrokeText(String(num), 400, 260);
+      ctx.fillStyle = '#fde047';
+      origFillText(String(num), 400, 260);
+      ctx.restore();
+    }
+  };
+
+  const prevGo212 = go;
+  go = function(id) {
+    if (id !== 'g-scr') {
+      seqPhase = 'idle';
+      phaseFrames = 0;
+      introOverlay.style.display = 'none';
+    }
+    prevGo212(id);
+  };
+
+  // バージョン＆アプデ一覧更新
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🖱️ PCキャンセルズレ修正 ＆ 🎬 名前紹介3秒→3・2・1統一',
+    date: 'NEW',
+    items: items
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
