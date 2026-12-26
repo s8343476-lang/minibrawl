@@ -31576,6 +31576,12 @@ openEvent = function() {
   // -------------------------------------------------------
   // ④ 自作コンテンツの「共有コード（書き出し／読み込み）」機能
   // -------------------------------------------------------
+  let shareScr = document.getElementById('s-sharebox');
+  if (!shareScr) {
+    shareScr = document.createElement('div');
+    shareScr.id = 's-sharebox';
+    shareScr.className = 'scr';
+  }
   shareScr.innerHTML =
     `<h3 style="margin:0 0 4px 0;color:#38bdf8;font-size:16px;">📦 自作コンテンツ共有コード（友達と交換）</h3>` +
     `<div style="font-size:11px;color:#fde047;margin-bottom:6px;">自作キャラ・スキン・ミニペット・自作マップを1本のコードにして友達に送れます！</div>` +
