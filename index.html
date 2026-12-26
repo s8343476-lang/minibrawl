@@ -36877,53 +36877,25 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
-(function hideOldRoundVsCard() {
-  setInterval(function() {
-    const els = document.querySelectorAll('div');
-    for (let i = 0; i < els.length; i++) {
-      const el = els[i];
-      if (el.id === 'bs-card-intro-214') continue;
-      if (el.children.length >= 3 && el.textContent.includes('VS') && el.textContent.includes('Lv.') && el.innerHTML.includes('border-radius:50%')) {
-        el.style.display = 'none';
-      }
-    }
-  }, 50);
-})();
+(function cleanUpAndFixStart() {
+  const oldIds = ['bs-intro', 'bs-prematch-card-192', 'bs-pre-intro-212', 'bs-card-intro-214', 'bs-card-intro-217'];
+  const st = document.createElement('style');
+  st.textContent = oldIds.map(function(id) { return '#' + id; }).join(',') +
+    '{display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important;}';
+  document.head.appendChild(st);
 
-                ch.forEach(c => {
-                  if (c && !c.dead && Math.hypot(c.x - brl.x, c.y - brl.y) < 160) {
-                    c.hp = Math.min(c.mhp, c.hp + 90);
-                  }
-                });
-                spawnPtc(brl.x, brl.y, '#4ade80', 16, 6);
-                pp.push({ x: brl.x, y: brl.y - 22, t: '🛢️回復樽破裂 +90!', l: 35, c: '#4ade80' });
-              }
-              window._stageBarrels.splice(rIdx, 1);
-            }
-            break;
-          }
-        }
-      }
-    }
-  };
-})();
+  oldIds.forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  });
 
-(function applyCleanStartV21_7() {
-  const newVer = 'v21.7';
-  const items = [
-    '開始時は「名前・キャラ・Lv・サブ名（3秒）→ 消去 → 真ん中に 3・2・1（3秒）→ 0で即動ける」の1回だけに統一'
-  ];
-
-  let cardEl = document.getElementById('bs-card-intro-217');
-  if (!cardEl) {
-    cardEl = document.createElement('div');
-    cardEl.id = 'bs-card-intro-217';
-    cardEl.style.cssText =
-      'display:none;position:fixed;inset:0;z-index:99994;pointer-events:none;' +
-      'background:linear-gradient(135deg,rgba(15,23,42,0.95) 0%,rgba(30,58,138,0.94) 50%,rgba(15,23,42,0.95) 100%);' +
-      'flex-direction:column;align-items:center;justify-content:center;padding:16px;color:#fff;';
-    document.body.appendChild(cardEl);
-  }
+  const cardEl = document.createElement('div');
+  cardEl.id = 'bs-single-intro';
+  cardEl.style.cssText =
+    'display:none;position:fixed;inset:0;z-index:99994;pointer-events:none;' +
+    'background:linear-gradient(135deg,rgba(15,23,42,0.94) 0%,rgba(30,58,138,0.92) 50%,rgba(15,23,42,0.94) 100%);' +
+    'flex-direction:column;align-items:center;justify-content:center;padding:16px;color:#fff;';
+  document.body.appendChild(cardEl);
 
   let phase = 'done';
   let startMs = 0;
@@ -36933,29 +36905,29 @@ openEvent = function() {
     const cName = String((u && u.c && u.c.n) || (u && u.k) || '');
     const lvNum = (u && u.lv) || 1;
     const subName = String((u && u.ttl) || (u && u.isP && sv && sv.curTtl) || '新人ブロウラー');
-    return '<div style="background:#0f172a;border:2.5px solid ' + borderCol + ';border-radius:12px;padding:8px 12px;min-width:118px;max-width:150px;text-align:center;box-shadow:0 4px 0 #000;">' +
-      '<div style="font-size:13px;font-weight:900;color:#fde047;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + pName + '</div>' +
-      '<div style="font-size:10px;color:#4ade80;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">【' + subName + '】</div>' +
-      '<div style="font-size:11px;color:#38bdf8;font-weight:bold;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + cName + '</div>' +
+    return '<div style="background:#0f172a;border:2.5px solid ' + borderCol + ';border-radius:12px;padding:8px 12px;min-width:118px;max-width:150px;text-align:center;">' +
+      '<div style="font-size:13px;font-weight:900;color:#fde047;">' + pName + '</div>' +
+      '<div style="font-size:10px;color:#4ade80;margin-top:2px;">【' + subName + '】</div>' +
+      '<div style="font-size:11px;color:#38bdf8;font-weight:bold;margin-top:4px;">' + cName + '</div>' +
       '<div style="font-size:10px;color:#e2e8f0;margin-top:1px;">Lv.' + lvNum + '</div>' +
     '</div>';
   }
 
   function showCards() {
     const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
-    const list = Array.isArray(ch) ? ch.filter(u => u && !u.isClone) : [];
-    const allies = list.filter(u => u.isP || (pl && u.tm === pl.tm)).slice(0, 3);
-    const enemies = list.filter(u => !u.isP && (!pl || u.tm !== pl.tm)).slice(0, 3);
+    const list = Array.isArray(ch) ? ch.filter(function(u) { return u && !u.isClone; }) : [];
+    const allies = list.filter(function(u) { return u.isP || (pl && u.tm === pl.tm); }).slice(0, 3);
+    const enemies = list.filter(function(u) { return !u.isP && (!pl || u.tm !== pl.tm); }).slice(0, 3);
     cardEl.innerHTML =
       '<div style="font-size:14px;font-weight:bold;color:#fde047;margin-bottom:10px;">' +
         ((typeof modeNames === 'object' && modeNames[curMd]) || curMd) + ' ｜ ' + ((typeof stgNames === 'object' && stgNames[stg]) || stg) +
       '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;">' +
-        allies.map(u => makeCard(u, '#38bdf8')).join('') +
+        allies.map(function(u) { return makeCard(u, '#38bdf8'); }).join('') +
       '</div>' +
       '<div style="font-size:28px;font-weight:900;color:#fde047;margin:4px 0;">VS</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px;">' +
-        enemies.map(u => makeCard(u, '#ef4444')).join('') +
+        enemies.map(function(u) { return makeCard(u, '#ef4444'); }).join('') +
       '</div>';
     cardEl.style.display = 'flex';
   }
@@ -36963,8 +36935,9 @@ openEvent = function() {
   const baseReset = reset;
   reset = function() {
     baseReset();
+    window._preMatchCd187 = 0;
     const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
-    if (curMd === 'train') {
+    if (curMd === 'train' || curMd === 'tut_stage') {
       phase = 'done';
       cardEl.style.display = 'none';
       return;
@@ -36976,6 +36949,7 @@ openEvent = function() {
 
   const baseUpd = upd;
   upd = function() {
+    window._preMatchCd187 = 0;
     if (play && !over && phase !== 'done') {
       const elapsed = performance.now() - startMs;
       if (phase === 'card') {
@@ -36996,7 +36970,12 @@ openEvent = function() {
 
   const baseDrw = drw;
   drw = function() {
+    window._preMatchCd187 = 0;
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     baseDrw();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     if (play && !over && phase === 'cd') {
       const rem = 3 - Math.floor((performance.now() - startMs) / 1000);
       if (rem >= 1) {
@@ -37023,59 +37002,16 @@ openEvent = function() {
     baseGo(id);
   };
 
-  if (typeof window.setGameVersion === 'function') {
-    window.setGameVersion(newVer, 'NEW', items);
-  }
+  const newVer = 'v21.7';
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
-(function fixDarkScreenAfterCountdown() {
-  const darkIds = ['bs-card-intro-217', 'bs-intro', 'bs-pre-intro-212', 'bs-card-intro-214'];
-
-  function clearDarkOverlays() {
-    for (let i = 0; i < darkIds.length; i++) {
-      const el = document.getElementById(darkIds[i]);
-      if (el) {
-        el.style.display = 'none';
-        el.style.opacity = '0';
-        el.style.background = 'none';
-      }
-    }
-    const gScr = document.getElementById('g-scr');
-    if (gScr) {
-      gScr.style.opacity = '1';
-      gScr.style.filter = 'none';
-    }
-    if (cv) {
-      cv.style.opacity = '1';
-      cv.style.filter = 'none';
-    }
-  }
-
-  const prevDrw = drw;
-  drw = function() {
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-    prevDrw();
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-    if (play && !over && !document.querySelector('#bs-card-intro-217[style*="flex"]')) {
-      clearDarkOverlays();
-    }
-  };
-})();
-
 checkDailyLogin();
 requestAnimationFrame(loop);
 </script>
-<script>
-window.addEventListener('error', function(e) {
-  const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;inset:12px;z-index:999999;background:#0f172a;color:#fde047;border:3px solid #ef4444;padding:12px;font-size:13px;white-space:pre-wrap;overflow:auto;user-select:text;-webkit-user-select:text;';
-  box.textContent = 'エラー内容: ' + e.message + '\n行番号: ' + e.lineno + ' 行目 / ' + e.colno + ' 文字目';
-  document.body.appendChild(box);
-});
-</script>
-
 </body>
 </html>
