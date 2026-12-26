@@ -11732,26 +11732,6 @@ const bsIntro = document.createElement('div');
 bsIntro.id = 'bs-intro';
 document.body.appendChild(bsIntro);
 
-function showBrawlVsIntro() {
-  const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
-  if (curMd === 'train') return;
-  const blue = ch.filter(c => c && !c.isClone && (c.tm === 'blue' || c.isP)).slice(0, 3);
-  const red = ch.filter(c => c && !c.isClone && c.tm !== 'blue' && !c.isP).slice(0, 3);
-
-  const mkBadge = (c) =>
-    `<div style="background:#0f172a;border:2px solid #fff;border-radius:10px;padding:6px 10px;text-align:center;min-width:84px;">` +
-    `<div style="width:38px;height:38px;border-radius:50%;background:${c.col || '#0abde3'};border:2px solid #fff;margin:0 auto 3px auto;display:flex;align-items:center;justify-content:center;font-size:12px;">${(c.c ? c.c.n : '').slice(0, 3)}</div>` +
-    `<div style="font-size:11px;color:#fde047;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px;">${c.nm}</div>` +
-    `<div style="font-size:9px;color:#38bdf8;">${c.c ? c.c.n : ''}</div></div>`;
-
-  bsIntro.innerHTML =
-    `<div style="font-size:14px;color:#fde047;margin-bottom:6px;text-shadow:2px 2px 0 #000;">${modeNames[curMd] || curMd} ｜ ${stgNames[stg] || stg}</div>` +
-    `<div style="display:flex;gap:8px;justify-content:center;margin-bottom:8px;">${blue.map(mkBadge).join('')}</div>` +
-    `<div style="font-size:38px;color:#fde047;text-shadow:4px 4px 0 #000, -2px -2px 0 #ef4444;letter-spacing:2px;margin:2px 0;">⚔️ BRAWL! ⚔️</div>` +
-    `<div style="display:flex;gap:8px;justify-content:center;margin-top:8px;">${red.map(mkBadge).join('')}</div>`;
-  bsIntro.style.display = 'flex';
-  setTimeout(() => { bsIntro.style.display = 'none'; }, 1350);
-}
 
 // 3. ロビー画面（#s1）を本家ブロスタ風のレイアウトへ再構築
 function buildBrawlStarsLobby() {
@@ -11880,7 +11860,6 @@ applyPrefs();
 const _origResetBsIntro = reset;
 reset = function() {
   _origResetBsIntro();
-  showBrawlVsIntro();
 };
 // =========================================================
 // ▼ ガチャ廃止 ＆ 本家ブロスタ最新仕様「スターロード＋勝利スタードロップ」実装 ▼
