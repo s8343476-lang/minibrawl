@@ -37076,6 +37076,125 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV21_3_RemoveAllPreBattleIntros() {
+  const newVer = 'v21.3';
+  const items = [
+    '🧹【バトル前カットイン完全削除】もともとのVSカットイン（#bs-intro）とv21.2の名前紹介パネル（#bs-pre-intro-212）を両方とも消去し、開始直後に「3・2・1」カウントダウンだけが1回流れるようにしました！'
+  ];
+
+  // もともとのVSカットインとv21.2紹介パネルをCSS＋関数＋DOMで完全無効化
+  const hideStyle = document.createElement('style');
+  hideStyle.textContent =
+    '#bs-intro, #bs-pre-intro-212 {' +
+      'display: none !important;' +
+      'visibility: hidden !important;' +
+      'opacity: 0 !important;' +
+      'pointer-events: none !important;' +
+    '}';
+  document.head.appendChild(hideStyle);
+
+  if (typeof window.showBrawlVsIntro === 'function') {
+    window.showBrawlVsIntro = function() {};
+  }
+  try {
+    if (typeof showBrawlVsIntro === 'function') {
+      showBrawlVsIntro = function() {};
+    }
+  } catch (e) {}
+
+  ['bs-intro', 'bs-pre-intro-212'].forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  });
+
+  // 開始直後は紹介なしで「3・2・1」だけ1回（3秒＝99フレーム）
+  let cdFrames213 = 0;
+  const origStroke = ctx.strokeText.bind(ctx);
+  const origFill = ctx.fillText.bind(ctx);
+  let blockOldCd = false;
+
+  ctx.strokeText = function(txt, x, y, maxW) {
+    if (blockOldCd && (txt === '1' || txt === '2' || txt === '3') && Math.abs(x - 400) < 1 && Math.abs(y - 260) < 1) {
+      return;
+    }
+    return maxW !== undefined ? origStroke(txt, x, y, maxW) : origStroke(txt, x, y);
+  };
+  ctx.fillText = function(txt, x, y, maxW) {
+    if (blockOldCd && (txt === '1' || txt === '2' || txt === '3') && Math.abs(x - 400) < 1 && Math.abs(y - 260) < 1) {
+      return;
+    }
+    return maxW !== undefined ? origFill(txt, x, y, maxW) : origFill(txt, x, y);
+  };
+
+  const prevReset213 = reset;
+  reset = function() {
+    prevReset213();
+    ['bs-intro', 'bs-pre-intro-212'].forEach(function(id) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    cdFrames213 = (curMd === 'train' || curMd === 'tut_stage') ? 0 : 99;
+  };
+
+  const prevUpd213 = upd;
+  upd = function() {
+    if (play && !over && cdFrames213 > 0) {
+      cdFrames213--;
+      return;
+    }
+    prevUpd213();
+  };
+
+  const prevDrw213 = drw;
+  drw = function() {
+    blockOldCd = true;
+    try {
+      prevDrw213();
+    } finally {
+      blockOldCd = false;
+    }
+    if (play && !over && cdFrames213 > 0) {
+      const num = Math.max(1, Math.min(3, Math.ceil(cdFrames213 / 33)));
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
+      ctx.fillRect(0, 0, 800, 520);
+      ctx.font = '900 74px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#0f172a';
+      origStroke(String(num), 400, 260);
+      ctx.fillStyle = '#fde047';
+      origFill(String(num), 400, 260);
+      ctx.restore();
+    }
+  };
+
+  const prevGo213 = go;
+  go = function(id) {
+    if (id !== 'g-scr') cdFrames213 = 0;
+    prevGo213(id);
+  };
+
+  // バージョン＆アプデ一覧更新
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', items);
+  }
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🧹 バトル前カットイン完全削除（3・2・1のみ）',
+    date: 'NEW',
+    items: items
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
