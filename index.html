@@ -36890,16 +36890,147 @@ openEvent = function() {
   }, 50);
 })();
 
-// 起動時に毎日ログボをチェック
+                ch.forEach(c => {
+                  if (c && !c.dead && Math.hypot(c.x - brl.x, c.y - brl.y) < 160) {
+                    c.hp = Math.min(c.mhp, c.hp + 90);
+                  }
+                });
+                spawnPtc(brl.x, brl.y, '#4ade80', 16, 6);
+                pp.push({ x: brl.x, y: brl.y - 22, t: '🛢️回復樽破裂 +90!', l: 35, c: '#4ade80' });
+              }
+              window._stageBarrels.splice(rIdx, 1);
+            }
+            break;
+          }
+        }
+      }
+    }
+  };
+})();
+
+(function applyCleanStartV21_7() {
+  const newVer = 'v21.7';
+  const items = [
+    '開始時は「名前・キャラ・Lv・サブ名（3秒）→ 消去 → 真ん中に 3・2・1（3秒）→ 0で即動ける」の1回だけに統一'
+  ];
+
+  let cardEl = document.getElementById('bs-card-intro-217');
+  if (!cardEl) {
+    cardEl = document.createElement('div');
+    cardEl.id = 'bs-card-intro-217';
+    cardEl.style.cssText =
+      'display:none;position:fixed;inset:0;z-index:99994;pointer-events:none;' +
+      'background:linear-gradient(135deg,rgba(15,23,42,0.95) 0%,rgba(30,58,138,0.94) 50%,rgba(15,23,42,0.95) 100%);' +
+      'flex-direction:column;align-items:center;justify-content:center;padding:16px;color:#fff;';
+    document.body.appendChild(cardEl);
+  }
+
+  let phase = 'done';
+  let startMs = 0;
+
+  function makeCard(u, borderCol) {
+    const pName = String((u && u.nm) || 'プレイヤー');
+    const cName = String((u && u.c && u.c.n) || (u && u.k) || '');
+    const lvNum = (u && u.lv) || 1;
+    const subName = String((u && u.ttl) || (u && u.isP && sv && sv.curTtl) || '新人ブロウラー');
+    return '<div style="background:#0f172a;border:2.5px solid ' + borderCol + ';border-radius:12px;padding:8px 12px;min-width:118px;max-width:150px;text-align:center;box-shadow:0 4px 0 #000;">' +
+      '<div style="font-size:13px;font-weight:900;color:#fde047;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + pName + '</div>' +
+      '<div style="font-size:10px;color:#4ade80;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">【' + subName + '】</div>' +
+      '<div style="font-size:11px;color:#38bdf8;font-weight:bold;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + cName + '</div>' +
+      '<div style="font-size:10px;color:#e2e8f0;margin-top:1px;">Lv.' + lvNum + '</div>' +
+    '</div>';
+  }
+
+  function showCards() {
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    const list = Array.isArray(ch) ? ch.filter(u => u && !u.isClone) : [];
+    const allies = list.filter(u => u.isP || (pl && u.tm === pl.tm)).slice(0, 3);
+    const enemies = list.filter(u => !u.isP && (!pl || u.tm !== pl.tm)).slice(0, 3);
+    cardEl.innerHTML =
+      '<div style="font-size:14px;font-weight:bold;color:#fde047;margin-bottom:10px;">' +
+        ((typeof modeNames === 'object' && modeNames[curMd]) || curMd) + ' ｜ ' + ((typeof stgNames === 'object' && stgNames[stg]) || stg) +
+      '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;">' +
+        allies.map(u => makeCard(u, '#38bdf8')).join('') +
+      '</div>' +
+      '<div style="font-size:28px;font-weight:900;color:#fde047;margin:4px 0;">VS</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px;">' +
+        enemies.map(u => makeCard(u, '#ef4444')).join('') +
+      '</div>';
+    cardEl.style.display = 'flex';
+  }
+
+  const baseReset = reset;
+  reset = function() {
+    baseReset();
+    const curMd = (md === 'online' ? onMode : (md === 'ranked' ? window._rkMd : md));
+    if (curMd === 'train') {
+      phase = 'done';
+      cardEl.style.display = 'none';
+      return;
+    }
+    phase = 'card';
+    startMs = performance.now();
+    showCards();
+  };
+
+  const baseUpd = upd;
+  upd = function() {
+    if (play && !over && phase !== 'done') {
+      const elapsed = performance.now() - startMs;
+      if (phase === 'card') {
+        if (elapsed >= 3000) {
+          cardEl.style.display = 'none';
+          phase = 'cd';
+          startMs = performance.now();
+        }
+        return;
+      }
+      if (phase === 'cd') {
+        if (elapsed >= 3000) phase = 'done';
+        return;
+      }
+    }
+    baseUpd();
+  };
+
+  const baseDrw = drw;
+  drw = function() {
+    baseDrw();
+    if (play && !over && phase === 'cd') {
+      const rem = 3 - Math.floor((performance.now() - startMs) / 1000);
+      if (rem >= 1) {
+        ctx.save();
+        ctx.font = '900 84px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = '#0f172a';
+        ctx.strokeText(String(rem), 400, 260);
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(String(rem), 400, 260);
+        ctx.restore();
+      }
+    }
+  };
+
+  const baseGo = go;
+  go = function(id) {
+    if (id !== 'g-scr') {
+      phase = 'done';
+      cardEl.style.display = 'none';
+    }
+    baseGo(id);
+  };
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', items);
+  }
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 checkDailyLogin();
-
 requestAnimationFrame(loop);
-
 </script>
-<div id="upd-banner" style="display:none;position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#1e272e;border:2px solid #1dd1a1;border-radius:12px;padding:8px 14px;z-index:99;box-shadow:0 4px 16px rgba(0,0,0,0.8);text-align:center;font-size:12px;">
-  <span style="color:#1dd1a1;font-weight:bold;">🎉 新しいアップデートがあります！</span>
-  <button class="sm" style="background:#1dd1a1;color:#1e272e;margin-left:6px;" onclick="forceAppUpdate()">今すぐ更新</button>
-  <button class="sm" style="background:#576574;" onclick="document.getElementById('upd-banner').style.display='none'">あとで</button>
-</div>
 </body>
 </html>
