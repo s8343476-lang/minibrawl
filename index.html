@@ -36881,6 +36881,18 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function hideOldRoundVsCard() {
+  setInterval(function() {
+    const els = document.querySelectorAll('div');
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i];
+      if (el.id === 'bs-card-intro-214') continue;
+      if (el.children.length >= 3 && el.textContent.includes('VS') && el.textContent.includes('Lv.') && el.innerHTML.includes('border-radius:50%')) {
+        el.style.display = 'none';
+      }
+    }
+  }, 50);
+})();
 
 // 起動時に毎日ログボをチェック
 checkDailyLogin();
