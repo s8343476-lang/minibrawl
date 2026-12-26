@@ -36766,7 +36766,7 @@ openEvent = function() {
   upd = function() {
     window._preMatchCd187 = 0;
     if (play && !over && phase !== 'done') {
-      const elapsed = performance.now() - startMs;
+      const elapsed = Math.max(0, performance.now() - startMs);
       if (phase === 'card') {
         if (elapsed >= 3000) {
           cardEl.style.display = 'none';
@@ -36776,11 +36776,17 @@ openEvent = function() {
         return;
       }
       if (phase === 'cd') {
-        if (elapsed >= 3000) phase = 'done';
+        if (elapsed >= 3000) {
+          phase = 'done';
+        }
         return;
       }
     }
-    baseUpd();
+    try {
+      baseUpd();
+    } catch (e) {
+      phase = 'done';
+    }
   };
 
   const baseDrw = drw;
@@ -36788,11 +36794,14 @@ openEvent = function() {
     window._preMatchCd187 = 0;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    baseDrw();
+    try {
+      baseDrw();
+    } catch (e) {}
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     if (play && !over && phase === 'cd') {
-      const rem = 3 - Math.floor((performance.now() - startMs) / 1000);
+      const elapsed = Math.max(0, performance.now() - startMs);
+      const rem = 3 - Math.floor(elapsed / 1000);
       if (rem >= 1) {
         ctx.save();
         ctx.font = '900 84px sans-serif';
