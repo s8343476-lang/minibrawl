@@ -37351,6 +37351,146 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (v22.3 NEW!)';
 })();
+(function applyUpdateV22_4_StageBeatLobbyAndNoContextMenu() {
+  const newVer = 'v22.4';
+  const logItems = new Array(
+    '🎤【STAGE BEAT 専用ロビー画面を追加】難易度（EASY / NORMAL / HARD）ごとのハイスコアを確認して曲を始められる音ゲーロビーを追加しました！',
+    '🖱️【プレイ中の右クリック・長押しメニューを停止】MINI BRAWL バトル中と STAGE BEAT プレイ中にタッチ長押しや右クリックメニューが出ないよう対策しました！'
+  );
+
+  if (!document.getElementById('sb-nocallout-style-224')) {
+    const st = document.createElement('style');
+    st.id = 'sb-nocallout-style-224';
+    st.textContent =
+      '#g-scr,#g-scr canvas,#s-proseka-221,#s-proseka-221 canvas,#s-proseka-lobby-224{' +
+        '-webkit-touch-callout:none!important;' +
+        '-webkit-user-select:none!important;' +
+        'user-select:none!important;' +
+      '}';
+    document.head.appendChild(st);
+  }
+
+  function isGameActiveScreen224() {
+    const ids = new Array('g-scr', 's-proseka-221', 's-proseka-lobby-224');
+    for (let i = 0; i < ids.length; i++) {
+      const el = document.getElementById(ids[i]);
+      if (!el) continue;
+      const cs = window.getComputedStyle(el);
+      if (cs.display !== 'none' && cs.visibility !== 'hidden') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  if (!window._noContextMenuBound224) {
+    window._noContextMenuBound224 = true;
+    document.addEventListener('contextmenu', function(e) {
+      if (!isGameActiveScreen224()) return;
+      const tgt = e.target;
+      if (tgt && tgt.closest && tgt.closest('input, textarea, select')) return;
+      e.preventDefault();
+    }, { capture: true });
+  }
+
+  let sbLobby = document.getElementById('s-proseka-lobby-224');
+  if (!sbLobby) {
+    sbLobby = document.createElement('div');
+    sbLobby.id = 's-proseka-lobby-224';
+    sbLobby.className = 'scr';
+    document.body.appendChild(sbLobby);
+  }
+
+  let selectedDiff224 = 'NORMAL';
+  const diffMeta224 = new Array(
+    { key: 'EASY',   label: 'EASY',   bpm: 112, col: '#4ade80' },
+    { key: 'NORMAL', label: 'NORMAL', bpm: 128, col: '#38bdf8' },
+    { key: 'HARD',   label: 'HARD',   bpm: 144, col: '#f472b6' }
+  );
+
+  window.selectStageBeatDiff224 = function(dk) {
+    selectedDiff224 = dk;
+    window.openStageBeatLobby224();
+  };
+
+  window.openStageBeatLobby224 = function() {
+    if (!sv || typeof sv !== 'object') sv = {};
+    if (!sv.stageBeatBest221 || typeof sv.stageBeatBest221 !== 'object') {
+      sv.stageBeatBest221 = { EASY: 0, NORMAL: 0, HARD: 0 };
+    }
+
+    const cardsHtml = diffMeta224.map(function(d) {
+      const active = d.key === selectedDiff224;
+      const best = Number(sv.stageBeatBest221[d.key] || 0).toLocaleString();
+      return (
+        '<button type="button" onclick="selectStageBeatDiff224(\'' + d.key + '\')" ' +
+          'style="flex:1;min-width:96px;padding:10px 6px;border-radius:12px;cursor:pointer;' +
+          'background:' + (active ? 'rgba(56,189,248,0.22)' : '#0f172a') + ';' +
+          'border:2.5px solid ' + (active ? d.col : '#334155') + ';color:#fff;text-align:center;">' +
+          '<div style="font-size:13px;font-weight:900;color:' + d.col + ';">' + d.label + '</div>' +
+          '<div style="font-size:10px;color:#cbd5e1;margin-top:2px;">BPM ' + d.bpm + '</div>' +
+          '<div style="font-size:10px;color:#fde047;margin-top:4px;">BEST<br><b>' + best + '</b></div>' +
+        '</button>'
+      );
+    }).join('');
+
+    sbLobby.innerHTML =
+      '<div style="width:100%;max-width:440px;background:linear-gradient(160deg,#1e1b4b 0%,#0f172a 70%);border:3px solid #f472b6;border-radius:16px;padding:16px;text-align:center;box-shadow:0 6px 0 #000;">' +
+        '<div style="font-size:11px;font-weight:bold;color:#38bdf8;letter-spacing:1px;">RHYTHM STAGE LOBBY</div>' +
+        '<h3 style="margin:4px 0 6px 0;color:#fde047;font-size:22px;">🎵 STAGE BEAT</h3>' +
+        '<div style="font-size:11px;color:#e2e8f0;margin-bottom:12px;">6レーン斜め遠近リズムゲーム（TAP / FLICK / HOLD）</div>' +
+        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;">' +
+          cardsHtml +
+        '</div>' +
+        '<button class="btn" style="margin:0;padding:10px 28px;font-size:15px;width:100%;max-width:260px;" onclick="startStageBeat221(\'' + selectedDiff224 + '\')">▶ ライブ開始（' + selectedDiff224 + '）</button>' +
+        '<div style="font-size:10px;color:#94a3b8;margin-top:8px;">操作：各レーンをタッチ（PCは S / D / F / J / K / L）</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:10px;">' +
+        '<button class="sm" style="margin:0;padding:6px 16px;" onclick="openGameMenuScreen220()">メニュー画面へ</button>' +
+        '<button class="sm" style="margin:0;padding:6px 16px;" onclick="go(\'s1\')">MINI BRAWLへ</button>' +
+      '</div>';
+
+    go('s-proseka-lobby-224');
+  };
+
+  window.stopStageBeatAndBack221 = function() {
+    if (typeof window.startStageBeat221 === 'function') {
+      const res = document.getElementById('sb221-result');
+      if (res) res.style.display = 'none';
+    }
+    window.openStageBeatLobby224();
+  };
+
+  if (Array.isArray(window.menuGameList)) {
+    for (let i = 0; i < window.menuGameList.length; i++) {
+      const g = window.menuGameList[i];
+      if (g && g.id === 'stage_beat') {
+        g.launch = function() {
+          window.openStageBeatLobby224();
+        };
+      }
+    }
+  }
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🎤 STAGE BEAT ロビー追加＆プレイ中右クリック防止',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
