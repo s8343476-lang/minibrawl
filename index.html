@@ -41645,6 +41645,117 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV24_7_PokeCatchFx3DFieldAndSwitch() {
+  const newVer = 'v24.7';
+  const logItems = new Array(
+    '🔴【捕獲ボール演出を追加】ボールを投げた瞬間に中央へモンスターボールが出現し、3回揺れてから捕獲成功／飛び出しが決まる演出を追加しました！',
+    '🧊【フィールドを3D視点化】7×5マップに遠近パース（rotateX）と立体タイル影を付け、歩くと盤面が立体的に動くようにしました！',
+    '🚀【フィールド直行＆ゲーム切替ボタン】MONSTER POCKET を押すと最初からフィールドが開き、ポケモンメニュー内に「ゲームを変える」ボタンを追加しました！'
+  );
+
+  if (!document.getElementById('poke-fx-style-247')) {
+    const st = document.createElement('style');
+    st.id = 'poke-fx-style-247';
+    st.textContent =
+      '@keyframes pokeBallShake247{' +
+        '0%,100%{transform:translate(0,0) rotate(0deg);}' +
+        '20%{transform:translate(-12px,-4px) rotate(-22deg);}' +
+        '45%{transform:translate(12px,-4px) rotate(22deg);}' +
+        '70%{transform:translate(-8px,0) rotate(-14deg);}' +
+      '}' +
+      '#s-poke-field-240 div[style*="grid-template-columns:repeat(7,40px)"]{' +
+        'transform:perspective(420px) rotateX(34deg) scale(1.04);' +
+        'transform-style:preserve-3d;' +
+        'padding:8px;' +
+        'background:rgba(15,23,42,0.85);' +
+        'border-radius:12px;' +
+        'box-shadow:0 18px 26px rgba(0,0,0,0.65);' +
+        'transition:transform 0.16s ease;' +
+        'margin:10px auto 14px auto!important;' +
+      '}' +
+      '#s-poke-field-240 div[style*="grid-template-columns:repeat(7,40px)"] > div{' +
+        'box-shadow:0 5px 0 #020617;' +
+        'transform:translateZ(6px);' +
+      '}';
+    document.head.appendChild(st);
+  }
+
+  function showCatchOverlay247(done) {
+    let ov = document.getElementById('poke-catch-ov-247');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'poke-catch-ov-247';
+      ov.style.cssText =
+        'display:none;position:fixed;inset:0;z-index:99997;pointer-events:none;' +
+        'background:rgba(2,6,23,0.62);flex-direction:column;align-items:center;justify-content:center;color:#fff;';
+      document.body.appendChild(ov);
+    }
+    ov.innerHTML =
+      '<div style="font-size:68px;animation:pokeBallShake247 0.72s ease-in-out 1;">🔴</div>' +
+      '<div style="font-size:14px;font-weight:bold;color:#fde047;margin-top:8px;">カチッ… カチッ… カチッ…</div>';
+    ov.style.display = 'flex';
+    setTimeout(function() {
+      ov.style.display = 'none';
+      if (typeof done === 'function') done();
+    }, 740);
+  }
+
+  const origAct247 = window.pokeAct238;
+  let ballAnimating247 = false;
+  if (typeof origAct247 === 'function') {
+    window.pokeAct238 = function(act) {
+      if (act !== 'ball') {
+        origAct247(act);
+        return;
+      }
+      if (ballAnimating247) return;
+      ballAnimating247 = true;
+      showCatchOverlay247(function() {
+        ballAnimating247 = false;
+        origAct247('ball');
+      });
+    };
+  }
+
+  const origMenu247 = window.openPokeMenu243;
+  if (typeof origMenu247 === 'function') {
+    window.openPokeMenu243 = function() {
+      origMenu247();
+      const scr = document.getElementById('s-poke-menu-243');
+      if (!scr || scr.innerHTML.includes('poke-switch-game-247')) return;
+      const box = scr.querySelector('div');
+      if (box) {
+        box.insertAdjacentHTML(
+          'beforeend',
+          '<button id="poke-switch-game-247" type="button" class="sm" style="width:100%;margin:6px 0 0 0;padding:8px;background:linear-gradient(135deg,#fde047,#38bdf8);color:#0f172a;font-weight:bold;" onclick="openGameMenuScreen220()">🎮 ゲームを変える</button>'
+        );
+      }
+    };
+  }
+
+  if (Array.isArray(window.menuGameList)) {
+    window.menuGameList.forEach(function(g) {
+      if (g && g.id === 'poke_238') {
+        g.launch = function() {
+          if (typeof window.openPokeField240 === 'function') {
+            window.openPokeField240();
+          }
+        };
+      }
+    });
+  }
+
+  if (typeof window.setGameVersion === 'function') window.setGameVersion(newVer, 'NEW', logItems);
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) { return !(x && x.ver && x.ver.includes(newVer)); });
+  window.gameUpdateLogs.unshift({ ver: newVer + ' 🔴 捕獲揺れ演出＆3Dフィールド＆ゲーム切替追加', date: 'NEW', items: logItems });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
