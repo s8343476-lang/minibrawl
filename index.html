@@ -36673,6 +36673,93 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV22_0_MiniBrawlInMenuScreen() {
+  const newVer = 'v22.0';
+  const logItems = [
+    '🎮【メニュー画面に MINI BRAWL を登録】ハンバーガー（☰）の「メニュー画面」から MINI BRAWL を選んでロビーへ入れるよう整理しました！'
+  ];
+
+  let launcherScr = document.getElementById('s-game-menu-220');
+  if (!launcherScr) {
+    launcherScr = document.createElement('div');
+    launcherScr.id = 's-game-menu-220';
+    launcherScr.className = 'scr';
+    document.body.appendChild(launcherScr);
+  }
+
+  window.menuGameList = [
+    {
+      id: 'mini_brawl',
+      title: 'MINI BRAWL',
+      desc: 'メインのバトルゲーム',
+      launch: function() {
+        go('s1');
+      }
+    }
+  ];
+
+  window.launchMenuGame220 = function(idx) {
+    const g = window.menuGameList[idx];
+    if (!g) return;
+    if (typeof g.launch === 'function') {
+      g.launch();
+    } else if (g.url) {
+      location.href = g.url;
+    }
+  };
+
+  window.openGameMenuScreen220 = function() {
+    const cardsHtml = window.menuGameList.map(function(g, idx) {
+      return (
+        '<div style="background:#0f172a;border:2.5px solid #38bdf8;border-radius:12px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+          '<div style="text-align:left;">' +
+            '<div style="font-size:15px;font-weight:900;color:#fde047;">' + g.title + '</div>' +
+            '<div style="font-size:11px;color:#cbd5e1;margin-top:2px;">' + g.desc + '</div>' +
+          '</div>' +
+          '<button class="btn" style="margin:0;padding:7px 16px;font-size:13px;white-space:nowrap;" onclick="launchMenuGame220(' + idx + ')">遊ぶ</button>' +
+        '</div>'
+      );
+    }).join('');
+
+    launcherScr.innerHTML =
+      '<h3 style="margin:0 0 6px 0;color:#fde047;font-size:17px;">メニュー画面</h3>' +
+      '<div style="font-size:11px;color:#cbd5e1;margin-bottom:10px;">遊びたいゲームを選んでください</div>' +
+      '<div style="width:100%;max-width:440px;display:flex;flex-direction:column;gap:8px;">' +
+        cardsHtml +
+      '</div>' +
+      '<button class="sm" style="margin-top:12px;padding:6px 22px;" onclick="go(\'s1\')">閉じる</button>';
+    go('s-game-menu-220');
+  };
+
+  const drawer = document.getElementById('bs-drawer');
+  if (drawer && !drawer.innerHTML.includes('openGameMenuScreen220')) {
+    const btnHtml =
+      '<button class="sm" style="background:linear-gradient(135deg,#fde047,#38bdf8);color:#0f172a;text-align:left;padding:8px;font-weight:bold;" onclick="toggleBsDrawer(false);openGameMenuScreen220()">メニュー画面</button>';
+    if (drawer.children.item(1)) {
+      drawer.children.item(1).insertAdjacentHTML('afterend', btnHtml);
+    } else {
+      drawer.insertAdjacentHTML('beforeend', btnHtml);
+    }
+  }
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', logItems);
+  } else {
+    document.title = 'MINI BRAWL ' + newVer;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = newVer;
+  }
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(newVer)));
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🎮 メニュー画面に MINI BRAWL を登録',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
