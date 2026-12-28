@@ -42391,6 +42391,80 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV25_3_PokePcFieldMove() {
+  const newVer = 'v25.3';
+  const logItems = new Array(
+    '🖱️【MONSTER POCKET PC移動操作を改善】ブロスタ式フィールドでの矢印・WASD押下時の画面スクロールを止め、マウス左ドラッグ移動にも対応させました！'
+  );
+
+  const keyCodeByDir = new Array('ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight');
+  let mouseDown = false;
+  let originX = 0;
+  let originY = 0;
+  let curKeyX = '';
+  let curKeyY = '';
+
+  function sendKey(code, isDown) {
+    if (!code) return;
+    window.dispatchEvent(new KeyboardEvent(isDown ? 'keydown' : 'keyup', { code: code }));
+  }
+
+  function setAxis(dx, dy) {
+    const nextX = dx > 10 ? 'ArrowRight' : (dx < -10 ? 'ArrowLeft' : '');
+    const nextY = dy > 10 ? 'ArrowDown' : (dy < -10 ? 'ArrowUp' : '');
+    if (nextX !== curKeyX) {
+      sendKey(curKeyX, false);
+      curKeyX = nextX;
+      sendKey(curKeyX, true);
+    }
+    if (nextY !== curKeyY) {
+      sendKey(curKeyY, false);
+      curKeyY = nextY;
+      sendKey(curKeyY, true);
+    }
+  }
+
+  function clearMouseDrag() {
+    mouseDown = false;
+    setAxis(0, 0);
+  }
+
+  if (!window._pokePcMoveBound253) {
+    window._pokePcMoveBound253 = true;
+
+    window.addEventListener('keydown', function(e) {
+      const fScr = document.getElementById('s-poke-field-240');
+      if (!fScr || window.getComputedStyle(fScr).display === 'none') return;
+      if (keyCodeByDir.includes(e.code)) e.preventDefault();
+    }, { passive: false });
+
+    document.addEventListener('mousedown', function(e) {
+      if (e.button !== 0 || !e.target || e.target.id !== 'poke-brawl-cvs-250') return;
+      mouseDown = true;
+      originX = e.clientX;
+      originY = e.clientY;
+    });
+
+    window.addEventListener('mousemove', function(e) {
+      if (!mouseDown) return;
+      setAxis(e.clientX - originX, e.clientY - originY);
+    });
+
+    window.addEventListener('mouseup', clearMouseDrag);
+    window.addEventListener('blur', clearMouseDrag);
+  }
+
+  if (typeof window.setGameVersion === 'function') window.setGameVersion(newVer, 'NEW', logItems);
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) { return !(x && x.ver && x.ver.includes(newVer)); });
+  window.gameUpdateLogs.unshift({ ver: newVer + ' 🖱️ MONSTER POCKET PCマウスドラッグ＆スクロール防止', date: 'NEW', items: logItems });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
