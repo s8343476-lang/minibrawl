@@ -42488,6 +42488,41 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV25_5_FixPokeBoxGuard() {
+  const newVer = 'v25.5';
+  const logItems = new Array(
+    '🛠️【ボックスを開くとポケモンメニューへ戻る不具合を修正】手持ち管理画面・ボックス画面内からボックスを開く／更新する操作を遷移ガードの対象外にしました！'
+  );
+
+  const origOpenBox = window.openPokeStorageBox244;
+  if (typeof origOpenBox === 'function') {
+    window.openPokeStorageBox244 = function() {
+      const menuScr = document.getElementById('s-poke-menu-243');
+      if (!menuScr) return origOpenBox.apply(this, arguments);
+      const prevDisplay = menuScr.style.display;
+      const prevVis = menuScr.style.visibility;
+      menuScr.style.display = 'flex';
+      menuScr.style.visibility = 'visible';
+      try {
+        return origOpenBox.apply(this, arguments);
+      } finally {
+        menuScr.style.display = prevDisplay;
+        menuScr.style.visibility = prevVis;
+      }
+    };
+  }
+
+  if (typeof window.setGameVersion === 'function') window.setGameVersion(newVer, 'BUGFIX', logItems);
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) { return !(x && x.ver && x.ver.includes(newVer)); });
+  window.gameUpdateLogs.unshift({ ver: newVer + ' 🛠️ ボックスが開けずメニューに戻る不具合修正', date: 'NEW', items: logItems });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
