@@ -37585,7 +37585,7 @@ openEvent = function() {
   let life = 100;
   let judgeCounts = { PERFECT: 0, GREAT: 0, GOOD: 0, BAD: 0, MISS: 0 };
   let lastJudge = { text: '', col: '#fff', until: 0 };
-  let laneFlash =;
+  let laneFlash = new Array(0, 0, 0, 0, 0, 0);
   let laneHeld = [false, false, false, false, false, false];
   const activeTouches = new Map();
 
@@ -38216,7 +38216,7 @@ openEvent = function() {
     judgeCounts = { PERFECT: 0, GREAT: 0, GOOD: 0, BAD: 0, MISS: 0 };
     lastJudge = { text: '', col: '#fff', until: 0 };
     lastStepPlayed = -1;
-    laneFlash =;
+    laneFlash = new Array(0, 0, 0, 0, 0, 0);
 
     const rhythmScr = document.getElementById('s-proseka-221');
     if (!rhythmScr) return;
