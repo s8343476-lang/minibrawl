@@ -41756,6 +41756,641 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV24_8_LockMenusToPokeMenu() {
+  const newVer = 'v24.8';
+  const logItems = [
+    '🔒【ポケモンプレイ中のメニュー遷移を制限】ポケモンメニュー（#s-poke-menu-243）からボタンを押したときだけゲーム切替・マップ・手持ち・ボックス・ジム画面を開けるよう制限しました！'
+  ];
+
+  const pokeIds = ['s-poke-238', 's-poke-field-240', 's-poke-menu-243', 's-poke-map-243', 's-poke-party-243', 's-poke-box-244', 's-poke-gym-246'];
+  let allowFromPokeMenu = false;
+
+  function isVisible(id) {
+    const el = document.getElementById(id);
+    if (!el) return false;
+    const cs = window.getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden';
+  }
+
+  function inPokeMode() {
+    return pokeIds.some(isVisible);
+  }
+
+  function allowBriefly() {
+    allowFromPokeMenu = true;
+    setTimeout(function() { allowFromPokeMenu = false; }, 120);
+  }
+
+  const origMenu = window.openPokeMenu243;
+  if (typeof origMenu === 'function') {
+    window.openPokeMenu243 = function() {
+      origMenu();
+      const scr = document.getElementById('s-poke-menu-243');
+      if (!scr || scr.dataset.lockBound248) return;
+      scr.dataset.lockBound248 = '1';
+      scr.addEventListener('click', allowBriefly, true);
+    };
+  }
+
+  const guardedNames = ['openGameMenuScreen220', 'openPokeMap243', 'openPokePartyBox243', 'openPokeStorageBox244', 'openPokeGym246'];
+  guardedNames.forEach(function(fnName) {
+    const origFn = window[fnName];
+    if (typeof origFn !== 'function') return;
+    window[fnName] = function() {
+      if (inPokeMode() && !isVisible('s-poke-menu-243') && !allowFromPokeMenu) {
+        if (typeof window.openPokeMenu243 === 'function') window.openPokeMenu243();
+        return;
+      }
+      return origFn.apply(this, arguments);
+    };
+  });
+
+  const origField = window.openPokeField240;
+  if (typeof origField === 'function') {
+    window.openPokeField240 = function() {
+      origField();
+      const fScr = document.getElementById('s-poke-field-240');
+      if (!fScr) return;
+      const directBtn = fScr.querySelector('button[onclick*="openGameMenuScreen220"]');
+      if (directBtn) directBtn.remove();
+    };
+  }
+
+  if (typeof window.setGameVersion === 'function') window.setGameVersion(newVer, 'NEW', logItems);
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) { return !(x && x.ver && x.ver.includes(newVer)); });
+  window.gameUpdateLogs.unshift({ ver: newVer + ' 🔒 ポケモンメニュー経由以外のメニュー遷移を制限', date: 'NEW', items: logItems });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
+(function applyUpdateV24_9_PokeBattleRunButton() {
+  const newVer = 'v24.9';
+  const logItems = new Array(
+    '🏃【MONSTER POCKET にげるボタンを追加】野生バトル画面に「にげる」ボタンを追加し、いつでも3Dフィールドへ戻れるようにしました！'
+  );
+
+  window.pokeRun249 = function() {
+    if (typeof window.openPokeField240 === 'function') {
+      window.openPokeField240();
+    }
+  };
+
+  function injectRunBtn249() {
+    const scr = document.getElementById('s-poke-238');
+    if (!scr || scr.querySelector('#poke-run-btn-249')) return;
+    const ballBtn = scr.querySelector('button[onclick*="\'ball\'"]');
+    if (ballBtn && ballBtn.parentElement) {
+      ballBtn.parentElement.insertAdjacentHTML(
+        'beforeend',
+        '<button id="poke-run-btn-249" type="button" class="btn" style="flex:1;margin:0;padding:7px 4px;font-size:12px;background:#94a3b8;color:#0f172a;" onclick="pokeRun249()">🏃 にげる</button>'
+      );
+    }
+  }
+
+  const origOpen249 = window.openPokeGame238;
+  if (typeof origOpen249 === 'function') {
+    window.openPokeGame238 = function() {
+      origOpen249.apply(this, arguments);
+      setTimeout(injectRunBtn249, 10);
+    };
+  }
+
+  const origAct249 = window.pokeAct238;
+  if (typeof origAct249 === 'function') {
+    window.pokeAct238 = function() {
+      origAct249.apply(this, arguments);
+      setTimeout(injectRunBtn249, 30);
+    };
+  }
+
+  const origSwap249 = window.pokeSwap239;
+  if (typeof origSwap249 === 'function') {
+    window.pokeSwap239 = function() {
+      origSwap249.apply(this, arguments);
+      setTimeout(injectRunBtn249, 10);
+    };
+  }
+
+  if (typeof window.setGameVersion === 'function') window.setGameVersion(newVer, 'NEW', logItems);
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) { return !(x && x.ver && x.ver.includes(newVer)); });
+  window.gameUpdateLogs.unshift({ ver: newVer + ' 🏃 MONSTER POCKET にげるボタン追加', date: 'NEW', items: logItems });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
+(function applyUpdateV25_0_PokeBrawlStyleField() {
+  const newVer = 'v25.0';
+  const logItems = new Array(
+    '🧭【MONSTER POCKET フィールドをブロスタ式見下ろし追従マップへ刷新】斜め傾きCSSを廃止し、カメラ追従・立体影付きの草むら(🌿)＆回復所(🏥)を自由移動できるよう変更しました！'
+  );
+
+  const st = document.createElement('style');
+  st.textContent =
+    '#s-poke-field-240 div[style*="grid-template-columns"]{' +
+      'transform:none!important;box-shadow:none!important;background:transparent!important;' +
+    '}';
+  document.head.appendChild(st);
+
+  const WORLD_W = 960;
+  const WORLD_H = 680;
+  const VIEW_W = 360;
+  const VIEW_H = 260;
+  const SPEED = 3.2;
+
+  const BUSHES = new Array(
+    { x: 120, y: 120, w: 190, h: 120 },
+    { x: 560, y: 110, w: 230, h: 130 },
+    { x: 160, y: 400, w: 220, h: 150 },
+    { x: 560, y: 390, w: 240, h: 160 }
+  );
+  const HEAL_PAD = { x: 480, y: 340, r: 34 };
+
+  const player = { x: 480, y: 420 };
+  const keys = { u: false, d: false, l: false, r: false };
+  const stick = { dx: 0, dy: 0 };
+  let rafId = null;
+  let walkDist = 0;
+  let healCooldown = 0;
+  let statusTxt = '草むらを歩くと野生と遭遇！';
+
+  function stopFieldLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    keys.u = false;
+    keys.d = false;
+    keys.l = false;
+    keys.r = false;
+    stick.dx = 0;
+    stick.dy = 0;
+  }
+
+  function inBush(x, y) {
+    for (let i = 0; i < BUSHES.length; i++) {
+      const b = BUSHES[i];
+      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return true;
+    }
+    return false;
+  }
+
+  function themeColors() {
+    const area = (sv && sv.pokeArea243) || 'meadow';
+    if (area === 'lake') return { ground: '#1e3a5f', bushTop: '#0284c7', bushSide: '#0c4a6e' };
+    if (area === 'volcano') return { ground: '#451a1a', bushTop: '#c2410c', bushSide: '#431407' };
+    return { ground: '#3b6e38', bushTop: '#22c55e', bushSide: '#14532d' };
+  }
+
+  function drawBlock3D(g, x, y, w, h, topCol, sideCol) {
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    g.fillRect(x + 6, y + 10, w, h);
+    g.fillStyle = sideCol;
+    g.fillRect(x, y + 8, w, h);
+    g.fillStyle = topCol;
+    g.fillRect(x, y, w, h);
+  }
+
+  function loopField() {
+    const fScr = document.getElementById('s-poke-field-240');
+    const cvs = document.getElementById('poke-brawl-cvs-250');
+    if (!fScr || !cvs || window.getComputedStyle(fScr).display === 'none') {
+      stopFieldLoop();
+      return;
+    }
+
+    let vx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + stick.dx;
+    let vy = (keys.d ? 1 : 0) - (keys.u ? 1 : 0) + stick.dy;
+    const mag = Math.hypot(vx, vy);
+    if (mag > 0.05) {
+      vx = (vx / Math.max(1, mag)) * SPEED;
+      vy = (vy / Math.max(1, mag)) * SPEED;
+      player.x = Math.max(24, Math.min(WORLD_W - 24, player.x + vx));
+      player.y = Math.max(24, Math.min(WORLD_H - 24, player.y + vy));
+      walkDist += Math.hypot(vx, vy);
+
+      if (walkDist >= 72) {
+        walkDist = 0;
+        if (inBush(player.x, player.y) && Math.random() < 0.35) {
+          stopFieldLoop();
+          if (typeof window.openPokeGame238 === 'function') window.openPokeGame238();
+          return;
+        }
+      }
+    }
+
+    if (healCooldown > 0) healCooldown -= 1;
+    if (healCooldown === 0 && Math.hypot(player.x - HEAL_PAD.x, player.y - HEAL_PAD.y) <= HEAL_PAD.r) {
+      healCooldown = 90;
+      if (sv && Array.isArray(sv.pokeParty239)) {
+        sv.pokeParty239.forEach(function(m) { m.hp = m.mhp; });
+        if (typeof save === 'function') save();
+      }
+      statusTxt = '🏥 手持ちモンスターが全回復した！';
+      const stEl = document.getElementById('poke-field-msg-250');
+      if (stEl) stEl.textContent = statusTxt;
+    }
+
+    const camX = Math.max(0, Math.min(WORLD_W - VIEW_W, player.x - VIEW_W * 0.5));
+    const camY = Math.max(0, Math.min(WORLD_H - VIEW_H, player.y - VIEW_H * 0.5));
+    const pal = themeColors();
+    const g = cvs.getContext('2d');
+
+    g.fillStyle = pal.ground;
+    g.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    g.save();
+    g.translate(-camX, -camY);
+
+    g.strokeStyle = 'rgba(255,255,255,0.08)';
+    g.lineWidth = 1;
+    for (let gx = 0; gx <= WORLD_W; gx += 48) {
+      g.beginPath();
+      g.moveTo(gx, 0);
+      g.lineTo(gx, WORLD_H);
+      g.stroke();
+    }
+    for (let gy = 0; gy <= WORLD_H; gy += 48) {
+      g.beginPath();
+      g.moveTo(0, gy);
+      g.lineTo(WORLD_W, gy);
+      g.stroke();
+    }
+
+    for (let i = 0; i < BUSHES.length; i++) {
+      const b = BUSHES[i];
+      drawBlock3D(g, b.x, b.y, b.w, b.h, pal.bushTop, pal.bushSide);
+    }
+
+    g.fillStyle = '#0f172a';
+    g.beginPath();
+    g.arc(HEAL_PAD.x, HEAL_PAD.y + 4, HEAL_PAD.r, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#38bdf8';
+    g.beginPath();
+    g.arc(HEAL_PAD.x, HEAL_PAD.y, HEAL_PAD.r - 3, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.font = 'bold 16px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('🏥', HEAL_PAD.x, HEAL_PAD.y);
+
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.beginPath();
+    g.ellipse(player.x, player.y + 12, 14, 7, 0, 0, Math.PI * 2);
+    g.fill();
+
+    g.fillStyle = '#1d4ed8';
+    g.fillRect(player.x - 10, player.y - 4, 20, 15);
+    g.fillStyle = '#fde68a';
+    g.beginPath();
+    g.arc(player.x, player.y - 10, 10, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#ef4444';
+    g.beginPath();
+    g.arc(player.x, player.y - 13, 10.5, Math.PI, 0);
+    g.fill();
+
+    g.restore();
+    rafId = requestAnimationFrame(loopField);
+  }
+
+  window.openPokeField240 = function() {
+    stopFieldLoop();
+    let fScr = document.getElementById('s-poke-field-240');
+    if (!fScr) {
+      fScr = document.createElement('div');
+      fScr.id = 's-poke-field-240';
+      fScr.className = 'scr';
+      document.body.appendChild(fScr);
+    }
+    fScr.innerHTML =
+      '<div style="width:100%;max-width:380px;background:#0f172a;border:3px solid #4ade80;border-radius:14px;padding:10px;text-align:center;color:#fff;">' +
+        '<div style="font-size:12px;font-weight:bold;color:#fde047;margin-bottom:6px;">🗺️ MONSTER POCKET フィールド</div>' +
+        '<canvas id="poke-brawl-cvs-250" width="360" height="260" style="width:100%;height:auto;border-radius:10px;border:2px solid #334155;display:block;touch-action:none;"></canvas>' +
+        '<div id="poke-field-msg-250" style="font-size:11px;color:#cbd5e1;margin:6px 0;">' + statusTxt + '</div>' +
+        '<button type="button" class="sm" style="width:100%;margin:0;padding:7px;background:#fde047;color:#0f172a;font-weight:bold;" onclick="openPokeMenu243()">🐾 ポケモンメニュー</button>' +
+      '</div>';
+
+    go('s-poke-field-240');
+
+    const cvs = document.getElementById('poke-brawl-cvs-250');
+    if (cvs) {
+      let dragStart = null;
+      cvs.addEventListener('pointerdown', function(e) {
+        dragStart = { x: e.clientX, y: e.clientY };
+      });
+      cvs.addEventListener('pointermove', function(e) {
+        if (!dragStart) return;
+        const dx = e.clientX - dragStart.x;
+        const dy = e.clientY - dragStart.y;
+        const d = Math.hypot(dx, dy);
+        stick.dx = d > 6 ? dx / Math.max(36, d) : 0;
+        stick.dy = d > 6 ? dy / Math.max(36, d) : 0;
+      });
+      function clearDrag() {
+        dragStart = null;
+        stick.dx = 0;
+        stick.dy = 0;
+      }
+      cvs.addEventListener('pointerup', clearDrag);
+      cvs.addEventListener('pointercancel', clearDrag);
+    }
+
+    rafId = requestAnimationFrame(loopField);
+  };
+
+  if (!window._pokeKey250) {
+    window._pokeKey250 = true;
+    window.addEventListener('keydown', function(e) {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.u = true;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.d = true;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = true;
+    });
+    window.addEventListener('keyup', function(e) {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.u = false;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.d = false;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = false;
+    });
+  }
+
+  if (typeof window.setGameVersion === 'function') window.setGameVersion(newVer, 'NEW', logItems);
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) { return !(x && x.ver && x.ver.includes(newVer)); });
+  window.gameUpdateLogs.unshift({ ver: newVer + ' 🧭 ブロスタ式見下ろし追従フィールド刷新', date: 'NEW', items: logItems });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
+(function applyUpdateV25_1_PokeBushStealth() {
+  const newVer = 'v25.1';
+  const logItems = new Array(
+    '🌿【MONSTER POCKET 草むらステルス演出を追加】ブロスタ式フィールドで草むらに入ると主人公が半透明になり、足元にステルスリングが出るよう追加しました！'
+  );
+
+  const BUSHES = new Array(
+    { x: 120, y: 120, w: 190, h: 120 },
+    { x: 560, y: 110, w: 230, h: 130 },
+    { x: 160, y: 400, w: 220, h: 150 },
+    { x: 560, y: 390, w: 240, h: 160 }
+  );
+
+  function pointInBush(x, y) {
+    for (let i = 0; i < BUSHES.length; i++) {
+      const b = BUSHES[i];
+      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return true;
+    }
+    return false;
+  }
+
+  let stealthActive = false;
+  let lastCamX = 0;
+  let lastCamY = 0;
+
+  const proto = CanvasRenderingContext2D.prototype;
+  if (!proto._pokeStealthWrapped251) {
+    proto._pokeStealthWrapped251 = true;
+
+    const origTranslate = proto.translate;
+    proto.translate = function(tx, ty) {
+      if (this.canvas && this.canvas.id === 'poke-brawl-cvs-250') {
+        lastCamX = -tx;
+        lastCamY = -ty;
+        stealthActive = false;
+      }
+      return origTranslate.apply(this, arguments);
+    };
+
+    const origFillRect = proto.fillRect;
+    proto.fillRect = function(x, y, w, h) {
+      if (this.canvas && this.canvas.id === 'poke-brawl-cvs-250' && w === 20 && h === 15) {
+        const px = x + 10;
+        const py = y + 4;
+        if (pointInBush(px, py)) {
+          stealthActive = true;
+          this.globalAlpha = 0.45;
+          this.save();
+          this.strokeStyle = 'rgba(134,239,172,0.75)';
+          this.lineWidth = 2;
+          this.beginPath();
+          this.arc(px, py + 2, 18, 0, Math.PI * 2);
+          this.stroke();
+          this.restore();
+        }
+      }
+      return origFillRect.apply(this, arguments);
+    };
+
+    const origRestore = proto.restore;
+    proto.restore = function() {
+      if (this.canvas && this.canvas.id === 'poke-brawl-cvs-250' && stealthActive) {
+        stealthActive = false;
+        this.globalAlpha = 1;
+      }
+      return origRestore.apply(this, arguments);
+    };
+  }
+
+  if (typeof window.setGameVersion === 'function') window.setGameVersion(newVer, 'NEW', logItems);
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) { return !(x && x.ver && x.ver.includes(newVer)); });
+  window.gameUpdateLogs.unshift({ ver: newVer + ' 🌿 草むら半透明ステルス演出追加', date: 'NEW', items: logItems });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
+(function applyUpdateV25_2_Add20Monsters() {
+  const newVer = 'v25.2';
+  const logItems = new Array(
+    '🐾【MONSTER POCKET モンスターを20体追加（全24種）】草原・湿地・火山のエリアごとに出現する新モンスター20体と2段階進化ラインを追加しました！'
+  );
+
+  const ROSTER = new Array(
+    { n: 'ヒノマル',   icon: '🔥', el: 'ほのお', weak: 'みず',   hp: 64, atk: 15, sp: 'かえん弾',     area: 'volcano', e1: 'エンオウ',     i1: '🌋', e2: 'カグツチ',     i2: '☄️' },
+    { n: 'アワ丸',     icon: '💧', el: 'みず',   weak: 'でんき', hp: 68, atk: 14, sp: 'ハイドロ波',   area: 'lake',    e1: 'カイリュウ',   i1: '🌊', e2: 'ネプチューン', i2: '🔱' },
+    { n: 'モリモリ',   icon: '🌿', el: 'くさ',   weak: 'ほのお', hp: 72, atk: 13, sp: 'リーフ嵐',     area: 'meadow',  e1: 'ジュカイ',     i1: '🌳', e2: 'ユグドラシル', i2: '🍃' },
+    { n: 'ビリッチ',   icon: '⚡', el: 'でんき', weak: 'くさ',   hp: 60, atk: 16, sp: 'サンダー撃',   area: 'meadow',  e1: 'プラズマン',   i1: '🔋', e2: 'ギガボルト',   i2: '💫' },
+    { n: 'コノハ',     icon: '🍃', el: 'くさ',   weak: 'ほのお', hp: 62, atk: 14, sp: 'かぜの刃',     area: 'meadow',  e1: 'ハヤテハ',     i1: '🌬️', e2: 'テンペスト',   i2: '🌪️' },
+    { n: 'ツボミん',   icon: '🌱', el: 'くさ',   weak: 'ほのお', hp: 70, atk: 12, sp: 'はなびら舞',   area: 'meadow',  e1: 'サクラ姫',     i1: '🌸', e2: 'ハナガミ',     i2: '🌺' },
+    { n: 'キノコん',   icon: '🍄', el: 'くさ',   weak: 'ほのお', hp: 76, atk: 12, sp: 'ほうし弾',     area: 'meadow',  e1: 'ドクダケ',     i1: '🪻', e2: 'オウゴンタケ', i2: '👑' },
+    { n: 'ミツブン',   icon: '🐝', el: 'くさ',   weak: 'ほのお', hp: 58, atk: 17, sp: 'ニードル連',   area: 'meadow',  e1: 'クイーンビー', i1: '🍯', e2: 'エンプレス',   i2: '✨' },
+    { n: 'パチリスン', icon: '🐿️', el: 'でんき', weak: 'くさ',   hp: 61, atk: 15, sp: 'スパーク尾',   area: 'meadow',  e1: 'ライリス',     i1: '⚡', e2: 'ゴッドリス',   i2: '🌟' },
+    { n: 'ピカボット', icon: '🤖', el: 'でんき', weak: 'くさ',   hp: 69, atk: 15, sp: 'コイル砲',     area: 'meadow',  e1: 'マグネギア',   i1: '⚙️', e2: 'オメガボルト', i2: '🛸' },
+    { n: 'ヒヨボルト', icon: '🐥', el: 'でんき', weak: 'くさ',   hp: 59, atk: 16, sp: 'いなずま羽',   area: 'meadow',  e1: 'サンダー鳥',   i1: '🦅', e2: 'ライコウ鳥',   i2: '🌩️' },
+    { n: 'モグでん',   icon: '🐹', el: 'でんき', weak: 'くさ',   hp: 66, atk: 14, sp: 'アース撃',     area: 'meadow',  e1: 'ボルトモグ',   i1: '🔌', e2: 'テラショック', i2: '💥' },
+    { n: 'ケロッピ',   icon: '🐸', el: 'みず',   weak: 'でんき', hp: 65, atk: 15, sp: 'みずでっぽう', area: 'lake',    e1: 'ガマ忍者',     i1: '🥷', e2: 'ゲッコウ王',   i2: '🌙' },
+    { n: 'カメックス', icon: '🐢', el: 'みず',   weak: 'でんき', hp: 82, atk: 13, sp: 'アクア甲羅',   area: 'lake',    e1: 'テツガメ',     i1: '🛡️', e2: 'タイダル亀',   i2: '🌊' },
+    { n: 'クラゲん',   icon: '🪼', el: 'みず',   weak: 'でんき', hp: 63, atk: 15, sp: 'しびれ触手',   area: 'lake',    e1: 'ルミナクラゲ', i1: '💠', e2: 'アビスクラゲ', i2: '🌌' },
+    { n: 'ラッコ丸',   icon: '🦦', el: 'みず',   weak: 'でんき', hp: 67, atk: 15, sp: 'シェル斬り',   area: 'lake',    e1: 'カイバ丸',     i1: '🐚', e2: 'ダイカイオウ', i2: '⚔️' },
+    { n: 'サメゾウ',   icon: '🦈', el: 'みず',   weak: 'でんき', hp: 71, atk: 17, sp: 'アクアバイト', area: 'lake',    e1: 'メガロドン',   i1: '🦷', e2: 'リヴァイア',   i2: '🐉' },
+    { n: 'ペンギン坊', icon: '🐧', el: 'みず',   weak: 'でんき', hp: 66, atk: 14, sp: 'バブル滑走',   area: 'lake',    e1: 'エンペラー',   i1: '❄️', e2: 'グレイシア王', i2: '🧊' },
+    { n: 'ヒノコ犬',   icon: '🦊', el: 'ほのお', weak: 'みず',   hp: 63, atk: 16, sp: 'きつね火',     area: 'volcano', e1: 'キュウビ火',   i1: '🔥', e2: 'アマテラス狐', i2: '☀️' },
+    { n: 'マグマ熊',   icon: '🐻', el: 'ほのお', weak: 'みず',   hp: 80, atk: 16, sp: '溶岩クロー',   area: 'volcano', e1: 'ボルケーノ熊', i1: '🌋', e2: 'ガイアベアー', i2: '🪨' },
+    { n: 'フレア竜',   icon: '🦎', el: 'ほのお', weak: 'みず',   hp: 68, atk: 17, sp: 'ドラゴ炎',     area: 'volcano', e1: 'ブレイズ竜',   i1: '🐲', e2: 'バハムート炎', i2: '🐉' },
+    { n: 'ヒバチ猫',   icon: '🐱', el: 'ほのお', weak: 'みず',   hp: 60, atk: 16, sp: 'フレイム爪',   area: 'volcano', e1: 'タイガー炎',   i1: '🐯', e2: 'インフェルノ', i2: '💢' },
+    { n: 'コゲ羊',     icon: '🐑', el: 'ほのお', weak: 'みず',   hp: 74, atk: 13, sp: 'もこもこ熱波', area: 'volcano', e1: 'ランプラム',   i1: '🏮', e2: 'ソーラー羊',   i2: '🌞' },
+    { n: 'フェニ坊',   icon: '🦜', el: 'ほのお', weak: 'みず',   hp: 65, atk: 18, sp: '転生の炎',     area: 'volcano', e1: 'フェニックス', i1: '🦅', e2: 'スザク神鳥',   i2: '✨' }
+  );
+
+  let curWild = null;
+  let wildMsg = '';
+  let wildBusy = false;
+
+  function pickWildByArea() {
+    const area = (sv && sv.pokeArea243) || 'meadow';
+    const areaPool = ROSTER.filter(function(m) { return m.area === area; });
+    const usePool = areaPool.length > 0 && Math.random() < 0.8 ? areaPool : ROSTER;
+    const b = usePool[Math.floor(Math.random() * usePool.length)];
+    curWild = { n: b.n, base: b.n, icon: b.icon, el: b.el, weak: b.weak, hp: b.hp, mhp: b.hp, atk: b.atk, sp: b.sp, e1: b.e1, i1: b.i1, e2: b.e2, i2: b.i2 };
+    wildMsg = 'やせいの ' + curWild.n + '（' + curWild.el + '）があらわれた！';
+    wildBusy = false;
+  }
+
+  function activePartyMon() {
+    if (!Array.isArray(sv.pokeParty239) || sv.pokeParty239.length === 0) {
+      sv.pokeParty239 = new Array({ n: 'ライガ', base: 'ライガ', icon: '⚡', el: 'でんき', hp: 80, mhp: 80, atk: 16, sp: 'ボルテージ', exp: 0, evo: 0 });
+    }
+    const idx = sv.pokeParty239.findIndex(function(m) { return m && m.hp > 0; });
+    return sv.pokeParty239[idx === -1 ? 0 : idx];
+  }
+
+  function addExpAndEvo(mon) {
+    mon.exp = (mon.exp || 0) + 1;
+    const stg = mon.evo || 0;
+    const spec = ROSTER.find(function(r) { return r.n === (mon.base || mon.n); });
+    const evoNames = spec ? new Array({ n: spec.e1, icon: spec.i1 }, { n: spec.e2, icon: spec.i2 }) : new Array({ n: 'ライオウ', icon: '🌩️' }, { n: 'ゼウスライガ', icon: '👑' });
+    if (stg < evoNames.length && mon.exp >= 3) {
+      mon.exp = 0;
+      mon.evo = stg + 1;
+      mon.base = mon.base || mon.n;
+      mon.n = evoNames[stg].n;
+      mon.icon = evoNames[stg].icon;
+      mon.mhp += 24;
+      mon.hp = mon.mhp;
+      mon.atk += 6;
+      return ' ✨' + mon.n + ' に進化した！';
+    }
+    return ' (EXP ' + mon.exp + '/3)';
+  }
+
+  function drawBattle252() {
+    const scr = document.getElementById('s-poke-238');
+    if (!scr) return;
+    if (!curWild) pickWildByArea();
+    const p = activePartyMon();
+    const pPct = Math.max(0, Math.round((p.hp / p.mhp) * 100));
+    const ePct = Math.max(0, Math.round((curWild.hp / curWild.mhp) * 100));
+    const rate = Math.min(95, Math.round(25 + (1 - curWild.hp / curWild.mhp) * 70));
+
+    scr.innerHTML =
+      '<div style="width:100%;max-width:440px;background:#0f172a;border:3px solid #fde047;border-radius:16px;padding:12px;color:#fff;box-shadow:0 6px 0 #000;">' +
+        '<div style="display:flex;justify-content:space-between;font-size:11px;color:#fde047;margin-bottom:6px;">' +
+          '<b>🐾 MONSTER POCKET (全24種)</b><span>捕獲: ' + Number(sv.pokeCaught238 || 0) + ' ｜ 手持ち: ' + sv.pokeParty239.length + '/6</span>' +
+        '</div>' +
+        '<div style="background:#1e293b;border-radius:10px;padding:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">' +
+          '<div style="text-align:left;"><div style="font-size:13px;font-weight:bold;">' + curWild.n + ' [' + curWild.el + ']</div>' +
+          '<div style="width:150px;height:8px;background:#0f172a;border-radius:4px;overflow:hidden;margin-top:4px;"><div style="width:' + ePct + '%;height:100%;background:#ef4444;"></div></div>' +
+          '<div style="font-size:10px;color:#cbd5e1;">HP ' + curWild.hp + '/' + curWild.mhp + '</div></div><div style="font-size:36px;">' + curWild.icon + '</div>' +
+        '</div>' +
+        '<div style="background:#1e293b;border-radius:10px;padding:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">' +
+          '<div style="font-size:34px;">' + p.icon + '</div>' +
+          '<div style="text-align:right;"><div style="font-size:13px;font-weight:bold;">' + p.n + ' [' + p.el + ']</div>' +
+          '<div style="width:150px;height:8px;background:#0f172a;border-radius:4px;overflow:hidden;margin-top:4px;margin-left:auto;"><div style="width:' + pPct + '%;height:100%;background:#4ade80;"></div></div>' +
+          '<div style="font-size:10px;color:#cbd5e1;">HP ' + p.hp + '/' + p.mhp + ' ｜ EXP ' + (p.exp || 0) + '/3</div></div>' +
+        '</div>' +
+        '<div style="min-height:34px;background:#020617;border:1.5px solid #475569;border-radius:8px;padding:6px 8px;font-size:11px;text-align:left;margin-bottom:8px;">' + wildMsg + '</div>' +
+        (wildBusy
+          ? '<button type="button" class="btn" style="width:100%;margin:0;padding:8px;background:#4ade80;color:#0f172a;" onclick="openPokeField240()">🗺️ フィールドへ戻る</button>'
+          : '<div style="display:flex;gap:5px;">' +
+              '<button type="button" class="btn" style="flex:1;margin:0;padding:7px 4px;font-size:11px;" onclick="pokeAct238(\'atk\')">たたかう</button>' +
+              '<button type="button" class="btn" style="flex:1;margin:0;padding:7px 4px;font-size:11px;background:#38bdf8;color:#0f172a;" onclick="pokeAct238(\'sp\')">' + p.sp + '</button>' +
+              '<button type="button" class="btn" style="flex:1;margin:0;padding:7px 4px;font-size:11px;background:#f472b6;color:#0f172a;" onclick="pokeAct238(\'ball\')">ボール(' + rate + '%)</button>' +
+              '<button type="button" class="btn" style="flex:1;margin:0;padding:7px 4px;font-size:11px;background:#94a3b8;color:#0f172a;" onclick="openPokeField240()">🏃 にげる</button>' +
+            '</div>') +
+      '</div>';
+  }
+
+  window.openPokeGame238 = function() {
+    pickWildByArea();
+    drawBattle252();
+    go('s-poke-238');
+  };
+
+  window.pokeAct238 = function(act) {
+    if (wildBusy || !curWild) return;
+    const p = activePartyMon();
+    if (act === 'ball') {
+      const rate = Math.min(95, Math.round(25 + (1 - curWild.hp / curWild.mhp) * 70));
+      if (Math.random() * 100 < rate) {
+        sv.pokeCaught238 = Number(sv.pokeCaught238 || 0) + 1;
+        const unit = { n: curWild.n, base: curWild.base, icon: curWild.icon, el: curWild.el, hp: curWild.mhp, mhp: curWild.mhp, atk: curWild.atk, sp: curWild.sp, exp: 0, evo: 0 };
+        if (sv.pokeParty239.length < 6) {
+          sv.pokeParty239.push(unit);
+          wildMsg = curWild.n + ' を捕まえた！' + addExpAndEvo(p);
+        } else {
+          if (!Array.isArray(sv.pokeBox244)) sv.pokeBox244 = new Array();
+          sv.pokeBox244.push(unit);
+          wildMsg = curWild.n + ' を捕まえてボックスへ送った！' + addExpAndEvo(p);
+        }
+        wildBusy = true;
+        if (typeof save === 'function') save();
+        drawBattle252();
+        return;
+      }
+      wildMsg = 'ボールから出た！ ';
+    } else {
+      const isSp = act === 'sp';
+      const mult = isSp ? (curWild.weak === p.el ? 1.5 : (curWild.el === p.el ? 0.7 : 1.25)) : 1.0;
+      const dmg = Math.max(4, Math.round((p.atk + Math.floor(Math.random() * 5)) * mult));
+      curWild.hp = Math.max(0, curWild.hp - dmg);
+      wildMsg = p.n + ' の ' + (isSp ? p.sp : 'たいあたり') + '！ ' + dmg + ' ダメージ！';
+      if (curWild.hp <= 0) {
+        wildMsg += ' 撃破！' + addExpAndEvo(p);
+        wildBusy = true;
+        if (typeof save === 'function') save();
+        drawBattle252();
+        return;
+      }
+    }
+    const eDmg = Math.max(3, curWild.atk + Math.floor(Math.random() * 4) - 2);
+    p.hp = Math.max(0, p.hp - eDmg);
+    wildMsg += ' / はんげき ' + eDmg + '！';
+    if (!sv.pokeParty239.some(function(m) { return m && m.hp > 0; })) {
+      sv.pokeParty239.forEach(function(m) { m.hp = m.mhp; });
+      wildMsg += ' 全滅…全回復した！';
+      wildBusy = true;
+    }
+    if (typeof save === 'function') save();
+    drawBattle252();
+  };
+
+  if (typeof window.setGameVersion === 'function') window.setGameVersion(newVer, 'NEW', logItems);
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) { return !(x && x.ver && x.ver.includes(newVer)); });
+  window.gameUpdateLogs.unshift({ ver: newVer + ' 🐾 MONSTER POCKET モンスター20体追加（全24種）', date: 'NEW', items: logItems });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
