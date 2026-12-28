@@ -37491,6 +37491,834 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV22_6_StageBeatSongsSpeedAndSound() {
+  const newVer = 'v22.6';
+  const logItems = [
+    '🎶【STAGE BEAT 楽曲選択＆自分の曲読込】内蔵3曲（NEON SKY / STARLIGHT DRIVE / MIDNIGHT ECHO）と端末の音声ファイル（mp3 / wav / m4a / ogg）再生に対応しました！',
+    '⚡【ノーツ落下速度変更を追加】ロビーでノーツ速度を 0.5x〜2.5x（0.1刻み）で調整でき、次回以降も自動保存されます！',
+    '🔊【打鍵SE＆ドラム・和音サウンドを追加】TAP / FLICK / HOLD の判定別SEと、キック・スネア・ハイハット入りのBGM演奏を追加しました！'
+  ];
+
+  if (!sv || typeof sv !== 'object') sv = {};
+  if (!sv.stageBeatSongBest225 || typeof sv.stageBeatSongBest225 !== 'object') {
+    sv.stageBeatSongBest225 = {};
+  }
+  if (typeof sv.stageBeatSpeed226 !== 'number' || !Number.isFinite(sv.stageBeatSpeed226)) {
+    sv.stageBeatSpeed226 = 1.0;
+  }
+  if (typeof sv.stageBeatSe226 !== 'boolean') {
+    sv.stageBeatSe226 = true;
+  }
+
+  const songList226 = [
+    {
+      id: 'neon_sky',
+      title: 'NEON SKY',
+      artist: 'SYNTH UNIT',
+      bpm: 120,
+      bars: 16,
+      col: '#38bdf8',
+      wave: 'triangle',
+      melody: [
+        523.25, 0, 659.25, 783.99, 659.25, 0, 587.33, 523.25,
+        440.0,  0, 523.25, 659.25, 587.33, 0, 493.88, 392.0
+      ],
+      bass: [130.81, 130.81, 174.61, 174.61, 110.0, 110.0, 196.0, 196.0]
+    },
+    {
+      id: 'starlight_drive',
+      title: 'STARLIGHT DRIVE',
+      artist: 'PULSE LINE',
+      bpm: 138,
+      bars: 20,
+      col: '#f472b6',
+      wave: 'sawtooth',
+      melody: [
+        587.33, 659.25, 783.99, 0, 880.0, 783.99, 659.25, 587.33,
+        659.25, 783.99, 987.77, 0, 880.0, 659.25, 587.33, 493.88
+      ],
+      bass: [146.83, 146.83, 196.0, 196.0, 164.81, 164.81, 220.0, 220.0]
+    },
+    {
+      id: 'midnight_echo',
+      title: 'MIDNIGHT ECHO',
+      artist: 'BLUE KEYS',
+      bpm: 104,
+      bars: 14,
+      col: '#4ade80',
+      wave: 'sine',
+      melody: [
+        440.0, 0, 523.25, 0, 659.25, 587.33, 523.25, 0,
+        392.0, 0, 493.88, 0, 587.33, 523.25, 440.0, 0
+      ],
+      bass: [110.0, 110.0, 130.81, 130.81, 98.0, 98.0, 146.83, 146.83]
+    }
+  ];
+
+  let selSongId226 = 'neon_sky';
+  let selDiff226 = 'NORMAL';
+  let customAudioUrl226 = '';
+  let customSongName226 = '';
+  let customBpm226 = 128;
+
+  const LANES = 6;
+  const LANE_KEYS = ['KeyS', 'KeyD', 'KeyF', 'KeyJ', 'KeyK', 'KeyL'];
+  const KEY_LABELS = ['S', 'D', 'F', 'J', 'K', 'L'];
+  const DIFF_SCALE = {
+    EASY:   { baseApproachMs: 1450, col: '#4ade80' },
+    NORMAL: { baseApproachMs: 1180, col: '#38bdf8' },
+    HARD:   { baseApproachMs: 940,  col: '#f472b6' }
+  };
+
+  let notes = [];
+  let running = false;
+  let rafId = null;
+  let audioCtx = null;
+  let noiseBuf = null;
+  let bgmEl = null;
+  let startTimeMs = 0;
+  let songEndMs = 0;
+  let lastStepPlayed = -1;
+  let score = 0;
+  let combo = 0;
+  let maxCombo = 0;
+  let life = 100;
+  let judgeCounts = { PERFECT: 0, GREAT: 0, GOOD: 0, BAD: 0, MISS: 0 };
+  let lastJudge = { text: '', col: '#fff', until: 0 };
+  let laneFlash =;
+  let laneHeld = [false, false, false, false, false, false];
+  const activeTouches = new Map();
+
+  function getActiveSong226() {
+    if (selSongId226 === 'custom' && customAudioUrl226) {
+      return {
+        id: 'custom',
+        title: customSongName226 || 'カスタム曲',
+        artist: 'LOCAL AUDIO',
+        bpm: customBpm226,
+        bars: 20,
+        col: '#fde047',
+        wave: 'triangle',
+        melody: [],
+        bass: [],
+        audioUrl: customAudioUrl226
+      };
+    }
+    return songList226.find(function(s) { return s.id === selSongId226; }) || songList226[0];
+  }
+
+  function getApproachMs226(diffKey) {
+    const dCfg = DIFF_SCALE[diffKey] || DIFF_SCALE.NORMAL;
+    const spd = Math.max(0.5, Math.min(2.5, Number(sv.stageBeatSpeed226) || 1.0));
+    return Math.round(dCfg.baseApproachMs / spd);
+  }
+
+  function ensureAudio226() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(function() {});
+    }
+    if (audioCtx && !noiseBuf) {
+      const len = Math.floor(audioCtx.sampleRate * 0.12);
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      noiseBuf = buf;
+    }
+  }
+
+  function tone226(freq, dur, wave, vol, slideTo) {
+    if (!audioCtx || !freq) return;
+    try {
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = wave || 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+      }
+      gain.gain.setValueAtTime(vol || 0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    } catch (e) {}
+  }
+
+  function noiseHit226(dur, filterFreq, vol) {
+    if (!audioCtx || !noiseBuf) return;
+    try {
+      const now = audioCtx.currentTime;
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuf;
+      const flt = audioCtx.createBiquadFilter();
+      flt.type = 'highpass';
+      flt.frequency.setValueAtTime(filterFreq, now);
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(flt);
+      flt.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(now);
+      src.stop(now + dur);
+    } catch (e) {}
+  }
+
+  function playHitSe226(judgeName, noteType) {
+    if (!sv.stageBeatSe226) return;
+    if (judgeName === 'PERFECT') {
+      if (noteType === 'flick') {
+        tone226(987.77, 0.09, 'triangle', 0.09, 1567.98);
+        noiseHit226(0.05, 3200, 0.05);
+      } else if (noteType === 'hold') {
+        tone226(880.0, 0.08, 'sine', 0.08, 1174.66);
+      } else {
+        tone226(1046.5, 0.07, 'triangle', 0.08);
+        tone226(1567.98, 0.06, 'sine', 0.05);
+      }
+    } else if (judgeName === 'GREAT') {
+      tone226(783.99, 0.06, 'triangle', 0.07);
+    } else if (judgeName === 'GOOD') {
+      tone226(587.33, 0.06, 'sine', 0.06);
+    } else if (judgeName === 'BAD') {
+      tone226(220.0, 0.08, 'sawtooth', 0.04, 155.0);
+    } else if (judgeName === 'EMPTY') {
+      noiseHit226(0.03, 2400, 0.025);
+    }
+  }
+
+  function stopLive226() {
+    running = false;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (bgmEl) {
+      try {
+        bgmEl.pause();
+        bgmEl.currentTime = 0;
+      } catch (e) {}
+      bgmEl = null;
+    }
+    activeTouches.clear();
+    laneHeld = [false, false, false, false, false, false];
+  }
+
+  function buildChart226(song, diffKey) {
+    const beatMs = 60000 / song.bpm;
+    const eighthMs = beatMs * 0.5;
+    const totalSteps = song.bars * 8;
+    const leadIn = 1700;
+    const list = [];
+
+    for (let st = 0; st < totalSteps; st++) {
+      const t = leadIn + st * eighthMs;
+      const mel = song.melody && song.melody.length > 0 ? song.melody[st % song.melody.length] : 1;
+      const isBeat = st % 2 === 0;
+      const lane = (st + Math.floor(st / 8) * 2) % LANES;
+
+      if (diffKey === 'EASY') {
+        if (isBeat && (mel > 0 || st % 4 === 0)) {
+          list.push({ lane: lane, time: t, endTime: t, type: st % 16 === 14 ? 'flick' : 'tap', state: 'wait', holdTick: 0 });
+        }
+      } else if (diffKey === 'NORMAL') {
+        if (isBeat) {
+          const isHold = st % 16 === 8;
+          list.push({
+            lane: lane,
+            time: t,
+            endTime: isHold ? t + beatMs : t,
+            type: isHold ? 'hold' : (st % 16 === 14 ? 'flick' : 'tap'),
+            state: 'wait',
+            holdTick: 0
+          });
+        } else if (mel > 0 && st % 4 === 3) {
+          list.push({ lane: (lane + 2) % LANES, time: t, endTime: t, type: 'tap', state: 'wait', holdTick: 0 });
+        }
+      } else {
+        if (mel > 0 || isBeat) {
+          const isHold = st % 16 === 8;
+          const isFlick = st % 8 === 7;
+          list.push({
+            lane: lane,
+            time: t,
+            endTime: isHold ? t + beatMs : t,
+            type: isHold ? 'hold' : (isFlick ? 'flick' : 'tap'),
+            state: 'wait',
+            holdTick: 0
+          });
+          if (st % 8 === 0) {
+            list.push({ lane: (lane + 3) % LANES, time: t, endTime: t, type: 'tap', state: 'wait', holdTick: 0 });
+          }
+        }
+      }
+    }
+
+    list.sort(function(a, b) { return a.time - b.time; });
+    songEndMs = leadIn + totalSteps * eighthMs + 1500;
+    return list;
+  }
+
+  function applyJudge226(name, col, pts, lifeDelta, keepCombo) {
+    judgeCounts[name] = (judgeCounts[name] || 0) + 1;
+    if (keepCombo) {
+      combo += 1;
+      if (combo > maxCombo) maxCombo = combo;
+    } else {
+      combo = 0;
+    }
+    score += Math.round(pts * (1 + Math.min(0.5, Math.floor(combo / 10) * 0.05)));
+    life = Math.max(0, Math.min(100, life + lifeDelta));
+    lastJudge = { text: name, col: col, until: performance.now() + 500 };
+  }
+
+  function pressLane226(lane) {
+    if (!running || lane < 0 || lane >= LANES) return;
+    laneFlash[lane] = 1;
+    laneHeld[lane] = true;
+    const nowSong = performance.now() - startTimeMs;
+    let best = null;
+    let bestAbs = 9999;
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.lane !== lane || n.state !== 'wait') continue;
+      const d = Math.abs(n.time - nowSong);
+      if (d <= 165 && d < bestAbs) {
+        best = n;
+        bestAbs = d;
+      }
+    }
+    if (!best) {
+      playHitSe226('EMPTY', 'tap');
+      return;
+    }
+    if (best.type === 'hold') {
+      best.state = 'holding';
+      best.holdTick = nowSong;
+    } else {
+      best.state = 'done';
+    }
+    if (bestAbs <= 55) {
+      applyJudge226('PERFECT', '#fde047', 300, 1.5, true);
+      playHitSe226('PERFECT', best.type);
+    } else if (bestAbs <= 98) {
+      applyJudge226('GREAT', '#f472b6', 210, 0.8, true);
+      playHitSe226('GREAT', best.type);
+    } else if (bestAbs <= 138) {
+      applyJudge226('GOOD', '#38bdf8', 110, 0, true);
+      playHitSe226('GOOD', best.type);
+    } else {
+      applyJudge226('BAD', '#94a3b8', 40, -4, false);
+      playHitSe226('BAD', best.type);
+    }
+  }
+
+  function releaseLane226(lane) {
+    if (lane < 0 || lane >= LANES) return;
+    laneHeld[lane] = false;
+    if (!running) return;
+    const nowSong = performance.now() - startTimeMs;
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.lane === lane && n.state === 'holding') {
+        n.state = 'done';
+        if (Math.abs(n.endTime - nowSong) <= 170 || nowSong >= n.endTime - 90) {
+          applyJudge226('PERFECT', '#4ade80', 250, 1.2, true);
+          playHitSe226('PERFECT', 'hold');
+        } else {
+          applyJudge226('GOOD', '#38bdf8', 90, -1, true);
+          playHitSe226('GOOD', 'hold');
+        }
+      }
+    }
+  }
+
+  function laneX226(laneFrac, prog, w) {
+    const topW = w * 0.34;
+    const botW = w * 0.96;
+    const span = topW + (botW - topW) * prog;
+    return (w - span) * 0.5 + span * (laneFrac / LANES);
+  }
+
+  function finishLive226(failed) {
+    const song = getActiveSong226();
+    stopLive226();
+    const recKey = song.id + '__' + selDiff226;
+    const prev = Number(sv.stageBeatSongBest225[recKey] || 0);
+    const isNew = score > prev;
+    if (isNew) {
+      sv.stageBeatSongBest225[recKey] = score;
+      if (typeof save === 'function') save();
+    }
+    const resEl = document.getElementById('sb221-result');
+    if (resEl) {
+      resEl.style.display = 'flex';
+      resEl.innerHTML =
+        '<div style="font-size:12px;color:#38bdf8;font-weight:bold;">' + song.title + ' (' + selDiff226 + ')</div>' +
+        '<div style="font-size:20px;font-weight:900;color:' + (failed ? '#f87171' : '#fde047') + ';margin-top:2px;">' +
+          (failed ? 'LIVE FAILED' : 'STAGE CLEAR!') +
+        '</div>' +
+        '<div style="font-size:15px;font-weight:bold;color:#fff;margin-top:4px;">SCORE: ' + score.toLocaleString() +
+          (isNew ? ' <span style="color:#4ade80;">NEW!</span>' : '') +
+        '</div>' +
+        '<div style="font-size:11px;color:#cbd5e1;margin-top:4px;">' +
+          'MAX COMBO: ' + maxCombo + ' ｜ P:' + judgeCounts.PERFECT + ' G:' + judgeCounts.GREAT +
+          ' GD:' + judgeCounts.GOOD + ' B:' + judgeCounts.BAD + ' M:' + judgeCounts.MISS +
+        '</div>' +
+        '<div style="display:flex;gap:8px;margin-top:10px;">' +
+          '<button type="button" class="btn" style="margin:0;padding:6px 16px;font-size:13px;" onclick="startStageBeat221(\'' + selDiff226 + '\')">もう一度</button>' +
+          '<button type="button" class="sm" style="margin:0;padding:6px 14px;" onclick="openStageBeatLobby224()">ロビーへ戻る</button>' +
+        '</div>';
+    }
+  }
+
+  function renderLive226() {
+    if (!running) return;
+    const cvs = document.getElementById('sb221-canvas');
+    if (!cvs) {
+      stopLive226();
+      return;
+    }
+    const g = cvs.getContext('2d');
+    const w = cvs.width;
+    const h = cvs.height;
+    const song = getActiveSong226();
+    const approachMs = getApproachMs226(selDiff226);
+    const nowSong = performance.now() - startTimeMs;
+    const eighthMs = (60000 / song.bpm) * 0.5;
+    const stepIdx = Math.floor((nowSong - 1700) / eighthMs);
+
+    if (stepIdx >= 0 && stepIdx !== lastStepPlayed && stepIdx < song.bars * 8) {
+      lastStepPlayed = stepIdx;
+      if (!song.audioUrl && song.melody.length > 0) {
+        const mf = song.melody[stepIdx % song.melody.length];
+        if (mf > 0) tone226(mf, eighthMs * 0.0009, song.wave, 0.055);
+        if (stepIdx % 2 === 0 && song.bass.length > 0) {
+          tone226(song.bass[Math.floor(stepIdx / 2) % song.bass.length], eighthMs * 0.0017, 'triangle', 0.055);
+        }
+        if (stepIdx % 4 === 0) {
+          tone226(135, 0.09, 'sine', 0.11, 42);
+        } else if (stepIdx % 4 === 2) {
+          noiseHit226(0.07, 1400, 0.05);
+        }
+        noiseHit226(0.03, 6200, stepIdx % 2 === 1 ? 0.025 : 0.015);
+      }
+    }
+
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.state === 'wait' && nowSong - n.time > 175) {
+        n.state = 'done';
+        applyJudge226('MISS', '#ef4444', 0, -8, false);
+      } else if (n.state === 'holding') {
+        if (!laneHeld[n.lane] && nowSong < n.endTime - 150) {
+          n.state = 'done';
+          applyJudge226('MISS', '#ef4444', 0, -5, false);
+        } else if (nowSong - n.holdTick >= 110) {
+          n.holdTick = nowSong;
+          score += 55;
+          combo += 1;
+          if (combo > maxCombo) maxCombo = combo;
+        }
+        if (nowSong >= n.endTime) {
+          n.state = 'done';
+          applyJudge226('PERFECT', '#4ade80', 220, 1.0, true);
+          playHitSe226('PERFECT', 'hold');
+        }
+      }
+    }
+
+    if (life <= 0) {
+      finishLive226(true);
+      return;
+    }
+    if (nowSong >= songEndMs) {
+      finishLive226(false);
+      return;
+    }
+
+    const bgGrad = g.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, '#0f172a');
+    bgGrad.addColorStop(0.55, '#1e1b4b');
+    bgGrad.addColorStop(1, '#090d16');
+    g.fillStyle = bgGrad;
+    g.fillRect(0, 0, w, h);
+
+    const topY = 44;
+    const judgeY = h - 54;
+
+    for (let l = 0; l < LANES; l++) {
+      const x0t = laneX226(l, 0, w);
+      const x1t = laneX226(l + 1, 0, w);
+      const x0b = laneX226(l, 1.12, w);
+      const x1b = laneX226(l + 1, 1.12, w);
+
+      g.beginPath();
+      g.moveTo(x0t, topY);
+      g.lineTo(x1t, topY);
+      g.lineTo(x1b, h);
+      g.lineTo(x0b, h);
+      g.closePath();
+      g.fillStyle = l % 2 === 0 ? 'rgba(15,23,42,0.78)' : 'rgba(30,41,59,0.72)';
+      g.fill();
+
+      if (laneFlash[l] > 0.02 || laneHeld[l]) {
+        g.fillStyle = 'rgba(56,189,248,' + Math.max(laneHeld[l] ? 0.25 : 0, laneFlash[l] * 0.38) + ')';
+        g.fill();
+        laneFlash[l] *= 0.84;
+      }
+
+      g.strokeStyle = 'rgba(148,163,184,0.35)';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(x0t, topY);
+      g.lineTo(x0b, h);
+      g.stroke();
+
+      const kx = (laneX226(l, 1, w) + laneX226(l + 1, 1, w)) * 0.5;
+      g.fillStyle = 'rgba(226,232,240,0.6)';
+      g.font = 'bold 12px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(KEY_LABELS[l], kx, h - 18);
+    }
+
+    g.strokeStyle = song.col;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(laneX226(0, 1, w), judgeY);
+    g.lineTo(laneX226(LANES, 1, w), judgeY);
+    g.stroke();
+
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.state === 'done') continue;
+      const headRaw = 1 - (n.time - nowSong) / approachMs;
+      const tailRaw = 1 - (n.endTime - nowSong) / approachMs;
+      if (tailRaw < -0.05 || headRaw > 1.18) continue;
+
+      if (n.type === 'hold' && n.endTime > n.time) {
+        const pHead = Math.max(0, Math.min(1, n.state === 'holding' ? 1 : headRaw));
+        const pTail = Math.max(0, Math.min(1, tailRaw));
+        const eHead = Math.pow(pHead, 1.55);
+        const eTail = Math.pow(pTail, 1.55);
+        const yh = topY + (judgeY - topY) * eHead;
+        const yt = topY + (judgeY - topY) * eTail;
+        g.beginPath();
+        g.moveTo(laneX226(n.lane + 0.16, eTail, w), yt);
+        g.lineTo(laneX226(n.lane + 0.84, eTail, w), yt);
+        g.lineTo(laneX226(n.lane + 0.84, eHead, w), yh);
+        g.lineTo(laneX226(n.lane + 0.16, eHead, w), yh);
+        g.closePath();
+        g.fillStyle = 'rgba(74,222,128,0.52)';
+        g.fill();
+      }
+
+      if (headRaw >= 0 && headRaw <= 1.15) {
+        const e = Math.pow(Math.max(0, headRaw), 1.55);
+        const y = topY + (judgeY - topY) * e;
+        const x0 = laneX226(n.lane + 0.08, e, w);
+        const x1 = laneX226(n.lane + 0.92, e, w);
+        const barH = 7 + e * 9;
+        g.fillStyle = n.type === 'flick' ? '#f472b6' : (n.type === 'hold' ? '#4ade80' : '#22d3ee');
+        g.fillRect(x0, y - barH * 0.5, x1 - x0, barH);
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 1.5;
+        g.strokeRect(x0, y - barH * 0.5, x1 - x0, barH);
+        if (n.type === 'flick') {
+          g.fillStyle = '#fde047';
+          g.font = 'bold 12px sans-serif';
+          g.textAlign = 'center';
+          g.fillText('▲', (x0 + x1) * 0.5, y - barH * 0.65);
+        }
+      }
+    }
+
+    g.fillStyle = '#e2e8f0';
+    g.font = 'bold 12px sans-serif';
+    g.textAlign = 'left';
+    g.fillText(song.title + '  ' + score.toLocaleString(), 12, 24);
+
+    g.fillStyle = '#1e293b';
+    g.fillRect(w - 134, 12, 120, 12);
+    g.fillStyle = life > 30 ? '#4ade80' : '#ef4444';
+    g.fillRect(w - 134, 12, 120 * (life / 100), 12);
+    g.strokeStyle = '#fff';
+    g.lineWidth = 1.5;
+    g.strokeRect(w - 134, 12, 120, 12);
+
+    if (combo > 1) {
+      g.fillStyle = '#fde047';
+      g.font = '900 32px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(String(combo), w * 0.5, 118);
+      g.font = 'bold 11px sans-serif';
+      g.fillStyle = '#e2e8f0';
+      g.fillText('COMBO', w * 0.5, 134);
+    }
+
+    if (performance.now() < lastJudge.until && lastJudge.text) {
+      g.fillStyle = lastJudge.col;
+      g.font = '900 22px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(lastJudge.text, w * 0.5, judgeY - 46);
+    }
+
+    rafId = requestAnimationFrame(renderLive226);
+  }
+
+  window.pickStageBeatSong226 = function(songId) {
+    selSongId226 = songId;
+    window.openStageBeatLobby224();
+  };
+
+  window.selectStageBeatDiff224 = function(dk) {
+    selDiff226 = dk;
+    window.openStageBeatLobby224();
+  };
+
+  window.adjustNoteSpeed226 = function(delta) {
+    const next = Math.round(((Number(sv.stageBeatSpeed226) || 1.0) + delta) * 10) / 10;
+    sv.stageBeatSpeed226 = Math.max(0.5, Math.min(2.5, next));
+    if (typeof save === 'function') save();
+    window.openStageBeatLobby224();
+  };
+  window.toggleStageBeatSe226 = function() {
+    sv.stageBeatSe226 = !sv.stageBeatSe226;
+    if (sv.stageBeatSe226) {
+      ensureAudio226();
+      playHitSe226('PERFECT', 'tap');
+    }
+    if (typeof save === 'function') save();
+    window.openStageBeatLobby224();
+  };
+
+  window.adjustCustomBpm226 = function(delta) {
+    customBpm226 = Math.max(70, Math.min(220, customBpm226 + delta));
+    window.openStageBeatLobby224();
+  };
+
+  window.loadCustomSongFile226 = function(input) {
+    const file = input && input.files && input.files.item(0);
+    if (!file) return;
+    if (customAudioUrl226) {
+      try { URL.revokeObjectURL(customAudioUrl226); } catch (e) {}
+    }
+    customAudioUrl226 = URL.createObjectURL(file);
+    customSongName226 = file.name.replace(/\.[^.]+$/, '');
+    selSongId226 = 'custom';
+    window.openStageBeatLobby224();
+  };
+
+  window.openStageBeatLobby224 = function() {
+    stopLive226();
+    let sbLobby = document.getElementById('s-proseka-lobby-224');
+    if (!sbLobby) {
+      sbLobby = document.createElement('div');
+      sbLobby.id = 's-proseka-lobby-224';
+      sbLobby.className = 'scr';
+      document.body.appendChild(sbLobby);
+    }
+    const curSong = getActiveSong226();
+    const spdStr = (Number(sv.stageBeatSpeed226) || 1.0).toFixed(1) + 'x';
+
+    const songRows = songList226.map(function(s) {
+      const act = s.id === selSongId226;
+      const best = Number(sv.stageBeatSongBest225[s.id + '__' + selDiff226] || 0).toLocaleString();
+      return (
+        '<button type="button" onclick="pickStageBeatSong226(\'' + s.id + '\')" ' +
+          'style="width:100%;padding:8px 10px;border-radius:10px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;' +
+          'background:' + (act ? 'rgba(56,189,248,0.22)' : '#0f172a') + ';border:2px solid ' + (act ? s.col : '#334155') + ';color:#fff;text-align:left;">' +
+          '<div>' +
+            '<div style="font-size:13px;font-weight:900;color:' + s.col + ';">' + s.title + '</div>' +
+            '<div style="font-size:10px;color:#cbd5e1;">' + s.artist + ' ｜ BPM ' + s.bpm + '</div>' +
+          '</div>' +
+          '<div style="font-size:10px;color:#fde047;text-align:right;">BEST<br><b>' + best + '</b></div>' +
+        '</button>'
+      );
+    }).join('');
+
+    const customRow = customAudioUrl226
+      ? '<button type="button" onclick="pickStageBeatSong226(\'custom\')" ' +
+          'style="width:100%;padding:8px 10px;border-radius:10px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;' +
+          'background:' + (selSongId226 === 'custom' ? 'rgba(253,224,71,0.2)' : '#0f172a') + ';border:2px solid ' + (selSongId226 === 'custom' ? '#fde047' : '#334155') + ';color:#fff;text-align:left;">' +
+          '<div>' +
+            '<div style="font-size:13px;font-weight:900;color:#fde047;">📂 ' + customSongName226 + '</div>' +
+            '<div style="font-size:10px;color:#cbd5e1;">LOCAL AUDIO ｜ BPM ' + customBpm226 + '</div>' +
+          '</div>' +
+          '<div style="font-size:10px;color:#4ade80;font-weight:bold;">選択</div>' +
+        '</button>'
+      : '';
+
+    const diffBtns = ['EASY', 'NORMAL', 'HARD'].map(function(dk) {
+      const act = dk === selDiff226;
+      const col = DIFF_SCALE[dk].col;
+      return (
+        '<button type="button" onclick="selectStageBeatDiff224(\'' + dk + '\')" ' +
+          'style="flex:1;padding:6px 4px;border-radius:9px;cursor:pointer;font-size:12px;font-weight:900;' +
+          'background:' + (act ? col : '#0f172a') + ';color:' + (act ? '#0f172a' : col) + ';border:2px solid ' + col + ';">' +
+          dk +
+        '</button>'
+      );
+    }).join('');
+
+    const bpmRow = selSongId226 === 'custom'
+      ? '<div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;">' +
+          '<button type="button" class="sm" style="margin:0;padding:4px 10px;" onclick="adjustCustomBpm226(-4)">BPM −</button>' +
+          '<span style="font-size:12px;font-weight:bold;color:#fde047;">BPM ' + customBpm226 + '</span>' +
+          '<button type="button" class="sm" style="margin:0;padding:4px 10px;" onclick="adjustCustomBpm226(4)">BPM ＋</button>' +
+        '</div>'
+      : '';
+
+    sbLobby.innerHTML =
+      '<div style="width:100%;max-width:440px;background:linear-gradient(160deg,#1e1b4b 0%,#0f172a 70%);border:3px solid #f472b6;border-radius:16px;padding:14px;text-align:center;box-shadow:0 6px 0 #000;">' +
+        '<h3 style="margin:0 0 8px 0;color:#fde047;font-size:19px;">🎵 STAGE BEAT ロビー</h3>' +
+        '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">' + songRows + customRow + '</div>' +
+        '<label class="sm" style="display:inline-block;margin:0 0 8px 0;padding:5px 12px;background:#1e293b;border:1.5px dashed #38bdf8;color:#38bdf8;cursor:pointer;">' +
+          '📂 自分の曲を読み込む (mp3 / wav / m4a / ogg)' +
+          '<input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg" style="display:none;" onchange="loadCustomSongFile226(this)">' +
+        '</label>' +
+        bpmRow +
+        '<div style="display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' +
+          '<button type="button" class="sm" style="margin:0;padding:4px 10px;" onclick="adjustNoteSpeed226(-0.1)">−</button>' +
+          '<span style="font-size:12px;font-weight:bold;color:#38bdf8;min-width:74px;">速度 ' + spdStr + '</span>' +
+          '<button type="button" class="sm" style="margin:0;padding:4px 10px;" onclick="adjustNoteSpeed226(0.1)">＋</button>' +
+          '<button type="button" class="sm" style="margin:0;padding:4px 10px;background:' + (sv.stageBeatSe226 ? '#4ade80' : '#475569') + ';color:#0f172a;font-weight:bold;" onclick="toggleStageBeatSe226()">🔊 SE: ' + (sv.stageBeatSe226 ? 'ON' : 'OFF') + '</button>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;margin-bottom:10px;">' + diffBtns + '</div>' +
+        '<button type="button" class="btn" style="margin:0;padding:9px 20px;font-size:14px;width:100%;" onclick="startStageBeat221(\'' + selDiff226 + '\')">▶ ' + curSong.title + '（' + selDiff226 + ' / ' + spdStr + '）開始</button>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:8px;">' +
+        '<button type="button" class="sm" style="margin:0;padding:6px 14px;" onclick="openGameMenuScreen220()">メニュー画面へ</button>' +
+        '<button type="button" class="sm" style="margin:0;padding:6px 14px;" onclick="go(\'s1\')">MINI BRAWLへ</button>' +
+      '</div>';
+
+    go('s-proseka-lobby-224');
+  };
+
+  window.startStageBeat221 = function(diffKey) {
+    stopLive226();
+    ensureAudio226();
+    if (DIFF_SCALE[diffKey]) selDiff226 = diffKey;
+    const song = getActiveSong226();
+    notes = buildChart226(song, selDiff226);
+    score = 0;
+    combo = 0;
+    maxCombo = 0;
+    life = 100;
+    judgeCounts = { PERFECT: 0, GREAT: 0, GOOD: 0, BAD: 0, MISS: 0 };
+    lastJudge = { text: '', col: '#fff', until: 0 };
+    lastStepPlayed = -1;
+    laneFlash =;
+
+    const rhythmScr = document.getElementById('s-proseka-221');
+    if (!rhythmScr) return;
+    rhythmScr.innerHTML =
+      '<div style="width:100%;max-width:460px;display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">' +
+        '<span style="font-size:12px;font-weight:900;color:#fde047;">🎵 ' + song.title + ' (' + selDiff226 + ' / ' + (Number(sv.stageBeatSpeed226) || 1.0).toFixed(1) + 'x)</span>' +
+        '<button type="button" class="sm" style="margin:0;padding:3px 10px;font-size:10px;" onclick="stopStageBeatAndBack221()">ロビーへ</button>' +
+      '</div>' +
+      '<div style="position:relative;width:100%;max-width:460px;">' +
+        '<canvas id="sb221-canvas" width="460" height="360" style="width:100%;height:auto;display:block;border-radius:12px;border:2px solid #38bdf8;touch-action:none;"></canvas>' +
+        '<div id="sb221-result" style="display:none;position:absolute;inset:0;background:rgba(15,23,42,0.9);border-radius:12px;flex-direction:column;align-items:center;justify-content:center;padding:12px;text-align:center;"></div>' +
+      '</div>' +
+      '<div style="font-size:10px;color:#cbd5e1;margin-top:4px;">操作：各レーンをタッチ（PCは S / D / F / J / K / L）</div>';
+
+    go('s-proseka-221');
+
+    const cvs = document.getElementById('sb221-canvas');
+    if (cvs) {
+      cvs.addEventListener('pointerdown', function(e) {
+        e.preventDefault();
+        ensureAudio226();
+        const rect = cvs.getBoundingClientRect();
+        const lane = Math.floor(Math.max(0, Math.min(0.999, (e.clientX - rect.left) / Math.max(1, rect.width))) * LANES);
+        activeTouches.set(e.pointerId, lane);
+        pressLane226(lane);
+      });
+      cvs.addEventListener('pointerup', function(e) {
+        if (activeTouches.has(e.pointerId)) {
+          const lane = activeTouches.get(e.pointerId);
+          activeTouches.delete(e.pointerId);
+          releaseLane226(lane);
+        }
+      });
+      cvs.addEventListener('pointercancel', function(e) {
+        if (activeTouches.has(e.pointerId)) {
+          const lane = activeTouches.get(e.pointerId);
+          activeTouches.delete(e.pointerId);
+          releaseLane226(lane);
+        }
+      });
+    }
+
+    if (!window._sb226KeyBound) {
+      window._sb226KeyBound = true;
+      window.addEventListener('keydown', function(e) {
+        if (!running || e.repeat) return;
+        const idx = LANE_KEYS.indexOf(e.code);
+        if (idx !== -1) {
+          e.preventDefault();
+          pressLane226(idx);
+        }
+      });
+      window.addEventListener('keyup', function(e) {
+        const idx = LANE_KEYS.indexOf(e.code);
+        if (idx !== -1) releaseLane226(idx);
+      });
+    }
+
+    startTimeMs = performance.now();
+    if (song.audioUrl) {
+      const a = new Audio(song.audioUrl);
+      a.volume = 0.85;
+      bgmEl = a;
+      setTimeout(function() {
+        if (running && bgmEl === a) {
+          a.play().catch(function() {});
+        }
+      }, 1700);
+    }
+    running = true;
+
+    rafId = requestAnimationFrame(renderLive226);
+  };
+
+  window.stopStageBeatAndBack221 = function() {
+    stopLive226();
+    window.openStageBeatLobby224();
+  };
+
+  const fixVer229 = 'v22.9';
+  const fixLogs229 = new Array(
+    '🛠️【STAGE BEAT 末尾ブロック修復】running = true 以降の閉じ処理と window.gameUpdateLogs の配列初期化を修正し、バージョンを v22.9 へ更新しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(fixVer229, 'BUGFIX', fixLogs229);
+  }
+  document.title = 'MINI BRAWL ' + fixVer229;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = fixVer229;
+  try { localStorage.setItem('mbAppVer', fixVer229); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(fixVer229));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: fixVer229 + ' 🛠️ STAGE BEAT 末尾ブロック・配列初期化修復',
+    date: 'NEW',
+    items: fixLogs229
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + fixVer229 + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
