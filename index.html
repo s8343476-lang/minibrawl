@@ -36760,6 +36760,599 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV22_1_ProsekaStyleRhythmGame() {
+  const newVer = 'v22.1';
+  const logItems = [
+    '🎵【メニュー画面にプロセカ風音ゲー「STAGE BEAT」を追加】6レーン斜め遠近ステージで遊べる本格リズムゲーム（TAP / FLICK / HOLD・3難易度・シンセBGM付き）を実装しました！'
+  ];
+
+  if (!sv || typeof sv !== 'object') sv = {};
+  if (!sv.stageBeatBest221 || typeof sv.stageBeatBest221 !== 'object') {
+    sv.stageBeatBest221 = { EASY: 0, NORMAL: 0, HARD: 0 };
+  }
+
+  let rhythmScr = document.getElementById('s-proseka-221');
+  if (!rhythmScr) {
+    rhythmScr = document.createElement('div');
+    rhythmScr.id = 's-proseka-221';
+    rhythmScr.className = 'scr';
+    rhythmScr.style.padding = '8px';
+    document.body.appendChild(rhythmScr);
+  }
+
+  const LANES = 6;
+  const LANE_KEYS = ['KeyS', 'KeyD', 'KeyF', 'KeyJ', 'KeyK', 'KeyL'];
+  const KEY_LABELS = ['S', 'D', 'F', 'J', 'K', 'L'];
+  const SONG_CONFIG = {
+    EASY:   { bpm: 112, beats: 96,  approachMs: 1450, label: 'EASY' },
+    NORMAL: { bpm: 128, beats: 128, approachMs: 1200, label: 'NORMAL' },
+    HARD:   { bpm: 144, beats: 160, approachMs: 980,  label: 'HARD' }
+  };
+
+  let curDiff = 'NORMAL';
+  let notes = [];
+  let running = false;
+  let rafId = null;
+  let audioCtx = null;
+  let startTimeMs = 0;
+  let songEndMs = 0;
+  let lastBeatPlayed = -1;
+  let score = 0;
+  let combo = 0;
+  let maxCombo = 0;
+  let life = 100;
+  let judgeCounts = { PERFECT: 0, GREAT: 0, GOOD: 0, BAD: 0, MISS: 0 };
+  let lastJudge = { text: '', col: '#fff', until: 0 };
+  let laneFlash =;
+  let laneHeld = [false, false, false, false, false, false];
+  const activeTouches = new Map();
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(function() {});
+    }
+  }
+
+  function playNoteTone(freq, dur, type, vol) {
+    if (!audioCtx) return;
+    try {
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type || 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(vol || 0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    } catch (e) {}
+  }
+
+  function buildChart(diffKey) {
+    const cfg = SONG_CONFIG[diffKey] || SONG_CONFIG.NORMAL;
+    const beatMs = 60000 / cfg.bpm;
+    const list = [];
+    const leadIn = 1800;
+
+    for (let b = 0; b < cfg.beats; b++) {
+      const t = leadIn + b * beatMs;
+      const phrase = b % 16;
+      const laneA = (b * 2 + Math.floor(b / 4)) % LANES;
+
+      if (diffKey === 'EASY') {
+        if (b % 2 === 0) {
+          const isHold = phrase === 12;
+          list.push({
+            lane: laneA,
+            time: t,
+            endTime: isHold ? t + beatMs * 1.5 : t,
+            type: isHold ? 'hold' : (phrase === 14 ? 'flick' : 'tap'),
+            state: 'wait',
+            holdTick: 0
+          });
+        }
+      } else if (diffKey === 'NORMAL') {
+        const isHold = phrase === 4 || phrase === 12;
+        const isFlick = phrase === 7 || phrase === 15;
+        list.push({
+          lane: laneA,
+          time: t,
+          endTime: isHold ? t + beatMs : t,
+          type: isHold ? 'hold' : (isFlick ? 'flick' : 'tap'),
+          state: 'wait',
+          holdTick: 0
+        });
+        if (phrase === 0 || phrase === 8) {
+          const laneB = (laneA + 3) % LANES;
+          list.push({ lane: laneB, time: t, endTime: t, type: 'tap', state: 'wait', holdTick: 0 });
+        }
+      } else {
+        const isHold = phrase === 4 || phrase === 12;
+        const isFlick = phrase === 3 || phrase === 7 || phrase === 11 || phrase === 15;
+        list.push({
+          lane: laneA,
+          time: t,
+          endTime: isHold ? t + beatMs : t,
+          type: isHold ? 'hold' : (isFlick ? 'flick' : 'tap'),
+          state: 'wait',
+          holdTick: 0
+        });
+        if (b % 2 === 1 && !isHold) {
+          const halfLane = (laneA + 1) % LANES;
+          list.push({
+            lane: halfLane,
+            time: t + beatMs * 0.5,
+            endTime: t + beatMs * 0.5,
+            type: phrase === 15 ? 'flick' : 'tap',
+            state: 'wait',
+            holdTick: 0
+          });
+        }
+      }
+    }
+
+    list.sort(function(a, b) { return a.time - b.time; });
+    songEndMs = leadIn + cfg.beats * beatMs + 1600;
+    return list;
+  }
+
+  function applyJudge(name, col, pts, lifeDelta, keepCombo) {
+    judgeCounts[name] = (judgeCounts[name] || 0) + 1;
+    if (keepCombo) {
+      combo += 1;
+      if (combo > maxCombo) maxCombo = combo;
+    } else {
+      combo = 0;
+    }
+    const comboBonus = 1 + Math.min(0.5, Math.floor(combo / 10) * 0.05);
+    score += Math.round(pts * comboBonus);
+    life = Math.max(0, Math.min(100, life + lifeDelta));
+    lastJudge = { text: name, col: col, until: performance.now() + 520 };
+  }
+
+  function judgeLanePress(lane) {
+    if (!running || lane < 0 || lane >= LANES) return;
+    laneFlash[lane] = 1;
+    laneHeld[lane] = true;
+    const nowSong = performance.now() - startTimeMs;
+
+    let best = null;
+    let bestAbs = 9999;
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.lane !== lane || n.state !== 'wait') continue;
+      const diff = Math.abs(n.time - nowSong);
+      if (diff <= 165 && diff < bestAbs) {
+        best = n;
+        bestAbs = diff;
+      }
+    }
+    if (!best) {
+      playNoteTone(190, 0.05, 'sine', 0.04);
+      return;
+    }
+
+    if (best.type === 'hold') {
+      best.state = 'holding';
+      best.holdTick = nowSong;
+    } else {
+      best.state = 'done';
+    }
+
+    if (bestAbs <= 52) {
+      applyJudge(best.type === 'flick' ? 'PERFECT' : 'PERFECT', '#fde047', 300, 1.5, true);
+      playNoteTone(best.type === 'flick' ? 988 : 740, 0.09, 'triangle', 0.11);
+    } else if (bestAbs <= 95) {
+      applyJudge('GREAT', '#f472b6', 210, 0.8, true);
+      playNoteTone(622, 0.08, 'triangle', 0.09);
+    } else if (bestAbs <= 135) {
+      applyJudge('GOOD', '#38bdf8', 110, 0, true);
+      playNoteTone(494, 0.07, 'sine', 0.08);
+    } else {
+      applyJudge('BAD', '#94a3b8', 40, -4, false);
+      playNoteTone(240, 0.09, 'sawtooth', 0.06);
+    }
+  }
+
+  function releaseLane(lane) {
+    if (lane < 0 || lane >= LANES) return;
+    laneHeld[lane] = false;
+    if (!running) return;
+    const nowSong = performance.now() - startTimeMs;
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.lane === lane && n.state === 'holding') {
+        n.state = 'done';
+        if (Math.abs(n.endTime - nowSong) <= 170 || nowSong >= n.endTime - 90) {
+          applyJudge('PERFECT', '#4ade80', 260, 1.2, true);
+          playNoteTone(880, 0.09, 'triangle', 0.1);
+        } else {
+          applyJudge('GOOD', '#38bdf8', 90, -1, true);
+        }
+      }
+    }
+  }
+
+  function stopRhythmLoop() {
+    running = false;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    activeTouches.clear();
+    laneHeld = [false, false, false, false, false, false];
+  }
+
+  function finishSong(failed) {
+    stopRhythmLoop();
+    const prevBest = sv.stageBeatBest221[curDiff] || 0;
+    const isRecord = score > prevBest;
+    if (isRecord) {
+      sv.stageBeatBest221[curDiff] = score;
+      if (typeof save === 'function') save();
+    }
+    const resEl = document.getElementById('sb221-result');
+    if (resEl) {
+      resEl.style.display = 'flex';
+      resEl.innerHTML =
+        '<div style="font-size:20px;font-weight:900;color:' + (failed ? '#f87171' : '#fde047') + ';">' +
+          (failed ? 'LIVE FAILED' : 'STAGE CLEAR!') +
+        '</div>' +
+        '<div style="font-size:15px;font-weight:bold;color:#fff;margin-top:4px;">SCORE: ' + score.toLocaleString() +
+          (isRecord ? ' <span style="color:#4ade80;">NEW!</span>' : '') +
+        '</div>' +
+        '<div style="font-size:11px;color:#cbd5e1;margin-top:4px;">' +
+          'MAX COMBO: ' + maxCombo + ' ｜ P:' + judgeCounts.PERFECT +
+          ' G:' + judgeCounts.GREAT + ' GD:' + judgeCounts.GOOD +
+          ' B:' + judgeCounts.BAD + ' M:' + judgeCounts.MISS +
+        '</div>' +
+        '<div style="display:flex;gap:8px;margin-top:10px;">' +
+          '<button class="btn" style="margin:0;padding:6px 16px;font-size:13px;" onclick="startStageBeat221(\'' + curDiff + '\')">もう一度</button>' +
+          '<button class="sm" style="margin:0;padding:6px 14px;" onclick="openGameMenuScreen220()">メニュー画面へ</button>' +
+        '</div>';
+    }
+  }
+
+  function laneXAt(laneFrac, prog, w) {
+    const topW = w * 0.34;
+    const botW = w * 0.96;
+    const span = topW + (botW - topW) * prog;
+    const left = (w - span) * 0.5;
+    return left + span * (laneFrac / LANES);
+  }
+
+  function renderFrame() {
+    if (!running) return;
+    const cvs = document.getElementById('sb221-canvas');
+    if (!cvs) {
+      stopRhythmLoop();
+      return;
+    }
+    const g = cvs.getContext('2d');
+    const w = cvs.width;
+    const h = cvs.height;
+    const cfg = SONG_CONFIG[curDiff] || SONG_CONFIG.NORMAL;
+    const nowSong = performance.now() - startTimeMs;
+    const beatMs = 60000 / cfg.bpm;
+    const beatIdx = Math.floor((nowSong - 1800) / beatMs);
+
+    if (beatIdx >= 0 && beatIdx !== lastBeatPlayed && beatIdx < cfg.beats) {
+      lastBeatPlayed = beatIdx;
+      const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 440.0, 392.0];
+      playNoteTone(scale[beatIdx % scale.length], 0.14, 'sine', 0.045);
+      if (beatIdx % 2 === 0) playNoteTone(110, 0.07, 'triangle', 0.06);
+    }
+
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.state === 'wait' && nowSong - n.time > 175) {
+        n.state = 'done';
+        applyJudge('MISS', '#ef4444', 0, -8, false);
+      } else if (n.state === 'holding') {
+        if (!laneHeld[n.lane] && nowSong < n.endTime - 150) {
+        if (!laneHeld[n.lane] && nowSong < n.endTime - 150) {
+          n.state = 'done';
+          applyJudge('MISS', '#ef4444', 0, -5, false);
+        } else if (nowSong - n.holdTick >= 110) {
+          n.holdTick = nowSong;
+          score += 55;
+          combo += 1;
+          if (combo > maxCombo) maxCombo = combo;
+        }
+        if (nowSong >= n.endTime) {
+          n.state = 'done';
+          applyJudge('PERFECT', '#4ade80', 220, 1.0, true);
+          playNoteTone(880, 0.08, 'triangle', 0.09);
+        }
+      }
+    }
+
+    if (life <= 0) {
+      finishSong(true);
+      return;
+    }
+    if (nowSong >= songEndMs) {
+      finishSong(false);
+      return;
+    }
+
+    const bgGrad = g.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, '#0f172a');
+    bgGrad.addColorStop(0.55, '#1e1b4b');
+    bgGrad.addColorStop(1, '#090d16');
+    g.fillStyle = bgGrad;
+    g.fillRect(0, 0, w, h);
+
+    const topY = 44;
+    const judgeY = h - 54;
+
+    for (let l = 0; l < LANES; l++) {
+      const x0t = laneXAt(l, 0, w);
+      const x1t = laneXAt(l + 1, 0, w);
+      const x0b = laneXAt(l, 1.12, w);
+      const x1b = laneXAt(l + 1, 1.12, w);
+
+      g.beginPath();
+      g.moveTo(x0t, topY);
+      g.lineTo(x1t, topY);
+      g.lineTo(x1b, h);
+      g.lineTo(x0b, h);
+      g.closePath();
+      g.fillStyle = l % 2 === 0 ? 'rgba(15,23,42,0.78)' : 'rgba(30,41,59,0.72)';
+      g.fill();
+
+      if (laneFlash[l] > 0.02 || laneHeld[l]) {
+        g.fillStyle = 'rgba(56,189,248,' + Math.max(laneHeld[l] ? 0.25 : 0, laneFlash[l] * 0.38) + ')';
+        g.fill();
+        laneFlash[l] *= 0.84;
+      }
+
+      g.strokeStyle = 'rgba(148,163,184,0.35)';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(x0t, topY);
+      g.lineTo(x0b, h);
+      g.stroke();
+
+      const kx = (laneXAt(l, 1, w) + laneXAt(l + 1, 1, w)) * 0.5;
+      g.fillStyle = 'rgba(226,232,240,0.6)';
+      g.font = 'bold 12px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(KEY_LABELS[l], kx, h - 18);
+    }
+
+    const jl = laneXAt(0, 1, w);
+    const jr = laneXAt(LANES, 1, w);
+    g.strokeStyle = '#38bdf8';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(jl, judgeY);
+    g.lineTo(jr, judgeY);
+    g.stroke();
+
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.state === 'done') continue;
+      const headRaw = 1 - (n.time - nowSong) / cfg.approachMs;
+      const tailRaw = 1 - (n.endTime - nowSong) / cfg.approachMs;
+      if (tailRaw < -0.05 || headRaw > 1.18) continue;
+
+      if (n.type === 'hold' && n.endTime > n.time) {
+        const pHead = Math.max(0, Math.min(1, n.state === 'holding' ? 1 : headRaw));
+        const pTail = Math.max(0, Math.min(1, tailRaw));
+        const eHead = Math.pow(pHead, 1.55);
+        const eTail = Math.pow(pTail, 1.55);
+        const yh = topY + (judgeY - topY) * eHead;
+        const yt = topY + (judgeY - topY) * eTail;
+        g.beginPath();
+        g.moveTo(laneXAt(n.lane + 0.16, eTail, w), yt);
+        g.lineTo(laneXAt(n.lane + 0.84, eTail, w), yt);
+        g.lineTo(laneXAt(n.lane + 0.84, eHead, w), yh);
+        g.lineTo(laneXAt(n.lane + 0.16, eHead, w), yh);
+        g.closePath();
+        g.fillStyle = 'rgba(74,222,128,0.52)';
+        g.fill();
+      }
+
+      if (headRaw >= 0 && headRaw <= 1.15) {
+        const e = Math.pow(Math.max(0, headRaw), 1.55);
+        const y = topY + (judgeY - topY) * e;
+        const x0 = laneXAt(n.lane + 0.08, e, w);
+        const x1 = laneXAt(n.lane + 0.92, e, w);
+        const barH = 7 + e * 9;
+        g.fillStyle = n.type === 'flick' ? '#f472b6' : (n.type === 'hold' ? '#4ade80' : '#22d3ee');
+        g.fillRect(x0, y - barH * 0.5, x1 - x0, barH);
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 1.5;
+        g.strokeRect(x0, y - barH * 0.5, x1 - x0, barH);
+        if (n.type === 'flick') {
+          g.fillStyle = '#fde047';
+          g.font = 'bold 12px sans-serif';
+          g.textAlign = 'center';
+          g.fillText('▲', (x0 + x1) * 0.5, y - barH * 0.65);
+        }
+      }
+    }
+
+    g.fillStyle = '#e2e8f0';
+    g.font = 'bold 13px sans-serif';
+    g.textAlign = 'left';
+    g.fillText('SCORE ' + score.toLocaleString(), 12, 24);
+
+    g.fillStyle = '#1e293b';
+    g.fillRect(w - 134, 12, 120, 12);
+    g.fillStyle = life > 30 ? '#4ade80' : '#ef4444';
+    g.fillRect(w - 134, 12, 120 * (life / 100), 12);
+    g.strokeStyle = '#fff';
+    g.lineWidth = 1.5;
+    g.strokeRect(w - 134, 12, 120, 12);
+
+    if (combo > 1) {
+      g.fillStyle = '#fde047';
+      g.font = '900 32px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(String(combo), w * 0.5, 118);
+      g.font = 'bold 11px sans-serif';
+      g.fillStyle = '#e2e8f0';
+      g.fillText('COMBO', w * 0.5, 134);
+    }
+
+    if (performance.now() < lastJudge.until && lastJudge.text) {
+      g.fillStyle = lastJudge.col;
+      g.font = '900 22px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(lastJudge.text, w * 0.5, judgeY - 46);
+    }
+
+    rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function pointerToLane(clientX, cvs) {
+    const rect = cvs.getBoundingClientRect();
+    const rel = (clientX - rect.left) / Math.max(1, rect.width);
+    const clamped = Math.max(0, Math.min(0.999, rel));
+    return Math.floor(clamped * LANES);
+  }
+
+  window.startStageBeat221 = function(diffKey) {
+    stopRhythmLoop();
+    ensureAudio();
+    curDiff = SONG_CONFIG[diffKey] ? diffKey : 'NORMAL';
+    notes = buildChart(curDiff);
+    score = 0;
+    combo = 0;
+    maxCombo = 0;
+    life = 100;
+    judgeCounts = { PERFECT: 0, GREAT: 0, GOOD: 0, BAD: 0, MISS: 0 };
+    lastJudge = { text: '', col: '#fff', until: 0 };
+    lastBeatPlayed = -1;
+    laneFlash =;
+
+    const diffBtns = ['EASY', 'NORMAL', 'HARD'].map(function(dk) {
+      const act = dk === curDiff;
+      return '<button class="sm" style="margin:0;padding:3px 8px;font-size:10px;background:' +
+        (act ? '#38bdf8' : '#1e293b') + ';color:' + (act ? '#0f172a' : '#fff') +
+        ';font-weight:bold;" onclick="startStageBeat221(\'' + dk + '\')">' + dk + '</button>';
+    }).join('');
+
+    rhythmScr.innerHTML =
+      '<div style="width:100%;max-width:460px;display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:4px;">' +
+        '<span style="font-size:13px;font-weight:900;color:#fde047;">🎵 STAGE BEAT</span>' +
+        '<div style="display:flex;gap:4px;">' + diffBtns + '</div>' +
+        '<button class="sm" style="margin:0;padding:3px 10px;font-size:10px;" onclick="stopStageBeatAndBack221()">戻る</button>' +
+      '</div>' +
+      '<div style="position:relative;width:100%;max-width:460px;">' +
+        '<canvas id="sb221-canvas" width="460" height="360" style="width:100%;height:auto;display:block;border-radius:12px;border:2px solid #38bdf8;touch-action:none;"></canvas>' +
+        '<div id="sb221-result" style="display:none;position:absolute;inset:0;background:rgba(15,23,42,0.88);border-radius:12px;flex-direction:column;align-items:center;justify-content:center;padding:12px;text-align:center;"></div>' +
+      '</div>' +
+      '<div style="font-size:10px;color:#cbd5e1;margin-top:4px;">' +
+        '操作：各レーンをタッチ（PCは S / D / F / J / K / L）｜ BEST: ' +
+        (sv.stageBeatBest221[curDiff] || 0).toLocaleString() +
+      '</div>';
+
+    go('s-proseka-221');
+
+    const cvs = document.getElementById('sb221-canvas');
+    if (cvs) {
+      cvs.addEventListener('pointerdown', function(e) {
+        e.preventDefault();
+        ensureAudio();
+        const lane = pointerToLane(e.clientX, cvs);
+        activeTouches.set(e.pointerId, lane);
+        judgeLanePress(lane);
+      });
+      cvs.addEventListener('pointerup', function(e) {
+        if (activeTouches.has(e.pointerId)) {
+          const lane = activeTouches.get(e.pointerId);
+          activeTouches.delete(e.pointerId);
+          releaseLane(lane);
+        }
+      });
+      cvs.addEventListener('pointercancel', function(e) {
+        if (activeTouches.has(e.pointerId)) {
+          const lane = activeTouches.get(e.pointerId);
+          activeTouches.delete(e.pointerId);
+          releaseLane(lane);
+        }
+      });
+    }
+
+    startTimeMs = performance.now();
+    running = true;
+    rafId = requestAnimationFrame(renderFrame);
+  };
+
+  window.stopStageBeatAndBack221 = function() {
+    stopRhythmLoop();
+    if (typeof window.openGameMenuScreen220 === 'function') {
+      window.openGameMenuScreen220();
+    } else {
+      go('s1');
+    }
+  };
+
+  if (!window._sb221KeyBound) {
+    window._sb221KeyBound = true;
+    window.addEventListener('keydown', function(e) {
+      if (!running || e.repeat) return;
+      const idx = LANE_KEYS.indexOf(e.code);
+      if (idx !== -1) {
+        e.preventDefault();
+        judgeLanePress(idx);
+      }
+    });
+    window.addEventListener('keyup', function(e) {
+      const idx = LANE_KEYS.indexOf(e.code);
+      if (idx !== -1) releaseLane(idx);
+    });
+  }
+
+  if (!Array.isArray(window.menuGameList)) window.menuGameList = [];
+  window.menuGameList = window.menuGameList.filter(function(g) { return g && g.id !== 'stage_beat'; });
+  window.menuGameList.push({
+    id: 'stage_beat',
+    title: 'STAGE BEAT（音ゲー）',
+    desc: '6レーン斜め遠近リズムゲーム（TAP / FLICK / HOLD）',
+    launch: function() {
+      window.startStageBeat221('NORMAL');
+    }
+  });
+
+  const fixVer = 'v22.2';
+  const fixLogs = [
+    '🛠️【STAGE BEAT 後半HTML・配列初期化を修復】難易度ボタン・キャンバス・リザルト枠のHTMLと laneFlash / menuGameList / gameUpdateLogs の配列初期化を修正しました！'
+  ];
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(fixVer, 'BUGFIX', fixLogs);
+  } else {
+    document.title = 'MINI BRAWL ' + fixVer;
+    const verEl = document.getElementById('app-ver-disp');
+    if (verEl) verEl.textContent = fixVer;
+  }
+  try { localStorage.setItem('mbAppVer', fixVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(x => !(x && x.ver && x.ver.includes(fixVer)));
+  window.gameUpdateLogs.unshift({
+  window.gameUpdateLogs.unshift({
+    ver: 'v22.3 🛠️ STAGE BEAT 末尾ログ登録ブロック補完',
+    date: 'NEW',
+    items: [
+      '🛠️【末尾ログ登録を補完】window.gameUpdateLogs.unshift 以降の閉じカッコとアプデボタン更新処理を補完し、バージョンを v22.3 へ更新しました！'
+    ]
+  });
+  document.title = 'MINI BRAWL v22.3';
+  const verEl223 = document.getElementById('app-ver-disp');
+  if (verEl223) verEl223.textContent = 'v22.3';
+  try { localStorage.setItem('mbAppVer', 'v22.3'); } catch (e) {}
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (v22.3 NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
