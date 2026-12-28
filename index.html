@@ -42465,6 +42465,29 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV25_4_StopLegacyGridOverwrite() {
+  const newVer = 'v25.4';
+  const logItems = [
+    '🛠️【PC移動時に旧グリッド画面へ戻る不具合を修正】ブロスタ式キャンバス表示中に矢印・WASDを押しても旧 pokeStep240 で上書きされないよう修正しました！'
+  ];
+
+  const origStep = window.pokeStep240;
+  window.pokeStep240 = function(dx, dy) {
+    if (document.getElementById('poke-brawl-cvs-250')) return;
+    if (typeof origStep === 'function') return origStep(dx, dy);
+  };
+
+  if (typeof window.setGameVersion === 'function') window.setGameVersion(newVer, 'BUGFIX', logItems);
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = [];
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) { return !(x && x.ver && x.ver.includes(newVer)); });
+  window.gameUpdateLogs.unshift({ ver: newVer + ' 🛠️ PC移動時に旧グリッド画面へ戻る不具合修正', date: 'NEW', items: logItems });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
