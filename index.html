@@ -44510,6 +44510,207 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV27_0_FeatherFromOriginalAimLine() {
+  const newVer = 'v27.0';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  const origMoveTo = ctx.moveTo.bind(ctx);
+  const origLineTo = ctx.lineTo.bind(ctx);
+  const origStroke = ctx.stroke.bind(ctx);
+
+  let inDrw270 = false;
+  let capX = null;
+  let capY = null;
+  let endX = null;
+  let endY = null;
+  let maxLen = 0;
+
+  // 元のエイム線から実測した角度・長さを保持し、発射時の弾道にもそのまま使う
+  window._lastOrigAim270 = null;
+
+  function buildFeatherOffsets270(gunCount) {
+    const offsets = new Array(0);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      offsets.push(side * tier * 0.085);
+    }
+    return offsets;
+  }
+
+  ctx.moveTo = function(x, y) {
+    if (inDrw270 && play && !over && pl && !pl.dead) {
+      capX = x;
+      capY = y;
+      endX = null;
+      endY = null;
+      maxLen = 0;
+    }
+    return origMoveTo(x, y);
+  };
+
+  ctx.lineTo = function(x, y) {
+    if (inDrw270 && capX !== null && capY !== null) {
+      const d = Math.hypot(x - capX, y - capY);
+      if (d > maxLen) {
+        maxLen = d;
+        endX = x;
+        endY = y;
+      }
+    }
+    return origLineTo(x, y);
+  };
+
+  ctx.stroke = function() {
+    const aiming = Boolean(play && !over && pl && !pl.dead && ms && (ms.aim || (pl.k === 'amb' && ms.hold)));
+    const isFromPl = aiming && capX !== null && endX !== null && Math.hypot(capX - pl.x, capY - pl.y) < 6 && maxLen >= 60;
+
+    const sx = capX;
+    const sy = capY;
+    const ex = endX;
+    const ey = endY;
+    const len = maxLen;
+    capX = null;
+    capY = null;
+    endX = null;
+    endY = null;
+    maxLen = 0;
+
+    if (isFromPl) {
+      // v26.9 が後から描いていた白い別計算ライン(lineWidth === 3)は二重になるためスキップ
+      if (ctx.lineWidth === 3) {
+        return;
+      }
+
+      const baseAng = Math.atan2(ey - sy, ex - sx);
+      window._lastOrigAim270 = { ang: baseAng, len: len };
+
+      // 元のエイム線をそのまま真ん中の軸として描画
+      origStroke();
+
+      // 元のエイム線の上から左右へ少しずつ羽のように枝を生やす
+      if (pl.k === charKey && !window._aimCanceled187) {
+        const g = Math.max(0, Math.floor(pl._memberGauge256 || 0));
+        const gunCount = 1 + Math.floor(g / 2);
+        const offsets = buildFeatherOffsets270(gunCount);
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 1; i < offsets.length; i++) {
+          const off = offsets.at(i);
+          const tier = Math.ceil(i / 2);
+          const ang = baseAng + off;
+          const rootDist = Math.min(len * 0.45, 26 + (tier - 1) * 24);
+          const rx = sx + Math.cos(baseAng) * rootDist;
+          const ry = sy + Math.sin(baseAng) * rootDist;
+          const fx = sx + Math.cos(ang) * len;
+          const fy = sy + Math.sin(ang) * len;
+
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+          ctx.lineWidth = Math.max(1.8, 2.8 - tier * 0.25);
+          ctx.beginPath();
+          origMoveTo(rx, ry);
+          origLineTo(fx, fy);
+          origStroke();
+        }
+        ctx.restore();
+      }
+      return;
+    }
+
+    return origStroke();
+  };
+
+  if (typeof drw === 'function') {
+    const _prevDrw270 = drw;
+    drw = function() {
+      inDrw270 = true;
+      capX = null;
+      capY = null;
+      endX = null;
+      endY = null;
+      maxLen = 0;
+      try {
+        _prevDrw270();
+      } finally {
+        inDrw270 = false;
+      }
+    };
+  }
+
+  // 発射される弾も「元のエイム線」の実測角度・長さをそのまま使って各ライン上を通す
+  if (typeof sht === 'function') {
+    const _prevSht270 = sht;
+    let inLock270 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || inLock270 || sh.k !== charKey) {
+        return _prevSht270(sh, tx, ty, isU);
+      }
+      inLock270 = true;
+      try {
+        const saved = sh.isP ? window._lastOrigAim270 : null;
+        const baseAng = saved ? saved.ang : Math.atan2(ty - sh.y, tx - sh.x);
+        const range = saved ? saved.len : ((sh.c && sh.c.rng) ? sh.c.rng : 380);
+        const g = Math.max(0, Math.floor(sh._memberGauge256 || 0));
+        const gunCount = 1 + Math.floor(g / 2);
+        const shotDmg = 12 + g * 6;
+        const offsets = buildFeatherOffsets270(gunCount);
+        const beforeLen = Array.isArray(bl) ? bl.length : 0;
+
+        _prevSht270(sh, sh.x + Math.cos(baseAng) * range, sh.y + Math.sin(baseAng) * range, false);
+        if (!Array.isArray(bl) || bl.length <= beforeLen) return;
+
+        const seed = bl.at(beforeLen);
+        const spd = Math.max(12, Math.hypot(seed.vx || 0, seed.vy || 0));
+        bl.splice(beforeLen + 1, bl.length - (beforeLen + 1));
+
+        for (let i = 0; i < offsets.length; i++) {
+          const ang = baseAng + offsets.at(i);
+          const tier = i === 0 ? 0 : Math.ceil(i / 2);
+          const rootDist = tier === 0 ? 0 : Math.min(range * 0.45, 26 + (tier - 1) * 24);
+          const startX = sh.x + Math.cos(baseAng) * rootDist;
+          const startY = sh.y + Math.sin(baseAng) * rootDist;
+          const b = i === 0 ? seed : Object.assign({}, seed);
+          b.x = startX;
+          b.y = startY;
+          b.vx = Math.cos(ang) * spd;
+          b.vy = Math.sin(ang) * spd;
+          b._originX267 = sh.x;
+          b._originY267 = sh.y;
+          b._maxRange267 = range;
+          if (typeof b.d === 'number') b.d = shotDmg;
+          if (typeof b.dmg === 'number') b.dmg = shotDmg;
+          if (i > 0) bl.push(b);
+        }
+      } finally {
+        inLock270 = false;
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🪶【元のエイム線から羽ライン生成＆弾道一致】後付けの別軸線を廃止し、本体が元々描いているエイム線を軸にして左右へ少しずつ羽を生やし、全弾がその元の線と各羽の付け根から正確に通るよう調整しました（隠しキャラあいことば：' + maskedCode + '）。'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🪶 元のエイム線から羽ライン生成＆弾道一致（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
