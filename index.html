@@ -44130,6 +44130,189 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV26_7_FixFeatherFlipAndAlpha() {
+  const newVer = 'v26.7';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  function getFeatherOffsets267(gunCount) {
+    const offsets = new Array(0);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      offsets.push(side * tier * 0.085);
+    }
+    return offsets;
+  }
+
+  // 移動しても自キャラが追い越して 180° 反転しないよう、ボタン中心からの相対ドラッグ角を保持
+  let dragTid267 = null;
+  let dragOriginX267 = 0;
+  let dragOriginY267 = 0;
+  let stableDragAng267 = null;
+
+  const atkBtn267 = document.getElementById('ba');
+  if (atkBtn267 && !atkBtn267.dataset.v267DragBound) {
+    atkBtn267.dataset.v267DragBound = '1';
+    atkBtn267.addEventListener('touchstart', function(e) {
+      const t = e.changedTouches && e.changedTouches.item(0);
+      if (!t) return;
+      const rect = atkBtn267.getBoundingClientRect();
+      dragTid267 = t.identifier;
+      dragOriginX267 = rect.left + rect.width * 0.5;
+      dragOriginY267 = rect.top + rect.height * 0.5;
+      stableDragAng267 = null;
+    }, { capture: true, passive: true });
+
+    window.addEventListener('touchmove', function(e) {
+      if (dragTid267 === null || !e.changedTouches) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches.item(i);
+        if (!t || t.identifier !== dragTid267) continue;
+        const dx = t.clientX - dragOriginX267;
+        const dy = t.clientY - dragOriginY267;
+        if (Math.hypot(dx, dy) >= 10) {
+          stableDragAng267 = Math.atan2(dy, dx);
+        }
+      }
+    }, { capture: true, passive: true });
+
+    function clearDrag267(e) {
+      if (dragTid267 === null || !e.changedTouches) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches.item(i);
+        if (t && t.identifier === dragTid267) {
+          dragTid267 = null;
+        }
+      }
+    }
+    window.addEventListener('touchend', clearDrag267, { capture: true, passive: true });
+    window.addEventListener('touchcancel', clearDrag267, { capture: true, passive: true });
+  }
+
+  function resolveStableAngle267(u, fallbackTx, fallbackTy) {
+    if (u && u.isP && typeof stableDragAng267 === 'number' && Number.isFinite(stableDragAng267)) {
+      return stableDragAng267;
+    }
+    if (typeof fallbackTx === 'number' && typeof fallbackTy === 'number') {
+      return Math.atan2(fallbackTy - u.y, fallbackTx - u.x);
+    }
+    if (typeof ms === 'object' && ms && typeof ms.x === 'number' && typeof ms.y === 'number') {
+      return Math.atan2(ms.y - u.y, ms.x - u.x);
+    }
+    return u && typeof u.ang === 'number' ? u.ang : 0;
+  }
+
+  // v26.6 が描いていた濃い羽ライン(0.72)をスキップし、反転しない半透明(0.34)の羽ラインを描画
+  const origStroke267 = ctx.stroke.bind(ctx);
+  let insideDrw267 = false;
+  ctx.stroke = function() {
+    if (insideDrw267 && ctx.strokeStyle === 'rgba(56, 189, 248, 0.72)') {
+      return;
+    }
+    return origStroke267();
+  };
+
+  if (typeof drw === 'function') {
+    const _prevDrw267 = drw;
+    drw = function() {
+      insideDrw267 = true;
+      try {
+        _prevDrw267();
+      } finally {
+        insideDrw267 = false;
+      }
+      if (!play || over || !pl || pl.dead) return;
+      if (pl.k !== charKey || window._aimCanceled187) return;
+      if (!ms || !ms.aim) return;
+
+      const g = Math.max(0, Math.floor(pl._memberGauge256 || 0));
+      const gunCount = 1 + Math.floor(g / 2);
+      if (gunCount <= 1) return;
+
+      const baseAng = resolveStableAngle267(pl);
+      const len = (pl.c && pl.c.rng) ? pl.c.rng : 380;
+      const offsets = getFeatherOffsets267(gunCount);
+
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+      ctx.lineCap = 'round';
+      for (let i = 1; i < offsets.length; i++) {
+        const tier = Math.ceil(i / 2);
+        const ang = baseAng + offsets.at(i);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+        ctx.lineWidth = Math.max(1.6, 2.6 - tier * 0.2);
+        ctx.beginPath();
+        ctx.moveTo(pl.x, pl.y);
+        ctx.lineTo(pl.x + Math.cos(ang) * len, pl.y + Math.sin(ang) * len);
+        origStroke267();
+      }
+      ctx.restore();
+    };
+  }
+
+  // 発射される弾の向きも同じ相対角に揃え、移動中でも逆方向へ撃たないように修正
+  if (typeof sht === 'function') {
+    const _prevSht267 = sht;
+    let inLock267 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || inLock267 || sh.k !== charKey) {
+        return _prevSht267(sh, tx, ty, isU);
+      }
+      inLock267 = true;
+      try {
+        const baseAng = resolveStableAngle267(sh, tx, ty);
+        const range = (sh.c && sh.c.rng) ? sh.c.rng : 380;
+        const g = Math.max(0, Math.floor(sh._memberGauge256 || 0));
+        const gunCount = 1 + Math.floor(g / 2);
+        const shotDmg = 12 + g * 6;
+        const offsets = getFeatherOffsets267(gunCount);
+        const beforeLen = Array.isArray(bl) ? bl.length : 0;
+
+        _prevSht267(sh, sh.x + Math.cos(baseAng) * range, sh.y + Math.sin(baseAng) * range, false);
+        if (!Array.isArray(bl) || bl.length <= beforeLen) return;
+
+        const seed = bl.at(beforeLen);
+        const spd = Math.max(12, Math.hypot(seed.vx || 0, seed.vy || 0));
+        bl.splice(beforeLen + 1, bl.length - (beforeLen + 1));
+
+        for (let i = 0; i < offsets.length; i++) {
+          const ang = baseAng + offsets.at(i);
+          const b = i === 0 ? seed : Object.assign({}, seed);
+          b.vx = Math.cos(ang) * spd;
+          b.vy = Math.sin(ang) * spd;
+          if (typeof b.d === 'number') b.d = shotDmg;
+          if (typeof b.dmg === 'number') b.dmg = shotDmg;
+          if (i > 0) bl.push(b);
+        }
+      } finally {
+        inLock267 = false;
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🪶【羽エイム線の反転防止＆半透明化】移動し続けても羽ラインと弾が逆向きにならないよう相対方向で保持し、隠しキャラ「部長」（あいことば ' + maskedCode + '）の羽ラインを半透明に見やすく調整しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🪶 羽エイム線反転防止＆半透明化（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
