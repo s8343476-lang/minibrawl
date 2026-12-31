@@ -44711,6 +44711,137 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV27_1_FixFeatherSpawnOrigin() {
+  const newVer = 'v27.1';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  function buildFeatherOffsets271(gunCount) {
+    const offsets = new Array(0);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      offsets.push(side * tier * 0.085);
+    }
+    return offsets;
+  }
+
+  // 元のエイム線から拾った角度が異常値（別UIの線など）のときは照準座標へフォールバック
+  function getSafeCenterAngle271(u, tx, ty) {
+    if (u && u.isP && window._lastOrigAim270 && typeof window._lastOrigAim270.ang === 'number' && Number.isFinite(window._lastOrigAim270.ang)) {
+      return window._lastOrigAim270.ang;
+    }
+    if (typeof tx === 'number' && typeof ty === 'number' && Math.hypot(tx - u.x, ty - u.y) > 4) {
+      return Math.atan2(ty - u.y, tx - u.x);
+    }
+    return u && typeof u.ang === 'number' ? u.ang : 0;
+  }
+
+  // 羽ラインの根元を必ず自キャラ中心 (pl.x, pl.y) に揃えて描画
+  if (typeof drw === 'function') {
+    const _prevDrw271 = drw;
+    drw = function() {
+      _prevDrw271();
+      if (!play || over || !pl || pl.dead) return;
+      if (pl.k !== charKey || window._aimCanceled187) return;
+      if (!ms || !ms.aim) return;
+
+      const g = Math.max(0, Math.floor(pl._memberGauge256 || 0));
+      const gunCount = 1 + Math.floor(g / 2);
+      if (gunCount <= 1) return;
+
+      const baseAng = getSafeCenterAngle271(pl);
+      const len = (window._lastOrigAim270 && window._lastOrigAim270.len > 40)
+        ? window._lastOrigAim270.len
+        : ((pl.c && pl.c.rng) ? pl.c.rng : 380);
+      const offsets = buildFeatherOffsets271(gunCount);
+
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+      ctx.lineCap = 'round';
+      for (let i = 1; i < offsets.length; i++) {
+        const tier = Math.ceil(i / 2);
+        const ang = baseAng + offsets.at(i);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = Math.max(1.8, 2.8 - tier * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(pl.x, pl.y);
+        ctx.lineTo(pl.x + Math.cos(ang) * len, pl.y + Math.sin(ang) * len);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+  }
+
+  // 弾の発射位置を前方オフセット(rootDist)せず、全弾とも自キャラ中心 (sh.x, sh.y) から発射
+  if (typeof sht === 'function') {
+    const _prevSht271 = sht;
+    let inLock271 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || inLock271 || sh.k !== charKey) {
+        return _prevSht271(sh, tx, ty, isU);
+      }
+      inLock271 = true;
+      try {
+        const baseAng = getSafeCenterAngle271(sh, tx, ty);
+        const range = (window._lastOrigAim270 && window._lastOrigAim270.len > 40 && sh.isP)
+          ? window._lastOrigAim270.len
+          : ((sh.c && sh.c.rng) ? sh.c.rng : 380);
+        const g = Math.max(0, Math.floor(sh._memberGauge256 || 0));
+        const gunCount = 1 + Math.floor(g / 2);
+        const shotDmg = 12 + g * 6;
+        const offsets = buildFeatherOffsets271(gunCount);
+        const beforeLen = Array.isArray(bl) ? bl.length : 0;
+
+        _prevSht271(sh, sh.x + Math.cos(baseAng) * range, sh.y + Math.sin(baseAng) * range, false);
+        if (!Array.isArray(bl) || bl.length <= beforeLen) return;
+
+        const seed = bl.at(beforeLen);
+        const spd = Math.max(12, Math.hypot(seed.vx || 0, seed.vy || 0));
+        bl.splice(beforeLen + 1, bl.length - (beforeLen + 1));
+
+        for (let i = 0; i < offsets.length; i++) {
+          const ang = baseAng + offsets.at(i);
+          const b = i === 0 ? seed : Object.assign({}, seed);
+          b.x = sh.x;
+          b.y = sh.y;
+          b.vx = Math.cos(ang) * spd;
+          b.vy = Math.sin(ang) * spd;
+          b._originX267 = sh.x;
+          b._originY267 = sh.y;
+          b._maxRange267 = range;
+          if (typeof b.d === 'number') b.d = shotDmg;
+          if (typeof b.dmg === 'number') b.dmg = shotDmg;
+          if (i > 0) bl.push(b);
+        }
+      } finally {
+        inLock271 = false;
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🛠️【羽エイム線＆弾の発射位置を修正】隠しキャラ「部長」（あいことば ' + maskedCode + '）の羽ラインと全弾の発射位置を自キャラ中心に揃え、離れた位置から出る不具合を解消しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 羽エイム線＆弾の発射位置修正（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
