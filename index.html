@@ -43419,6 +43419,308 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV26_2_FixBuchoMultiGunAndHyperAdvisors() {
+  const newVer = 'v26.2';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  // ハイチャ発動ボタン押下も検知して 5.5 秒間フラグを保持
+  window._buchoHyperUntil262 = 0;
+  document.addEventListener('click', function(e) {
+    const el = e.target && e.target.closest ? e.target.closest('button, #bh, .hc-btn') : null;
+    if (!el) return;
+    const id = String(el.id || '').toLowerCase();
+    const txt = String(el.textContent || '');
+    if (id === 'bh' || id.includes('hc') || id.includes('hyper') || txt.includes('ハイチャ') || txt.includes('HC')) {
+      window._buchoHyperUntil262 = performance.now() + 5500;
+    }
+  }, true);
+
+  document.addEventListener('touchstart', function(e) {
+    const el = e.target && e.target.closest ? e.target.closest('button, #bh, .hc-btn') : null;
+    if (!el) return;
+    const id = String(el.id || '').toLowerCase();
+    const txt = String(el.textContent || '');
+    if (id === 'bh' || id.includes('hc') || id.includes('hyper') || txt.includes('ハイチャ') || txt.includes('HC')) {
+      window._buchoHyperUntil262 = performance.now() + 5500;
+    }
+  }, { capture: true, passive: true });
+
+  function isHyperNow262(u) {
+    if (performance.now() <= (window._buchoHyperUntil262 || 0)) return true;
+    if (!u) return false;
+    if (typeof u.hcT === 'number' && u.hcT > 0) return true;
+    if (typeof u.hcTimer === 'number' && u.hcTimer > 0) return true;
+    if (typeof u.hyperT === 'number' && u.hyperT > 0) return true;
+    if (u.hcAct === true || u.hcOn === true || u.isHc === true || u.hyper === true || u.hcActive === true) return true;
+    if (window._hcActive256 === true) return true;
+    return false;
+  }
+
+  function respawnTwoAdvisors262(owner) {
+    if (!owner || !Array.isArray(ch) || typeof mk !== 'function') return;
+    // 既存の顧問をいったん整理してから毎回きっちり2体生成
+    for (let i = ch.length - 1; i >= 0; i--) {
+      const u = ch.at(i);
+      if (u && u.isClone && u.nm === '顧問') {
+        ch.splice(i, 1);
+      }
+    }
+    const g = Math.max(0, Math.floor(owner._memberGauge256 || 0));
+    const offsets = new Array(-28, 28);
+    for (let i = 0; i < offsets.length; i++) {
+      const adv = mk(
+        owner.x + offsets.at(i),
+        owner.y + (i === 0 ? -18 : 18),
+        owner.col || '#e879f9',
+        owner.tm || 'blue',
+        false,
+        'bal',
+        0,
+        0,
+        new Array('shd', 'shd'),
+        '顧問',
+        owner.lv || 11,
+        '',
+        false,
+        0
+      );
+      if (!adv) continue;
+      adv.isClone = true;
+      adv.nm = '顧問';
+      adv.mhp = 200 + g * 100;
+      adv.hp = adv.mhp;
+      ch.push(adv);
+    }
+  }
+
+  // 通常攻撃：2発目以降がクールダウンで消されないよう、生成済みの1発目を複製して確実に gunCount 本飛ばす
+  if (typeof sht === 'function') {
+    const _prevSht262 = sht;
+    let inMultiShot262 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || sh.k !== charKey || isU || inMultiShot262) {
+        return _prevSht262(sh, tx, ty, isU);
+      }
+      inMultiShot262 = true;
+      try {
+        const g = Math.max(0, Math.floor(sh._memberGauge256 || 0));
+        const gunCount = 1 + Math.floor(g / 2);
+        const shotDmg = 12 + g * 6;
+        const baseAng = Math.atan2(ty - sh.y, tx - sh.x);
+        const beforeLen = Array.isArray(bl) ? bl.length : 0;
+
+        _prevSht262(sh, tx, ty, false);
+
+        if (Array.isArray(bl) && bl.length > beforeLen) {
+          const templateBullet = bl.at(beforeLen);
+          const spd = Math.max(
+            12,
+            Math.hypot(templateBullet.vx || 0, templateBullet.vy || 0)
+          );
+          const templateAng = Math.atan2(templateBullet.vy || Math.sin(baseAng), templateBullet.vx || Math.cos(baseAng));
+
+          // 1発目の速度・火力を確定
+          templateBullet.vx = Math.cos(templateAng) * spd;
+          templateBullet.vy = Math.sin(templateAng) * spd;
+          if (typeof templateBullet.d === 'number') templateBullet.d = shotDmg;
+          if (typeof templateBullet.dmg === 'number') templateBullet.dmg = shotDmg;
+
+          // 追加の銃（2本目以降）を扇状に複製追加
+          for (let n = 1; n < gunCount; n++) {
+            const side = n % 2 === 1 ? 1 : -1;
+            const tier = Math.ceil(n / 2);
+            const ang = templateAng + side * tier * 0.085;
+            const cloned = Object.assign({}, templateBullet, {
+              x: sh.x + Math.cos(ang) * 14,
+              y: sh.y + Math.sin(ang) * 14,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd
+            });
+            if (typeof cloned.d === 'number') cloned.d = shotDmg;
+            if (typeof cloned.dmg === 'number') cloned.dmg = shotDmg;
+            bl.push(cloned);
+          }
+        }
+      } finally {
+        inMultiShot262 = false;
+      }
+    };
+  }
+
+  // ウルト：部員ゲージ+1 ＆ ハイチャ発動中なら古い顧問を入れ替えて確実に2体召喚
+  if (typeof ult === 'function') {
+    const _prevUlt262 = ult;
+    ult = function(sh, tx, ty) {
+      if (!sh || sh.k !== charKey) {
+        return _prevUlt262(sh, tx, ty);
+      }
+      if (!sh.isP) {
+        sh.ul = 0;
+        return;
+      }
+      if ((sh.ul || 0) < 100) return;
+
+      sh.ul = 0;
+      const nextG = Math.max(0, Math.floor(sh._memberGauge256 || 0)) + 1;
+      sh._memberGauge256 = nextG;
+      sh.mhp = 200 + nextG * 100;
+      sh.hp = Math.min(sh.mhp, (sh.hp || 0) + 100);
+      if (si === 0) sh.shd = (sh.shd || 0) + 50;
+      if (si === 1) sh._regenActive256 = true;
+
+      if (isHyperNow262(sh)) {
+        respawnTwoAdvisors262(sh);
+        if (Array.isArray(pp)) {
+          pp.push({ x: sh.x, y: sh.y - 46, t: 'ハイチャ！顧問2体召喚！', l: 32, c: '#e879f9' });
+        }
+      } else if (Array.isArray(pp)) {
+        pp.push({ x: sh.x, y: sh.y - 46, t: '部員ゲージ ' + nextG, l: 28, c: '#38bdf8' });
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🛠️【隠しキャラ「部長」複数弾発射＆顧問2体召喚修正】あいことば「' + maskedCode + '」の部長で、部員ゲージ2ごとの追加弾がクールダウンで消えないよう弾複製方式に変更し、ハイチャウルト時に顧問2体が確実に召喚されるよう修正しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 隠しキャラ「部長」（あいことば ' + maskedCode + '）複数弾＆顧問2体修正',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
+(function applyUpdateV26_3_FixBotCheatStats() {
+  const newVer = 'v26.3';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+  const baseHp = 200;
+  const baseDmg = 12;
+
+  function resetBaseTemplate263() {
+    if (typeof C !== 'object' || !C) return;
+    if (C[charKey]) {
+      C[charKey].hp = baseHp;
+      C[charKey].mhp = baseHp;
+      C[charKey].d = baseDmg;
+      C[charKey].dmg = baseDmg;
+      C[charKey].am = 4;
+    }
+    if (C.bal && C.bal.hp > 400) {
+      C.bal.hp = 200;
+      C.bal.mhp = 200;
+      C.bal.d = 50;
+      C.bal.dmg = 50;
+    }
+  }
+
+  function normalizeUnits263() {
+    resetBaseTemplate263();
+    if (!Array.isArray(ch)) return;
+
+    for (let i = 0; i < ch.length; i++) {
+      const u = ch.at(i);
+      if (!u) continue;
+
+      // プレイヤー以外の部長BOTは部員ゲージ0・HP200・弾倉4へ戻す
+      if (!u.isP && u.k === charKey) {
+        u._memberGauge256 = 0;
+        u.mhp = baseHp;
+        if ((u.hp || 0) > baseHp) u.hp = baseHp;
+        u.mam = 4;
+        if ((u.am || 0) > 4) u.am = 4;
+        u.shd = Math.min(u.shd || 0, 50);
+      }
+
+      // クローン・顧問もチートHPにならないよう200上限に固定
+      if (u.isClone && (u.nm === '部員クローン' || u.nm === '顧問')) {
+        u.mhp = baseHp;
+        if ((u.hp || 0) > baseHp) u.hp = baseHp;
+      }
+
+      // プレイヤー以外の通常BOTで共通テンプレート汚染によりHPが膨らんだ個体も抑える
+      if (!u.isP && !u.isClone && u.k !== charKey && (u.mhp || 0) > 1200) {
+        u.mhp = baseHp;
+        if ((u.hp || 0) > baseHp) u.hp = baseHp;
+      }
+    }
+  }
+
+  // プレイヤー本人の部長にも独立した c コピーを持たせ、元データを汚さない
+  if (typeof reset === 'function') {
+    const _prevReset263 = reset;
+    reset = function() {
+      resetBaseTemplate263();
+      _prevReset263();
+      if (Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch.at(i);
+          if (u && u.c && typeof u.c === 'object') {
+            u.c = Object.assign({}, u.c);
+          }
+        }
+      }
+      normalizeUnits263();
+    };
+  }
+
+  if (typeof upd === 'function') {
+    const _prevUpd263 = upd;
+    upd = function() {
+      _prevUpd263();
+      if (play && !over) {
+        normalizeUnits263();
+      }
+    };
+  }
+
+  // BOTの部長が撃ったときのダメージも基礎値(12)に固定
+  if (typeof hit === 'function') {
+    const _prevHit263 = hit;
+    hit = function(att, tgt, raw) {
+      if (att && !att.isP && att.k === charKey && typeof raw === 'number' && raw > baseDmg) {
+        return _prevHit263(att, tgt, baseDmg);
+      }
+      return _prevHit263(att, tgt, raw);
+    };
+  }
+
+  resetBaseTemplate263();
+
+  const logItems = new Array(
+    '🛠️【BOTのチート級HP・火力を修正】隠しキャラ「部長」（あいことば ' + maskedCode + '）の部員ゲージ上昇が共通キャラデータへ波及していた不具合を修正し、BOT・クローン・顧問のHPと攻撃力を通常基準へ戻しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 隠しキャラ「部長」（あいことば ' + maskedCode + '）BOT異常HP修正',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
