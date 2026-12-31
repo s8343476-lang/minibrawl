@@ -42946,6 +42946,137 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV25_8_FixBuchoPlayable() {
+  const newVer = 'v25.8';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  function baseTemplate258() {
+    if (typeof C === 'object' && C) {
+      if (C.bal) return C.bal;
+      const vals = Object.values(C);
+      if (vals.length > 0) return vals.at(0);
+    }
+    return {};
+  }
+
+  // 未定義タイプ 'bucho' をやめ、既存の通常攻撃・AI・描画が通る C.bal のタイプを使用
+  if (typeof C === 'object' && C) {
+    const base = baseTemplate258();
+    const safeType = base.t || 'gun';
+    C[charKey] = Object.assign({}, base, {
+      n: '部長',
+      t: safeType,
+      hp: 200,
+      mhp: 200,
+      d: 12,
+      dmg: 12,
+      am: 4,
+      rs: 0.85,
+      s: 3.25,
+      rng: 380,
+      col: '#38bdf8',
+      icon: '🫡',
+      isSecret256: true,
+      gads: new Array('部員身代わり(2s)', '部員クローン召喚'),
+      sps: new Array('部員シールド(+50)', '部員定期回復(5s/40)'),
+      hcName: '顧問2体召喚'
+    });
+  }
+
+  function initBuchoUnit258(u) {
+    if (!u || u.k !== charKey) return;
+    if (typeof C === 'object' && C && C[charKey]) {
+      u.c = C[charKey];
+    }
+    u._memberGauge256 = 0;
+    u._baseMhp256 = 200;
+    u._baseDmg256 = 12;
+    u._reviveWin256 = 0;
+    u._regenActive256 = false;
+    u._regenTick256 = 0;
+    u.mhp = 200;
+    u.hp = 200;
+    u.mam = 4;
+    u.am = 4;
+    u.rs = 0.85;
+    u.s = 3.25;
+  }
+
+  // 試合開始・リスポーン時に Lv.11 ☆10 の基準値（HP200 / 攻12 / 弾倉4）を確実に反映
+  if (typeof reset === 'function') {
+    const _origReset258 = reset;
+    reset = function() {
+      _origReset258();
+      if (Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          initBuchoUnit258(ch.at(i));
+        }
+      }
+      if (pl && pl.k === charKey) {
+        initBuchoUnit258(pl);
+      }
+    };
+  }
+
+  // 弾生成時に弾速とダメージを確実に上書き（プロパティ名の違いにも対応）
+  if (typeof sht === 'function') {
+    const _origSht258 = sht;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || sh.k !== charKey || isU) {
+        return _origSht258(sh, tx, ty, isU);
+      }
+      const g = Math.max(0, Math.floor(sh._memberGauge256 || 0));
+      const shotDmg = 12 + g * 6;
+      const prevLen = Array.isArray(bl) ? bl.length : 0;
+      const res = _origSht258(sh, tx, ty, false);
+      if (Array.isArray(bl)) {
+        for (let i = prevLen; i < bl.length; i++) {
+          const b = bl.at(i);
+          if (!b) continue;
+          if (typeof b.d === 'number') b.d = shotDmg;
+          if (typeof b.dmg === 'number') b.dmg = shotDmg;
+          if (typeof b.vx === 'number') b.vx *= 1.25;
+          if (typeof b.vy === 'number') b.vy *= 1.25;
+        }
+      }
+      return res;
+    };
+  }
+
+  // キャラ選択画面で未解放・解放済みの表示と選択が止まらないように保護
+  if (typeof uiChar === 'function') {
+    const _origUiChar258 = uiChar;
+    uiChar = function() {
+      if (typeof C === 'object' && C && C[charKey] && C.bal && C[charKey].t === 'bucho') {
+        C[charKey].t = C.bal.t || 'gun';
+      }
+      return _origUiChar258();
+    };
+  }
+
+  const logItems = new Array(
+    '🛠️【隠しキャラ「部長」の挙動を修正】あいことば「' + maskedCode + '」で解放される部長の内部タイプを通常キャラ互換に戻し、試合開始時に HP200・攻12・弾倉4・部員ゲージ0 で正常に戦えるよう調整しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 隠しキャラ「部長」（あいことば ' + maskedCode + '）通常互換修正',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
