@@ -42861,6 +42861,91 @@ openEvent = function() {
     sv.unlocked.push(charKey);
   }
 })();
+(function applyUpdateV25_7_FixBuchoSecretHash() {
+  const newVer = 'v25.7';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+  const validHashes = new Array('ed2e89b6', '889f24f6');
+
+  function hashSecret257(str) {
+    let h = 2166136261;
+    const s = String(str || '').trim();
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(16);
+  }
+
+  function tryRedeemBucho257(rawText) {
+    const hashed = hashSecret257(rawText);
+    if (!validHashes.includes(hashed)) return false;
+    if (!sv || typeof sv !== 'object') sv = {};
+    if (!sv.codes || typeof sv.codes !== 'object') sv.codes = {};
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+    sv.codes[charKey] = true;
+    if (!sv.unlocked.includes(charKey)) {
+      sv.unlocked.push(charKey);
+    }
+    ck = charKey;
+    if (typeof save === 'function') save();
+    alert('🎉 あいことば「' + maskedCode + '」で新キャラ「部長」を解放しました！');
+    if (typeof uiChar === 'function') {
+      try { uiChar(); } catch (e) {}
+    }
+    return true;
+  }
+
+  document.addEventListener('click', function(e) {
+    const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    const scope = btn.closest('#s-shop, .scr, div') || document;
+    const inputs = scope.querySelectorAll('input[type="text"], input:not([type])');
+    for (let i = 0; i < inputs.length; i++) {
+      const val = (inputs[i].value || '').trim();
+      if (val && tryRedeemBucho257(val)) {
+        inputs[i].value = '';
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+    }
+  }, true);
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key !== 'Enter') return;
+    const inp = e.target;
+    if (!inp || inp.tagName !== 'INPUT') return;
+    const val = (inp.value || '').trim();
+    if (val && tryRedeemBucho257(val)) {
+      inp.value = '';
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
+  const logItems = new Array(
+    '🛠️【隠しキャラ「部長」あいことば修正】あいことば「' + maskedCode + '」の照合値を修正し、全角・半角の感嘆符やEnter送信でも確実に解放されるよう改善しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 隠しキャラ「部長」（あいことば ' + maskedCode + '）解放修正',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
