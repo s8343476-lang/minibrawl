@@ -44266,6 +44266,101 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV26_8_TweakOriginalAimLine() {
+  const newVer = 'v26.8';
+  const maskedCode = '???';
+
+  const origMoveTo = ctx.moveTo.bind(ctx);
+  const origLineTo = ctx.lineTo.bind(ctx);
+  const origStroke = ctx.stroke.bind(ctx);
+
+  let inDrw268 = false;
+  let lastMoveX = null;
+  let lastMoveY = null;
+  let segLen = 0;
+
+  // 元の描画処理内でプレイヤー座標から伸びるエイム線だけを検出して太さ・透明度を控えめに調整
+  ctx.moveTo = function(x, y) {
+    if (inDrw268 && play && !over && pl && !pl.dead) {
+      lastMoveX = x;
+      lastMoveY = y;
+      segLen = 0;
+    }
+    return origMoveTo(x, y);
+  };
+
+  ctx.lineTo = function(x, y) {
+    if (inDrw268 && lastMoveX !== null && lastMoveY !== null) {
+      const d = Math.hypot(x - lastMoveX, y - lastMoveY);
+      if (d > segLen) segLen = d;
+    }
+    return origLineTo(x, y);
+  };
+
+  ctx.stroke = function() {
+    const isAimingNow = Boolean(play && !over && pl && !pl.dead && ms && (ms.aim || (pl.k === 'amb' && ms.hold)));
+    const fromPlayer = isAimingNow && lastMoveX !== null && Math.hypot(lastMoveX - pl.x, lastMoveY - pl.y) < 6;
+    const isOrigAimSeg = fromPlayer && segLen >= 60;
+
+    lastMoveX = null;
+    lastMoveY = null;
+    segLen = 0;
+
+    if (isOrigAimSeg) {
+      // v26.6 の上描きライン（幅 4 / 5 / 7 / 8 / 9 / 11）は描画せず、元のエイム線だけ細め＆半透明にする
+      const w = ctx.lineWidth || 4;
+      if (w === 4 || w === 5 || w === 7 || w === 8 || w === 9 || w === 11) {
+        return;
+      }
+      ctx.save();
+      ctx.globalAlpha = Math.min(ctx.globalAlpha || 1, 0.65);
+      ctx.lineWidth = Math.max(2, w * 0.65);
+      ctx.lineCap = 'round';
+      origStroke();
+      ctx.restore();
+      return;
+    }
+
+    return origStroke();
+  };
+
+  if (typeof drw === 'function') {
+    const _prevDrw268 = drw;
+    drw = function() {
+      inDrw268 = true;
+      lastMoveX = null;
+      lastMoveY = null;
+      segLen = 0;
+      try {
+        _prevDrw268();
+      } finally {
+        inDrw268 = false;
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🎯【元のエイム線を直接調整】後付けの上描きラインを廃止し、本体が元々描画しているエイム線を細め・半透明で見やすく調整しました（隠しキャラあいことば：' + maskedCode + '）。'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🎯 元のエイム線の太さ・透明度を調整',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
