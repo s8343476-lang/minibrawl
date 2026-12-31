@@ -44019,6 +44019,109 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV26_6_AdjustAimLines() {
+  const newVer = 'v26.6';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  function getAimTarget266(u) {
+    if (typeof ms === 'object' && ms && typeof ms.x === 'number' && typeof ms.y === 'number') {
+      const worldX = ms.x + (typeof cam === 'object' && cam ? (cam.x || 0) : 0);
+      const worldY = ms.y + (typeof cam === 'object' && cam ? (cam.y || 0) : 0);
+      if (Math.hypot(worldX - u.x, worldY - u.y) > 4) {
+        return { x: worldX, y: worldY };
+      }
+      if (Math.hypot(ms.x - u.x, ms.y - u.y) > 4) {
+        return { x: ms.x, y: ms.y };
+      }
+    }
+    const fallbackAng = typeof u.ang === 'number' ? u.ang : 0;
+    return {
+      x: u.x + Math.cos(fallbackAng) * 200,
+      y: u.y + Math.sin(fallbackAng) * 200
+    };
+  }
+
+  function drawRayLine266(sx, sy, ang, range, color, width) {
+    const ex = sx + Math.cos(ang) * range;
+    const ey = sy + Math.sin(ang) * range;
+
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+    ctx.lineWidth = width + 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+  }
+
+  if (typeof drw === 'function') {
+    const _prevDrw266 = drw;
+    drw = function() {
+      _prevDrw266();
+      if (!play || over || !pl || pl.dead) return;
+      if (window._aimCanceled187) return;
+
+      const isAiming = Boolean(ms && (ms.aim || (pl.k === 'amb' && ms.hold)));
+      if (!isAiming) return;
+
+      const tgt = getAimTarget266(pl);
+      const baseAng = Math.atan2(tgt.y - pl.y, tgt.x - pl.x);
+
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+
+      if (pl.k === charKey) {
+        // v26.2 の通常攻撃と同じ本数・同じ扇角（0.085 rad 刻み）で描画
+        const g = Math.max(0, Math.floor(pl._memberGauge256 || 0));
+        const gunCount = 1 + Math.floor(g / 2);
+        const range = (pl.c && pl.c.rng) ? pl.c.rng : 380;
+
+        drawRayLine266(pl.x, pl.y, baseAng, range, 'rgba(56, 189, 248, 0.85)', 5);
+        for (let n = 1; n < gunCount; n++) {
+          const side = n % 2 === 1 ? 1 : -1;
+          const tier = Math.ceil(n / 2);
+          const ang = baseAng + side * tier * 0.085;
+          drawRayLine266(pl.x, pl.y, ang, range, 'rgba(56, 189, 248, 0.78)', 4);
+        }
+      } else if (pl.k === 'amb') {
+        const ambRange = (pl.c && pl.c.rng) ? pl.c.rng : 290;
+        drawRayLine266(pl.x, pl.y, baseAng, ambRange, 'rgba(251, 146, 60, 0.8)', 7);
+      }
+
+      ctx.restore();
+    };
+  }
+
+  const logItems = new Array(
+    '🎯【エイム線を調整】隠しキャラ「部長」（あいことば ' + maskedCode + '）で部員ゲージ2ごとに増える銃の本数・開き角と一致する複数本エイム線を表示し、アンバー長押し中のエイム線表示とキャンセル時非表示にも対応しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🎯 部長の複数本エイム線＆アンバー長押しエイム線調整（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
