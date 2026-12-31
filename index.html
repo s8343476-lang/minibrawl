@@ -44122,6 +44122,150 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV26_7_SyncShotsToAimLines() {
+  const newVer = 'v26.7';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  function getUnifiedAimTarget267(u, tx, ty) {
+    if (u && u.isP && typeof ms === 'object' && ms && typeof ms.x === 'number' && typeof ms.y === 'number') {
+      const worldX = ms.x + (typeof cam === 'object' && cam ? (cam.x || 0) : 0);
+      const worldY = ms.y + (typeof cam === 'object' && cam ? (cam.y || 0) : 0);
+      if (Math.hypot(worldX - u.x, worldY - u.y) > 4) {
+        return { x: worldX, y: worldY };
+      }
+      if (Math.hypot(ms.x - u.x, ms.y - u.y) > 4) {
+        return { x: ms.x, y: ms.y };
+      }
+    }
+    if (typeof tx === 'number' && typeof ty === 'number' && Math.hypot(tx - u.x, ty - u.y) > 4) {
+      return { x: tx, y: ty };
+    }
+    const fallbackAng = u && typeof u.ang === 'number' ? u.ang : 0;
+    return {
+      x: u.x + Math.cos(fallbackAng) * 200,
+      y: u.y + Math.sin(fallbackAng) * 200
+    };
+  }
+
+  function buildAimAngles267(baseAng, gunCount) {
+    const angles = new Array(baseAng);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      angles.push(baseAng + side * tier * 0.085);
+    }
+    return angles;
+  }
+
+  if (typeof sht === 'function') {
+    const _prevSht267 = sht;
+    let insideSync267 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || insideSync267) {
+        return _prevSht267(sh, tx, ty, isU);
+      }
+      if (sh.k !== charKey && sh.k !== 'amb') {
+        return _prevSht267(sh, tx, ty, isU);
+      }
+
+      insideSync267 = true;
+      try {
+        const tgt = getUnifiedAimTarget267(sh, tx, ty);
+        const baseAng = Math.atan2(tgt.y - sh.y, tgt.x - sh.x);
+        const range = (sh.c && sh.c.rng) ? sh.c.rng : (sh.k === charKey ? 380 : 290);
+        const aimTx = sh.x + Math.cos(baseAng) * range;
+        const aimTy = sh.y + Math.sin(baseAng) * range;
+        const beforeLen = Array.isArray(bl) ? bl.length : 0;
+
+        _prevSht267(sh, aimTx, aimTy, false);
+
+        if (!Array.isArray(bl) || bl.length <= beforeLen) return;
+
+        if (sh.k === charKey) {
+          const g = Math.max(0, Math.floor(sh._memberGauge256 || 0));
+          const gunCount = 1 + Math.floor(g / 2);
+          const shotDmg = 12 + g * 6;
+          const angles = buildAimAngles267(baseAng, gunCount);
+          const seed = bl.at(beforeLen);
+          const spd = Math.max(12, Math.hypot(seed.vx || 0, seed.vy || 0));
+
+          // v26.2 が追加したズレ弾を取り除き、エイム線と同一の本数・角度で再配置
+          bl.splice(beforeLen + 1, bl.length - (beforeLen + 1));
+
+          for (let i = 0; i < angles.length; i++) {
+            const ang = angles.at(i);
+            const bullet = i === 0 ? seed : Object.assign({}, seed);
+            bullet.x = sh.x;
+            bullet.y = sh.y;
+            bullet.vx = Math.cos(ang) * spd;
+            bullet.vy = Math.sin(ang) * spd;
+            bullet._originX267 = sh.x;
+            bullet._originY267 = sh.y;
+            bullet._maxRange267 = range;
+            if (typeof bullet.d === 'number') bullet.d = shotDmg;
+            if (typeof bullet.dmg === 'number') bullet.dmg = shotDmg;
+            if (i > 0) bl.push(bullet);
+          }
+        } else if (sh.k === 'amb') {
+          for (let i = beforeLen; i < bl.length; i++) {
+            const b = bl.at(i);
+            if (!b) continue;
+            const spd = Math.max(1, Math.hypot(b.vx || 0, b.vy || 0));
+            b.x = sh.x;
+            b.y = sh.y;
+            b.vx = Math.cos(baseAng) * spd;
+            b.vy = Math.sin(baseAng) * spd;
+            b._originX267 = sh.x;
+            b._originY267 = sh.y;
+            b._maxRange267 = range;
+          }
+        }
+      } finally {
+        insideSync267 = false;
+      }
+    };
+  }
+
+  // エイム線の先端（射程）を超えた弾を消して終端位置も一致させる
+  if (typeof upd === 'function') {
+    const _prevUpd267 = upd;
+    upd = function() {
+      _prevUpd267();
+      if (!play || over || !Array.isArray(bl)) return;
+      for (let i = bl.length - 1; i >= 0; i--) {
+        const b = bl.at(i);
+        if (!b || typeof b._maxRange267 !== 'number') continue;
+        const traveled = Math.hypot((b.x || 0) - b._originX267, (b.y || 0) - b._originY267);
+        if (traveled >= b._maxRange267) {
+          bl.splice(i, 1);
+        }
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🎯【弾道をエイム線へ完全同期】隠しキャラ「部長」（あいことば ' + maskedCode + '）とアンバーの通常攻撃が、エイム線と同一の角度・本数・射程終端で飛ぶよう調整しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🎯 部長・アンバーの弾道をエイム線に完全同期（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
