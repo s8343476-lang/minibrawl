@@ -42523,6 +42523,345 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV25_6_BuchoSecretChar() {
+  const newVer = 'v25.6';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+  const targetHash = '15b79b6f';
+
+  function hashSecret256(str) {
+    let h = 2166136261;
+    const s = String(str || '').trim();
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(16);
+  }
+
+  function isBuchoUnlocked256() {
+    if (!sv || typeof sv !== 'object') return false;
+    if (Array.isArray(sv.unlocked) && sv.unlocked.includes(charKey)) return true;
+    if (sv.codes && sv.codes[charKey]) return true;
+    return false;
+  }
+
+  // キャラ定義（Lv.11 ☆10 で HP 200 / 攻 12 / 弾倉 4 になる基準値）
+  if (typeof C === 'object' && C) {
+    const baseTemplate = C.bal || Object.values(C).at(0) || {};
+    C[charKey] = Object.assign({}, baseTemplate, {
+      n: '部長',
+      hp: 200,
+      mhp: 200,
+      d: 12,
+      dmg: 12,
+      am: 4,
+      rs: 0.9,
+      s: 3.15,
+      rng: 360,
+      col: '#38bdf8',
+      icon: '🫡',
+      t: 'bucho',
+      isSecret256: true,
+      gads: new Array('部員身代わり(2s)', '部員クローン召喚'),
+      sps: new Array('部員シールド(+50)', '部員定期回復(5s/40)'),
+      hcName: '顧問2体召喚'
+    });
+  }
+
+  // CPUによる隠しキャラ（部長）の使用を禁止
+  if (typeof mk === 'function') {
+    const _origMk256 = mk;
+    mk = function(x, y, col, tm, isP, k) {
+      let useKey = k;
+      if (!isP && useKey === charKey) {
+        useKey = 'bal';
+      }
+      const u = _origMk256.call(this, x, y, col, tm, isP, useKey);
+      if (u && u.k === charKey) {
+        u._memberGauge256 = 0;
+        u._baseMhp256 = 200;
+        u._baseDmg256 = 12;
+        u._reviveWin256 = 0;
+        u._regenActive256 = false;
+        u._regenTick256 = 0;
+        u.mhp = 200;
+        u.hp = 200;
+        u.mam = 4;
+        u.am = 4;
+      }
+      return u;
+    };
+  }
+
+  function applyMemberGaugeStats256(u) {
+    if (!u || u.k !== charKey) return;
+    const g = Math.max(0, Math.floor(u._memberGauge256 || 0));
+    u._memberGauge256 = g;
+    const baseHp = u._baseMhp256 || 200;
+    u.mhp = baseHp + g * 100;
+    if (u.hp > u.mhp) u.hp = u.mhp;
+  }
+
+  function addMemberGauge256(u, delta) {
+    if (!u || u.k !== charKey) return;
+    const prev = Math.max(0, Math.floor(u._memberGauge256 || 0));
+    const next = Math.max(0, prev + delta);
+    u._memberGauge256 = next;
+    applyMemberGaugeStats256(u);
+
+    const gained = next - prev;
+    if (gained > 0) {
+      u.hp = Math.min(u.mhp, (u.hp || 0) + gained * 100);
+      // スタパ①: 部員ゲージを集めると50のシールドを得る
+      if (si === 0 || !u.isP) {
+        u.shd = (u.shd || 0) + 50 * gained;
+      }
+      // スタパ②: 部員ゲージを集めると5秒に1回40回復
+      if (si === 1) {
+        u._regenActive256 = true;
+      }
+      if (Array.isArray(pp)) {
+        pp.push({ x: u.x, y: u.y - 34, t: '部員ゲージ ' + next, l: 28, c: '#38bdf8' });
+      }
+    }
+  }
+
+  function spawnBuchoClone256(owner, labelName) {
+    if (!owner || !Array.isArray(ch) || typeof mk !== 'function') return;
+    const cl = mk(
+      owner.x + (Math.random() * 36 - 18),
+      owner.y + (Math.random() * 36 - 18),
+      owner.col || '#38bdf8',
+      owner.tm || 'blue',
+      false,
+      'bal',
+      0,
+      0,
+      new Array('shd', 'shd'),
+      labelName,
+      owner.lv || 11,
+      '',
+      false,
+      0
+    );
+    if (!cl) return;
+    cl.isClone = true;
+    cl.nm = labelName;
+    cl.mhp = 200 + Math.max(0, owner._memberGauge256 || 0) * 100;
+    cl.hp = cl.mhp;
+    ch.push(cl);
+  }
+
+  // 通常攻撃：弾速の速い銃弾＋ゲージ2ごとに銃（発射弾）を1本追加＋攻撃+6/ゲージ
+  if (typeof sht === 'function') {
+    const _origSht256 = sht;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || sh.k !== charKey || isU) {
+        return _origSht256(sh, tx, ty, isU);
+      }
+      const g = Math.max(0, Math.floor(sh._memberGauge256 || 0));
+      const gunCount = 1 + Math.floor(g / 2);
+      const baseAng = Math.atan2(ty - sh.y, tx - sh.x);
+      const prevLen = Array.isArray(bl) ? bl.length : 0;
+
+      for (let i = 0; i < gunCount; i++) {
+        const spread = (i - (gunCount - 1) / 2) * 0.08;
+        const dist = 360;
+        _origSht256(sh, sh.x + Math.cos(baseAng + spread) * dist, sh.y + Math.sin(baseAng + spread) * dist, false);
+      }
+
+      if (Array.isArray(bl)) {
+        const extraDmg = g * 6;
+        for (let i = prevLen; i < bl.length; i++) {
+          const b = bl.at(i);
+          if (!b) continue;
+          if (typeof b.vx === 'number') b.vx *= 2.4;
+          if (typeof b.vy === 'number') b.vy *= 2.4;
+          if (typeof b.d === 'number') b.d = 12 + extraDmg;
+          if (typeof b.dmg === 'number') b.dmg = 12 + extraDmg;
+        }
+      }
+    };
+  }
+
+  // ウルト：部員を集める（部員ゲージ+1）＆ハイチャ時は顧問2体召喚
+  if (typeof ult === 'function') {
+    const _origUlt256 = ult;
+    ult = function(sh, tx, ty) {
+      if (sh && sh.k === charKey) {
+        addMemberGauge256(sh, 1);
+        if ((sh.hc || 0) > 0 || (sh.hcT || 0) > 0 || window._hcActive256) {
+          spawnBuchoClone256(sh, '顧問');
+          spawnBuchoClone256(sh, '顧問');
+        }
+        if (Array.isArray(pp)) {
+          pp.push({ x: sh.x, y: sh.y - 46, t: '部員集合！', l: 30, c: '#fde047' });
+        }
+        return;
+      }
+      return _origUlt256(sh, tx, ty);
+    };
+  }
+
+  // ガジェット①②
+  if (typeof gad === 'function') {
+    const _origGad256 = gad;
+    gad = function(c) {
+      if (c && c.k === charKey) {
+        if (gi === 1) {
+          if ((c._memberGauge256 || 0) >= 2) {
+            c._memberGauge256 -= 2;
+            applyMemberGaugeStats256(c);
+            spawnBuchoClone256(c, '部員クローン');
+            if (Array.isArray(pp)) {
+              pp.push({ x: c.x, y: c.y - 36, t: 'クローン出撃！', l: 28, c: '#4ade80' });
+            }
+          } else if (Array.isArray(pp)) {
+            pp.push({ x: c.x, y: c.y - 36, t: '部員ゲージ不足(2必要)', l: 26, c: '#f87171' });
+          }
+          return;
+        }
+        // ガジェット①: 2秒以内に死ぬときゲージを1下げてHP1000で復活
+        c._reviveWin256 = 120;
+        if (Array.isArray(pp)) {
+          pp.push({ x: c.x, y: c.y - 36, t: '2s復活待機中', l: 28, c: '#fde047' });
+        }
+        return;
+      }
+      return _origGad256(c);
+    };
+  }
+
+  // ガジェット①の致死回避判定
+  if (typeof hit === 'function') {
+    const _origHit256 = hit;
+    hit = function(att, tgt, raw) {
+      _origHit256(att, tgt, raw);
+      if (tgt && tgt.k === charKey && (tgt.dead || (tgt.hp || 0) <= 0)) {
+        if ((tgt._reviveWin256 || 0) > 0 && (tgt._memberGauge256 || 0) >= 1) {
+          tgt._memberGauge256 -= 1;
+          applyMemberGaugeStats256(tgt);
+          tgt.dead = false;
+          tgt.rsp = 0;
+          tgt.mhp = Math.max(tgt.mhp || 200, 1000);
+          tgt.hp = 1000;
+          tgt._reviveWin256 = 0;
+          if (Array.isArray(pp)) {
+            pp.push({ x: tgt.x, y: tgt.y - 40, t: 'HP1000復活！', l: 36, c: '#4ade80' });
+          }
+        }
+      }
+    };
+  }
+
+  // 毎フレーム更新（2秒復活タイマー・スタパ② 5秒ごと40回復）
+  if (typeof upd === 'function') {
+    const _origUpd256 = upd;
+    upd = function() {
+      _origUpd256();
+      if (!play || over || !Array.isArray(ch)) return;
+      for (let i = 0; i < ch.length; i++) {
+        const u = ch.at(i);
+        if (!u || u.k !== charKey || u.dead) continue;
+        if ((u._reviveWin256 || 0) > 0) u._reviveWin256 -= 1;
+        if (u._regenActive256) {
+          u._regenTick256 = (u._regenTick256 || 0) + 1;
+          if (u._regenTick256 >= 300) {
+            u._regenTick256 = 0;
+            u.hp = Math.min(u.mhp, (u.hp || 0) + 40);
+            if (Array.isArray(pp)) {
+              pp.push({ x: u.x, y: u.y - 28, t: '+40', l: 22, c: '#4ade80' });
+            }
+          }
+        }
+      }
+    };
+  }
+
+  // 部員ゲージの頭上表示
+  if (typeof drw === 'function') {
+    const _origDrw256 = drw;
+    drw = function() {
+      _origDrw256();
+      if (!play || over || !Array.isArray(ch)) return;
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = 0; i < ch.length; i++) {
+        const u = ch.at(i);
+        if (!u || u.k !== charKey || u.dead) continue;
+        const g = Math.max(0, Math.floor(u._memberGauge256 || 0));
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('部員:' + g, u.x, u.y - 44);
+      }
+      ctx.restore();
+    };
+  }
+
+  // ショップのあいことば入力判定（コード自体は平文で保持せずハッシュ照合）
+  function tryRedeemBuchoCode256(rawText) {
+    if (hashSecret256(rawText) !== targetHash) return false;
+    if (!sv.codes || typeof sv.codes !== 'object') sv.codes = {};
+    if (!Array.isArray(sv.unlocked)) sv.unlocked = new Array('bal', 'shg', 'snp');
+    sv.codes[charKey] = true;
+    if (!sv.unlocked.includes(charKey)) {
+      sv.unlocked.push(charKey);
+    }
+    ck = charKey;
+    if (typeof save === 'function') save();
+    alert('🎉 あいことば「' + maskedCode + '」で新キャラ「部長」を解放しました！');
+    return true;
+  }
+
+  document.addEventListener('click', function(e) {
+    const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    const scope = btn.closest('#s-shop, .scr, div');
+    if (!scope) return;
+    const inputs = scope.querySelectorAll('input[type="text"], input:not([type])');
+    for (let i = 0; i < inputs.length; i++) {
+      const val = (inputs[i].value || '').trim();
+      if (val && tryRedeemBuchoCode256(val)) {
+        inputs[i].value = '';
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+    }
+  }, true);
+
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', new Array(
+      '🫡【新隠しキャラ「部長」追加】ショップのあいことば「' + maskedCode + '」で解放！特性「部員ゲージ」（+1ごとにHP+100・100回復・攻+6、+2ごとに銃+1）を搭載！',
+      '⚡【部長の専用技】ウルトで部員ゲージ+1、ガジェ①(2s致死回避HP1000復活)／②(ゲージ2消費クローン1体)、スタパ①(シールド+50)／②(5s毎40回復)、ハイチャ(顧問2体召喚)を実装！'
+    ));
+  }
+  const logItems = new Array(
+    '🫡【新隠しキャラ「部長」追加】ショップのあいことば「' + maskedCode + '」で解放！特性「部員ゲージ」（+1ごとにHP+100・100回復・攻+6、+2ごとに銃+1）を搭載！',
+    '⚡【部長の専用技】ウルトで部員ゲージ+1、ガジェ①(2s致死回避HP1000復活)／②(ゲージ2消費クローン1体)、スタパ①(シールド+50)／②(5s毎40回復)、ハイチャ(顧問2体召喚)を実装！'
+  );
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🫡 隠しキャラ「部長」（あいことば ' + maskedCode + '）追加',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+
+  if (isBuchoUnlocked256() && Array.isArray(sv.unlocked) && !sv.unlocked.includes(charKey)) {
+    sv.unlocked.push(charKey);
+  }
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
