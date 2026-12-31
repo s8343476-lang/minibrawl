@@ -43721,6 +43721,139 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV26_4_FixAdvisorOnlyWhenHyperActive() {
+  const newVer = 'v26.4';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  // v26.2 のボタン押下だけで 5.5 秒立てていたタイマーを無効化
+  window._buchoHyperUntil262 = 0;
+
+  function getHyperTimerValue264(u) {
+    if (!u) return 0;
+    if (typeof u.hcT === 'number' && u.hcT > 0) return u.hcT;
+    if (typeof u.hcTimer === 'number' && u.hcTimer > 0) return u.hcTimer;
+    if (typeof u.hyperT === 'number' && u.hyperT > 0) return u.hyperT;
+    return 0;
+  }
+
+  function isHyperReallyActive264(u) {
+    if (!u) return false;
+    // 1. 発動残り時間タイマーが正の値なら発動中
+    if (getHyperTimerValue264(u) > 0) return true;
+    // 2. 溜まっただけの状態（hc >= 100 かつ未発動）は除外
+    if (typeof u.hc === 'number' && u.hc >= 100 && !u.hcAct && !u.hcOn && !u.hcActive) {
+      return false;
+    }
+    // 3. 明示的な発動中フラグのみ許可
+    if (u.hcAct === true || u.hcOn === true || u.hcActive === true || u.isHc === true) {
+      return true;
+    }
+    return false;
+  }
+
+  function spawnTwoAdvisors264(owner) {
+    if (!owner || !Array.isArray(ch) || typeof mk !== 'function') return;
+    for (let i = ch.length - 1; i >= 0; i--) {
+      const u = ch.at(i);
+      if (u && u.isClone && u.nm === '顧問') {
+        ch.splice(i, 1);
+      }
+    }
+    const offsets = new Array(-28, 28);
+    for (let i = 0; i < offsets.length; i++) {
+      const adv = mk(
+        owner.x + offsets.at(i),
+        owner.y + (i === 0 ? -18 : 18),
+        owner.col || '#e879f9',
+        owner.tm || 'blue',
+        false,
+        'bal',
+        0,
+        0,
+        new Array('shd', 'shd'),
+        '顧問',
+        owner.lv || 11,
+        '',
+        false,
+        0
+      );
+      if (!adv) continue;
+      adv.isClone = true;
+      adv.nm = '顧問';
+      adv.mhp = 200;
+      adv.hp = 200;
+      ch.push(adv);
+    }
+  }
+
+  if (typeof ult === 'function') {
+    const _prevUlt264 = ult;
+    ult = function(sh, tx, ty) {
+      if (!sh || sh.k !== charKey) {
+        return _prevUlt264(sh, tx, ty);
+      }
+      if (!sh.isP) {
+        sh.ul = 0;
+        return;
+      }
+      if ((sh.ul || 0) < 100) return;
+
+      window._buchoHyperUntil262 = 0;
+      sh.ul = 0;
+
+      const nextG = Math.max(0, Math.floor(sh._memberGauge256 || 0)) + 1;
+      sh._memberGauge256 = nextG;
+      sh.mhp = 200 + nextG * 100;
+      sh.hp = Math.min(sh.mhp, (sh.hp || 0) + 100);
+      if (si === 0) sh.shd = (sh.shd || 0) + 50;
+      if (si === 1) sh._regenActive256 = true;
+
+      if (isHyperReallyActive264(sh)) {
+        spawnTwoAdvisors264(sh);
+        if (Array.isArray(pp)) {
+          pp.push({ x: sh.x, y: sh.y - 46, t: 'ハイチャ！顧問2体召喚！', l: 32, c: '#e879f9' });
+        }
+      } else {
+        // 未発動ウルト時は誤って残っている顧問を増やさない
+        if (Array.isArray(pp)) {
+          pp.push({ x: sh.x, y: sh.y - 46, t: '部員ゲージ ' + nextG, l: 28, c: '#38bdf8' });
+        }
+      }
+    };
+  }
+
+  // 毎フレーム v26.2 のタイマーを 0 に保ち、ボタン押下だけの誤判定を遮断
+  if (typeof upd === 'function') {
+    const _prevUpd264 = upd;
+    upd = function() {
+      window._buchoHyperUntil262 = 0;
+      _prevUpd264();
+    };
+  }
+
+  const logItems = new Array(
+    '🛠️【隠しキャラ「部長」顧問召喚の条件修正】あいことば「' + maskedCode + '」の部長で、HCゲージが溜まっているだけの未発動ウルトでは顧問が出ず、ハイパーチャージ発動中のみ顧問2体を召喚するよう厳格化しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 隠しキャラ「部長」（あいことば ' + maskedCode + '）HC未発動時の顧問出現修正',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
