@@ -43854,6 +43854,171 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV26_5_DetectRealHyperDrainForAdvisors() {
+  const newVer = 'v26.5';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  const prevNumericMap265 = new Map();
+  let drainingHyperUntil265 = 0;
+
+  function scanHyperDrain265(u) {
+    if (!u || typeof u !== 'object') return;
+    const keys = Object.keys(u);
+    const now = performance.now();
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys.at(i);
+      const lk = String(k || '').toLowerCase();
+      if (!lk.includes('hc') && !lk.includes('hyper')) continue;
+      if (lk.includes('max') || lk.includes('cd')) continue;
+      const val = u[k];
+      if (typeof val !== 'number' || !Number.isFinite(val)) continue;
+
+      const prev = prevNumericMap265.get(k);
+      prevNumericMap265.set(k, val);
+
+      if (typeof prev === 'number') {
+        // 満タン付近(>=90)から減り始めた瞬間、または消費カウントダウン中(val < prev && val > 0)を検知
+        if ((prev >= 90 && val < prev) || (val < prev && val > 0 && prev - val <= 20)) {
+          drainingHyperUntil265 = now + 450;
+        }
+        // 0に戻ったら即終了
+        if (val <= 0 && prev > 0) {
+          drainingHyperUntil265 = 0;
+        }
+      }
+    }
+  }
+
+  function isHyperActiveByState265(u) {
+    if (!u) return false;
+    scanHyperDrain265(u);
+    if (performance.now() <= drainingHyperUntil265) return true;
+    const keys = Object.keys(u);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys.at(i);
+      const lk = String(k || '').toLowerCase();
+      if (!lk.includes('hc') && !lk.includes('hyper')) continue;
+      const val = u[k];
+      if (val === true && (lk.includes('act') || lk.includes('on') || lk.includes('run') || lk.includes('mode'))) {
+        return true;
+      }
+      if (typeof val === 'number' && val > 0 && (lk.endsWith('t') || lk.includes('time') || lk.includes('dur') || lk.includes('rem'))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function spawnTwoAdvisors265(owner) {
+    if (!owner || !Array.isArray(ch) || typeof mk !== 'function') return;
+    for (let i = ch.length - 1; i >= 0; i--) {
+      const u = ch.at(i);
+      if (u && u.isClone && u.nm === '顧問') {
+        ch.splice(i, 1);
+      }
+    }
+    const offsets = new Array(-28, 28);
+    for (let i = 0; i < offsets.length; i++) {
+      const adv = mk(
+        owner.x + offsets.at(i),
+        owner.y + (i === 0 ? -18 : 18),
+        owner.col || '#e879f9',
+        owner.tm || 'blue',
+        false,
+        'bal',
+        0,
+        0,
+        new Array('shd', 'shd'),
+        '顧問',
+        owner.lv || 11,
+        '',
+        false,
+        0
+      );
+      if (!adv) continue;
+      adv.isClone = true;
+      adv.nm = '顧問';
+      adv.mhp = 200;
+      adv.hp = 200;
+      ch.push(adv);
+    }
+  }
+
+  if (typeof upd === 'function') {
+    const _prevUpd265 = upd;
+    upd = function() {
+      _prevUpd265();
+      if (play && !over && typeof pl !== 'undefined' && pl && pl.k === charKey && !pl.dead) {
+        scanHyperDrain265(pl);
+      }
+    };
+  }
+
+  if (typeof reset === 'function') {
+    const _prevReset265 = reset;
+    reset = function() {
+      prevNumericMap265.clear();
+      drainingHyperUntil265 = 0;
+      _prevReset265();
+    };
+  }
+
+  if (typeof ult === 'function') {
+    const _prevUlt265 = ult;
+    ult = function(sh, tx, ty) {
+      if (!sh || sh.k !== charKey) {
+        return _prevUlt265(sh, tx, ty);
+      }
+      if (!sh.isP) {
+        sh.ul = 0;
+        return;
+      }
+      if ((sh.ul || 0) < 100) return;
+
+      const hcActiveNow = isHyperActiveByState265(sh);
+      sh.ul = 0;
+
+      const nextG = Math.max(0, Math.floor(sh._memberGauge256 || 0)) + 1;
+      sh._memberGauge256 = nextG;
+      sh.mhp = 200 + nextG * 100;
+      sh.hp = Math.min(sh.mhp, (sh.hp || 0) + 100);
+      if (si === 0) sh.shd = (sh.shd || 0) + 50;
+      if (si === 1) sh._regenActive256 = true;
+
+      if (hcActiveNow) {
+        spawnTwoAdvisors265(sh);
+        if (Array.isArray(pp)) {
+          pp.push({ x: sh.x, y: sh.y - 46, t: 'ハイチャ！顧問2体召喚！', l: 32, c: '#e879f9' });
+        }
+      } else if (Array.isArray(pp)) {
+        pp.push({ x: sh.x, y: sh.y - 46, t: '部員ゲージ ' + nextG, l: 28, c: '#38bdf8' });
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🛠️【隠しキャラ「部長」ハイチャ発動時の顧問2体召喚を修正】あいことば「' + maskedCode + '」の部長で、HCゲージが満タン付近から実際に減少している発動中だけ自動検知して顧問2体を召喚するよう改善しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 隠しキャラ「部長」（あいことば ' + maskedCode + '）HC消費検知＆顧問2体召喚修正',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
