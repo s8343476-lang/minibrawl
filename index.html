@@ -44019,6 +44019,117 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV26_6_CleanFeatherFromV26_5() {
+  const newVer = 'v26.6';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  function getFeatherOffsets266(gunCount) {
+    const offsets = new Array(0);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      offsets.push(side * tier * 0.085);
+    }
+    return offsets;
+  }
+
+  // 1. 元のエイム線をそのまま真ん中に残し、部長の追加銃ぶんだけ左右へ羽ラインを生やす
+  if (typeof drw === 'function') {
+    const _prevDrw266 = drw;
+    drw = function() {
+      _prevDrw266();
+      if (!play || over || !pl || pl.dead) return;
+      if (pl.k !== charKey || window._aimCanceled187) return;
+      if (!ms || !ms.aim) return;
+
+      const g = Math.max(0, Math.floor(pl._memberGauge256 || 0));
+      const gunCount = 1 + Math.floor(g / 2);
+      if (gunCount <= 1) return;
+
+      // v26.5 時点で正しく合っている照準座標 (ms.x, ms.y) をそのまま使用
+      const baseAng = Math.atan2(ms.y - pl.y, ms.x - pl.x);
+      const len = (pl.c && pl.c.rng) ? pl.c.rng : 380;
+      const offsets = getFeatherOffsets266(gunCount);
+
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+      ctx.lineCap = 'round';
+      for (let i = 1; i < offsets.length; i++) {
+        const tier = Math.ceil(i / 2);
+        const ang = baseAng + offsets.at(i);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = Math.max(1.8, 2.8 - tier * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(pl.x, pl.y);
+        ctx.lineTo(pl.x + Math.cos(ang) * len, pl.y + Math.sin(ang) * len);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+  }
+
+  // 2. 本体へ渡された照準 (tx, ty) を真ん中の弾にして、左右の羽ライン上にも同じ速度・火力で弾を出す
+  if (typeof sht === 'function') {
+    const _prevSht266 = sht;
+    let inLock266 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || inLock266 || sh.k !== charKey) {
+        return _prevSht266(sh, tx, ty, isU);
+      }
+      inLock266 = true;
+      try {
+        const baseAng = Math.atan2(ty - sh.y, tx - sh.x);
+        const g = Math.max(0, Math.floor(sh._memberGauge256 || 0));
+        const gunCount = 1 + Math.floor(g / 2);
+        const shotDmg = 12 + g * 6;
+        const offsets = getFeatherOffsets266(gunCount);
+        const beforeLen = Array.isArray(bl) ? bl.length : 0;
+
+        _prevSht266(sh, tx, ty, false);
+        if (!Array.isArray(bl) || bl.length <= beforeLen) return;
+
+        const seed = bl.at(beforeLen);
+        const spd = Math.max(12, Math.hypot(seed.vx || 0, seed.vy || 0));
+        bl.splice(beforeLen + 1, bl.length - (beforeLen + 1));
+
+        for (let i = 0; i < offsets.length; i++) {
+          const ang = baseAng + offsets.at(i);
+          const b = i === 0 ? seed : Object.assign({}, seed);
+          b.vx = Math.cos(ang) * spd;
+          b.vy = Math.sin(ang) * spd;
+          if (typeof b.d === 'number') b.d = shotDmg;
+          if (typeof b.dmg === 'number') b.dmg = shotDmg;
+          if (i > 0) bl.push(b);
+        }
+      } finally {
+        inLock266 = false;
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🪶【元のエイム線に羽を追加＆中央基準の弾道調整】v26.5 のエイムをそのまま真ん中に保ち、隠しキャラ「部長」（あいことば ' + maskedCode + '）の追加銃に合わせて左右へ羽ラインと弾を出すよう調整しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🪶 元のエイム線に羽を追加＆中央弾道調整（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
