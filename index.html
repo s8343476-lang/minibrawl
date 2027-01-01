@@ -45322,6 +45322,93 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV27_4_FixEnemyCloneResultBug() {
+  const newVer = 'v27.4';
+
+  function isCloneUnit274(u) {
+    if (!u) return false;
+    if (u.isClone === true) return true;
+    if (u.nm === '部員クローン' || u.nm === '顧問') return true;
+    return false;
+  }
+
+  function removeAllClones274() {
+    if (!Array.isArray(ch)) return;
+    for (let i = ch.length - 1; i >= 0; i--) {
+      if (isCloneUnit274(ch.at(i))) {
+        ch.splice(i, 1);
+      }
+    }
+  }
+
+  // リザルト処理(end)の間だけ ch からクローンを除外し、本体キャラのみで集計・描画させる
+  if (typeof end === 'function') {
+    const _prevEnd274 = end;
+    let inEnd274 = false;
+    end = function() {
+      if (inEnd274) {
+        return _prevEnd274.apply(this, arguments);
+      }
+      inEnd274 = true;
+      const hadArray = Array.isArray(ch);
+      if (hadArray) {
+        removeAllClones274();
+      }
+      try {
+        return _prevEnd274.apply(this, arguments);
+      } finally {
+        if (hadArray) {
+          removeAllClones274();
+        }
+        inEnd274 = false;
+      }
+    };
+  }
+
+  // リザルト中(over === true)に別処理からクローンが再混入した場合も掃除
+  if (typeof upd === 'function') {
+    const _prevUpd274 = upd;
+    upd = function() {
+      if (over) {
+        removeAllClones274();
+      }
+      _prevUpd274();
+      if (over) {
+        removeAllClones274();
+      }
+    };
+  }
+
+  if (typeof reset === 'function') {
+    const _prevReset274 = reset;
+    reset = function() {
+      removeAllClones274();
+      _prevReset274();
+    };
+  }
+
+  const logItems = new Array(
+    '🛠️【敵クローン出現時のリザルト不具合を修正】試合終了時の集計・勝敗判定からクローン（部員クローン・顧問含む）を除外して自動整理し、リザルト表示が崩れないよう修正しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 敵クローン出現時のリザルト不具合修正',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
