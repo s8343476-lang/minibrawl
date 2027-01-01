@@ -44688,6 +44688,251 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV27_1_AddNormalStarDropAndHideOpenNow() {
+  const newVer = 'v27.1';
+
+  const dropMeta271 = {
+    normal: {
+      id: 'normal',
+      title: '⭐ 普通のスタードロップ',
+      icon: '⭐',
+      bg: 'radial-gradient(circle at center,#facc15 0%,#b45309 58%,#0f172a 100%)',
+      accent: '#fde047',
+      desc: '勝利ボーナス（30%）で貯まる通常スタードロップ！レア〜レジェンドの報酬を獲得できます'
+    },
+    chaos: {
+      id: 'chaos',
+      title: '🌀 カオスドロップ',
+      icon: '🌀',
+      bg: 'radial-gradient(circle at center,#7c3aed 0%,#3b0764 60%,#0f172a 100%)',
+      accent: '#f472b6',
+      desc: '勝利ボーナス（10%）で入手！昇格・最大8分裂するたびに残り1回へ戻る混沌ドロップ'
+    },
+    angel: {
+      id: 'angel',
+      title: '👼 天使ドロップ',
+      icon: '👼',
+      bg: 'radial-gradient(circle at center,#38bdf8 0%,#1d4ed8 55%,#0f172a 100%)',
+      accent: '#fde047',
+      desc: '勝利ボーナス（10%）で入手！長押しで光の縁を一周させると開く聖光ドロップ'
+    },
+    demon: {
+      id: 'demon',
+      title: '😈 悪魔ドロップ',
+      icon: '😈',
+      bg: 'radial-gradient(circle at center,#dc2626 0%,#450a0a 60%,#0f172a 100%)',
+      accent: '#fb923c',
+      desc: '勝利ボーナス（10%）で入手！長押しで炎の縁を一周させると開く魔界ドロップ'
+    }
+  };
+
+  const normalRarities271 = new Array(
+    { n: 'レア',         rate: 50, cn: 60,  pp: 25, bl: 25, cr: 15 },
+    { n: 'スーパーレア', rate: 28, cn: 110, pp: 45, bl: 50, cr: 25 },
+    { n: 'ハイパーレア', rate: 15, cn: 180, pp: 75, bl: 95, cr: 45 },
+    { n: 'ウルトラレア', rate: 5,  cn: 280, pp: 120, bl: 160, cr: 80 },
+    { n: 'レジェンド',   rate: 2,  cn: 450, pp: 190, bl: 280, cr: 140 }
+  );
+
+  function ensureAllDropStocks271() {
+    if (!sv || typeof sv !== 'object') sv = {};
+    if (!sv.spDrops || typeof sv.spDrops !== 'object') {
+      sv.spDrops = { chaos: 1, angel: 1, demon: 1 };
+    }
+    sv.spDrops.chaos = Math.max(0, Number(sv.spDrops.chaos) || 0);
+    sv.spDrops.angel = Math.max(0, Number(sv.spDrops.angel) || 0);
+    sv.spDrops.demon = Math.max(0, Number(sv.spDrops.demon) || 0);
+    sv.winStarDropStock198 = Math.max(0, Number(sv.winStarDropStock198) || 0);
+    return sv.spDrops;
+  }
+
+  function getStockById271(id) {
+    const sp = ensureAllDropStocks271();
+    if (id === 'normal') return sv.winStarDropStock198;
+    return sp[id] || 0;
+  }
+
+  function setStockById271(id, val) {
+    const sp = ensureAllDropStocks271();
+    const safeVal = Math.max(0, Number(val) || 0);
+    if (id === 'normal') {
+      sv.winStarDropStock198 = safeVal;
+    } else {
+      sp[id] = safeVal;
+    }
+  }
+
+  function rollOneNormalStarDrop271() {
+    const r = Math.random() * 100;
+    let acc = 0;
+    let tier = normalRarities271.at(0);
+    for (let i = 0; i < normalRarities271.length; i++) {
+      const cur = normalRarities271.at(i);
+      acc += cur.rate;
+      if (r < acc) {
+        tier = cur;
+        break;
+      }
+    }
+    sv.cn = (sv.cn || 0) + tier.cn;
+    sv.pp = (sv.pp || 0) + tier.pp;
+    sv.bling = (sv.bling || 0) + tier.bl;
+    sv.cred = (sv.cred || 0) + tier.cr;
+    if (tier.n === 'レジェンド') {
+      sv.emerald = (sv.emerald || 0) + 2;
+      return '⭐【' + tier.n + '】🪙+' + tier.cn + ' / ⚡+' + tier.pp + ' / 💎+' + tier.bl + ' / 💠+' + tier.cr + ' / 💚+2';
+    }
+    return '⭐【' + tier.n + '】🪙+' + tier.cn + ' / ⚡+' + tier.pp + ' / 💎+' + tier.bl + ' / 💠+' + tier.cr;
+  }
+
+  // 勝利ボーナス結果モーダルから「今すぐ開ける！」ボタンを常に削除
+  function removeOpenNowButtons271() {
+    const modal = document.getElementById('victory-reward-modal-198');
+    if (!modal) return;
+    const btns = modal.querySelectorAll('button');
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns.at(i);
+      const oc = b.getAttribute('onclick') || '';
+      const txt = b.textContent || '';
+      if (oc.includes('openRolledVictoryDrop198') || txt.includes('今すぐ開ける') || txt.includes('今すぐ開放')) {
+        b.remove();
+      }
+    }
+  }
+
+  const modalTarget = document.getElementById('victory-reward-modal-198');
+  if (modalTarget && typeof MutationObserver === 'function') {
+    const obs271 = new MutationObserver(removeOpenNowButtons271);
+    obs271.observe(modalTarget, { childList: true, subtree: true });
+  }
+  const origRoll271 = window.rollVictorySpecialDrop197;
+  if (typeof origRoll271 === 'function') {
+    window.rollVictorySpecialDrop197 = function(isWin) {
+      const out = origRoll271.apply(this, arguments);
+      removeOpenNowButtons271();
+      setTimeout(removeOpenNowButtons271, 0);
+      return out;
+    };
+  }
+  removeOpenNowButtons271();
+
+  // ガチャ（特別ドロップ）画面に「⭐ スタドロ」タブ・所持数・開封を追加
+  const prevOpenSpecial271 = window.openSpecialDrops193;
+  window.openSpecialDrops193 = function(typeKey) {
+    if (typeKey && dropMeta271[typeKey]) {
+      window._selectedDropType193 = typeKey;
+    }
+    const selKey = dropMeta271[window._selectedDropType193] ? window._selectedDropType193 : 'normal';
+    window._selectedDropType193 = selKey;
+    const sp = ensureAllDropStocks271();
+    const def = dropMeta271[selKey];
+    const owned = getStockById271(selKey);
+    const today = (function() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    })();
+    const dailyReady = sv.lastLuckDropDay197 !== today;
+
+    let scr = document.getElementById('s-special-drops');
+    if (!scr) {
+      if (typeof prevOpenSpecial271 === 'function') prevOpenSpecial271(selKey);
+      scr = document.getElementById('s-special-drops');
+      if (!scr) return;
+    }
+
+    const tabOrder = new Array('normal', 'chaos', 'angel', 'demon');
+    const tabsHtml = tabOrder.map(function(k) {
+      const d = dropMeta271[k];
+      const active = k === def.id;
+      const cnt = getStockById271(k);
+      const shortName = k === 'normal' ? 'スタドロ' : d.title.replace(/^[^\s]+\s/, '');
+      return '<button type="button" class="sm" style="margin:0;padding:6px 9px;background:' +
+        (active ? d.accent : '#1e293b') + ';color:' + (active ? '#0f172a' : '#fff') +
+        ';font-weight:bold;" onclick="openSpecialDrops193(\'' + k + '\')">' +
+        d.icon + ' ' + shortName + ' (' + cnt + ')</button>';
+    }).join('');
+
+    scr.innerHTML =
+      '<h3 style="margin:0 0 6px 0;color:#fde047;font-size:16px;">🎁 ドロップガチャ（スタドロ・カオス・天使・悪魔）</h3>' +
+      '<div style="font-size:12px;color:#cbd5e1;margin-bottom:6px;">所持ストック: ⭐<b>' + sv.winStarDropStock198 +
+        '</b> ｜ 🌀<b>' + sp.chaos + '</b> ｜ 👼<b>' + sp.angel + '</b> ｜ 😈<b>' + sp.demon + '</b></div>' +
+      '<div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">' + tabsHtml + '</div>' +
+      '<div style="width:100%;max-width:460px;background:' + def.bg + ';border:3px solid ' + def.accent +
+        ';border-radius:14px;padding:12px;text-align:center;box-shadow:0 5px 0 #000;">' +
+        '<div style="font-size:50px;line-height:1.1;margin-bottom:4px;">' + def.icon + '</div>' +
+        '<div style="font-size:16px;font-weight:bold;color:#fff;text-shadow:1px 1px 2px #000;">' + def.title + '（所持: ' + owned + '個）</div>' +
+        '<div style="font-size:11px;color:#f8fafc;margin:4px 0 8px 0;">' + def.desc + '</div>' +
+        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+          '<button type="button" class="btn" style="margin:0;padding:7px 16px;font-size:14px;" onclick="pullSpecialDrop193(\'' + def.id + '\',1)">1個開ける (所持:' + owned + ')</button>' +
+          '<button type="button" class="btn" style="margin:0;padding:7px 16px;font-size:14px;" onclick="pullSpecialDrop193(\'' + def.id + '\',3)">3個まとめて開ける</button>' +
+        '</div>' +
+      '</div>' +
+      '<div style="margin-top:8px;">' +
+        '<button type="button" class="sm" style="background:' + (dailyReady ? '#22c55e' : '#475569') +
+          ';color:#0f172a;font-weight:bold;padding:6px 14px;" onclick="claimDailyLuckDrop197()">' +
+          (dailyReady ? '🎲 今日の運試しドロップを引く（無料）' : '✅ 今日の運試しは受取済み') +
+        '</button>' +
+      '</div>' +
+      '<div style="width:100%;max-width:460px;min-height:52px;background:#0f172a;border:2px solid #475569;border-radius:10px;padding:8px;margin-top:8px;font-size:12px;color:#4ade80;font-weight:bold;text-align:center;line-height:1.5;">' +
+        (window._lastDropSummary194 || '') +
+      '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:8px;">' +
+        '<button type="button" class="sm" style="background:#38bdf8;color:#0f172a;" onclick="openStarRoad()">🛣️ スターロードへ</button>' +
+        '<button type="button" class="sm" onclick="go(\'s1\')">ロビーに戻る</button>' +
+      '</div>';
+    go('s-special-drops');
+  };
+
+  const prevPullSpecial271 = window.pullSpecialDrop193;
+  window.pullSpecialDrop193 = function(dropType, count) {
+    if (dropType !== 'normal') {
+      if (typeof prevPullSpecial271 === 'function') {
+        return prevPullSpecial271(dropType, count);
+      }
+      return;
+    }
+    const need = count === 3 ? 3 : 1;
+    const owned = getStockById271('normal');
+    if (owned < need) {
+      window._lastDropSummary194 = '⭐ 普通のスタードロップが足りません！（所持: ' + owned + '個 / 試合勝利の30%で入手）';
+      window.openSpecialDrops193('normal');
+      return;
+    }
+    setStockById271('normal', owned - need);
+    const results = new Array();
+    for (let i = 0; i < need; i++) {
+      results.push(rollOneNormalStarDrop271());
+    }
+    window._lastDropSummary194 = results.join('<br>');
+    if (typeof save === 'function') save();
+    window.openSpecialDrops193('normal');
+  };
+
+  ensureAllDropStocks271();
+
+  const logItems = new Array(
+    '⭐【ガチャ画面に普通のスタードロップを追加】所持ストックから普通のスタードロップを1個／3個まとめて開封できるようにしました！',
+    '🧹【勝利ボーナスの「今すぐ開ける！」ボタンを削除】結果モーダルをスッキリさせ、ガチャ画面から好きなタイミングで開けるようにしました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' ⭐ ガチャに普通スタドロ追加＆「今すぐ開ける！」削除',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
