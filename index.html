@@ -44313,6 +44313,177 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV26_8_FixVictorySpecialDrops() {
+  const newVer = 'v26.8';
+  const winRe268 = /(VICTORY|YOU WIN|\bWIN\b|勝利|優勝|1位|クリア)/i;
+  const loseRe268 = /(DEFEAT|YOU LOSE|\bLOSE\b|GAME OVER|敗北|全滅)/i;
+
+  const specialPool268 = new Array(
+    {
+      key: 'chaos',
+      rate: 0.40,
+      rateLabel: '40%',
+      icon: '🌀',
+      title: 'カオスドロップ',
+      accent: '#f472b6',
+      note: '昇格・最大8分裂のたびに残り1回へリセット'
+    },
+    {
+      key: 'angel',
+      rate: 0.30,
+      rateLabel: '30%',
+      icon: '👼',
+      title: '天使ドロップ',
+      accent: '#38bdf8',
+      note: '長押しで光の縁を一周させて開封'
+    },
+    {
+      key: 'demon',
+      rate: 0.30,
+      rateLabel: '30%',
+      icon: '😈',
+      title: '悪魔ドロップ',
+      accent: '#fb923c',
+      note: '長押しで炎の縁を一周させて開封'
+    }
+  );
+
+  let grantedThisMatch268 = false;
+
+  function ensureSpDrops268() {
+    if (!sv || typeof sv !== 'object') sv = {};
+    if (!sv.spDrops || typeof sv.spDrops !== 'object') {
+      sv.spDrops = { chaos: 1, angel: 1, demon: 1 };
+    }
+    sv.spDrops.chaos = Math.max(0, Number(sv.spDrops.chaos) || 0);
+    sv.spDrops.angel = Math.max(0, Number(sv.spDrops.angel) || 0);
+    sv.spDrops.demon = Math.max(0, Number(sv.spDrops.demon) || 0);
+    return sv.spDrops;
+  }
+
+  function rollSpecialOnly268() {
+    const r = Math.random();
+    let acc = 0;
+    for (let i = 0; i < specialPool268.length; i++) {
+      const item = specialPool268.at(i);
+      acc += item.rate;
+      if (r < acc) return item;
+    }
+    return specialPool268.at(0);
+  }
+
+  function showSpecialVictoryPopup268(picked) {
+    const sp = ensureSpDrops268();
+    let modal = document.getElementById('victory-reward-modal-198');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'victory-reward-modal-198';
+      modal.style.cssText = 'display:none;position:fixed;inset:0;z-index:99990;background:rgba(2,6,23,0.72);align-items:center;justify-content:center;padding:16px;';
+      document.body.appendChild(modal);
+    }
+
+    const rows = specialPool268.map(function(item) {
+      const isHit = item.key === picked.key;
+      return '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;border-radius:8px;background:' +
+        (isHit ? 'rgba(253,224,71,0.18)' : 'rgba(255,255,255,0.04)') +
+        ';border:1px solid ' + (isHit ? item.accent : 'transparent') + ';font-size:12px;">' +
+        '<span>' + item.icon + ' ' + item.title + (isHit ? ' ◀ 今回獲得！' : '') + '</span>' +
+        '<b style="color:' + item.accent + ';">' + item.rateLabel + '</b></div>';
+    }).join('');
+
+    modal.innerHTML =
+      '<div style="width:min(92vw,420px);background:#0f172a;border:3px solid ' + picked.accent + ';border-radius:16px;padding:14px;text-align:center;color:#fff;box-shadow:0 8px 0 #000;">' +
+        '<div style="font-size:13px;font-weight:bold;color:#fde047;">🏆 勝利ボーナス（特別ドロップ確定）</div>' +
+        '<div style="font-size:54px;line-height:1.15;margin:4px 0;">' + picked.icon + '</div>' +
+        '<div style="font-size:20px;font-weight:900;color:' + picked.accent + ';">' + picked.title + ' ×1 獲得！</div>' +
+        '<div style="font-size:11px;color:#cbd5e1;margin:4px 0 8px 0;">' + picked.note + '</div>' +
+        '<div style="background:rgba(30,41,59,0.9);border-radius:10px;padding:7px;font-size:12px;margin-bottom:8px;">' +
+          '現在の所持数：🌀<b>' + sp.chaos + '</b> ｜ 👼<b>' + sp.angel + '</b> ｜ 😈<b>' + sp.demon + '</b>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:4px;text-align:left;margin-bottom:10px;">' + rows + '</div>' +
+        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+          '<button type="button" class="btn" style="margin:0;padding:7px 16px;font-size:14px;" onclick="openRolledVictoryDrop198(\'' + picked.key + '\')">今すぐ開ける！</button>' +
+          '<button type="button" class="sm" style="margin:0;padding:7px 14px;" onclick="closeVictoryReward198()">閉じる</button>' +
+        '</div>' +
+      '</div>';
+    modal.style.display = 'flex';
+  }
+
+  function grantVictorySpecialDrop268() {
+    if (grantedThisMatch268) return null;
+    grantedThisMatch268 = true;
+
+    const sp = ensureSpDrops268();
+    const picked = rollSpecialOnly268();
+    sp[picked.key] += 1;
+
+    if (window._inNewCharMode200 && sv.newCharChallenge200) {
+      window._inNewCharMode200 = false;
+      sv.newCharChallenge200.shards = (Number(sv.newCharChallenge200.shards) || 0) + 1;
+      if (sv.newCharChallenge200.shards >= 2) {
+        sv.newCharChallenge200.shards -= 2;
+        const d = new Date();
+        const mk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        if (!sv.monthlyBox199) sv.monthlyBox199 = { history: new Array(), boxesByMonth: {}, openedByMonth: {}, freeClaimedMonth: '' };
+        if (!sv.monthlyBox199.boxesByMonth) sv.monthlyBox199.boxesByMonth = {};
+        sv.monthlyBox199.boxesByMonth[mk] = (Number(sv.monthlyBox199.boxesByMonth[mk]) || 0) + 1;
+      }
+    }
+
+    if (typeof save === 'function') save();
+    window._lastVictoryDrop198 = picked;
+    window._lastDropSummary194 = '🏆 勝利ボーナス！' + picked.icon + ' ' + picked.title + ' ×1 を獲得！';
+    showSpecialVictoryPopup268(picked);
+    return picked.key;
+  }
+
+  window.rollVictorySpecialDrop197 = function(isWin) {
+    if (!isWin) return null;
+    return grantVictorySpecialDrop268();
+  };
+
+  if (typeof reset === 'function') {
+    const _prevReset268 = reset;
+    reset = function() {
+      grantedThisMatch268 = false;
+      _prevReset268();
+    };
+  }
+
+  if (typeof end === 'function') {
+    const _prevEnd268 = end;
+    end = function(msg) {
+      const res = _prevEnd268.apply(this, arguments);
+      const text = String(msg || '');
+      if (winRe268.test(text) && !loseRe268.test(text)) {
+        grantVictorySpecialDrop268();
+      }
+      return res;
+    };
+  }
+
+  const logItems = new Array(
+    '🎁【勝利ボーナスの特別ドロップ入手不具合を修正】試合勝利時の抽選を特別ドロップ3種（🌀カオス40%・👼天使30%・😈悪魔30%）に絞り、勝利終了時に1個確実にストックへ加算＆獲得ポップアップが表示されるよう修正しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🎁 勝利ボーナス特別ドロップ（カオス/天使/悪魔）確定付与修正',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
