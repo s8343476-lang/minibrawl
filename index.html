@@ -46234,6 +46234,149 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV28_0_FixBuchoZeroBullets() {
+  const newVer = 'v28.0';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+  const minMembers = 1;
+  const hpPerExtra = 150;
+  const dmgPerExtra = 9;
+
+  function getMembers280(u) {
+    if (!u) return minMembers;
+    const raw = Math.floor(Number(u._memberGauge256));
+    const val = Number.isFinite(raw) ? Math.max(minMembers, raw) : minMembers;
+    u._memberGauge256 = val;
+    return val;
+  }
+
+  function isHyperOn280(u) {
+    if (!u) return false;
+    if (typeof u.hcT === 'number' && u.hcT > 0) return true;
+    if (typeof u.hcTimer === 'number' && u.hcTimer > 0) return true;
+    if (typeof u.hyperT === 'number' && u.hyperT > 0) return true;
+    if (u.hcAct === true || u.hcOn === true || u.hcActive === true || u.isHc === true) return true;
+    return false;
+  }
+
+  function buildOffsets280(gunCount) {
+    const offsets = new Array(0);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      offsets.push(side * tier * 0.085);
+    }
+    return offsets;
+  }
+
+  function makeFallbackBullet280(sh, ang, spd, dmg, range) {
+    return {
+      x: sh.x + Math.cos(ang) * 14,
+      y: sh.y + Math.sin(ang) * 14,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      r: 6,
+      d: dmg,
+      dmg: dmg,
+      tm: sh.tm || 'blue',
+      own: sh,
+      sh: sh,
+      c: sh.col || '#38bdf8',
+      col: sh.col || '#38bdf8',
+      l: Math.max(12, Math.ceil(range / spd)),
+      life: Math.max(12, Math.ceil(range / spd)),
+      isU: false
+    };
+  }
+
+  if (typeof sht === 'function') {
+    const _prevSht280 = sht;
+    let inLock280 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || inLock280 || sh.k !== charKey) {
+        return _prevSht280(sh, tx, ty, isU);
+      }
+      inLock280 = true;
+      try {
+        if (!Array.isArray(bl)) return;
+
+        const members = getMembers280(sh);
+        const extra = members - 1;
+        const hcNow = isHyperOn280(sh);
+        const shotDmg = Math.round((12 + extra * dmgPerExtra) * (hcNow ? 1.25 : 1.0));
+        const range = (sh.c && sh.c.rng) ? sh.c.rng : 380;
+
+        let baseAng = Math.atan2((ty || 0) - sh.y, (tx || 0) - sh.x);
+        if (!Number.isFinite(baseAng)) {
+          baseAng = typeof sh.ang === 'number' ? sh.ang : 0;
+        }
+        sh.ang = baseAng;
+
+        const beforeLen = bl.length;
+        try {
+          _prevSht280(sh, sh.x + Math.cos(baseAng) * range, sh.y + Math.sin(baseAng) * range, false);
+        } catch (e) {}
+
+        const template = bl.length > beforeLen ? Object.assign({}, bl.at(beforeLen)) : null;
+        if (bl.length > beforeLen) {
+          bl.splice(beforeLen, bl.length - beforeLen);
+        }
+
+        const spd = 18;
+        const offsets = buildOffsets280(members);
+        for (let i = 0; i < offsets.length; i++) {
+          const ang = baseAng + offsets.at(i);
+          const b = template
+            ? Object.assign({}, template)
+            : makeFallbackBullet280(sh, ang, spd, shotDmg, range);
+
+          b.x = sh.x + Math.cos(ang) * 14;
+          b.y = sh.y + Math.sin(ang) * 14;
+          b.vx = Math.cos(ang) * spd;
+          b.vy = Math.sin(ang) * spd;
+          b.d = shotDmg;
+          b.dmg = shotDmg;
+          b.tm = sh.tm || b.tm || 'blue';
+          b.own = sh;
+          b.sh = sh;
+          b.isU = false;
+          if (typeof b.l === 'number') b.l = Math.max(b.l, Math.ceil(range / spd));
+          if (typeof b.life === 'number') b.life = Math.max(b.life, Math.ceil(range / spd));
+          delete b._maxRange267;
+          delete b._originX267;
+          delete b._originY267;
+          bl.push(b);
+        }
+
+        sh.mhp = 200 + extra * hpPerExtra;
+      } finally {
+        inLock280 = false;
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🛠️【部長の通常攻撃の弾が出ない不具合を修正】隠しキャラ「部長」（あいことば ' + maskedCode + '）で弾テンプレート欠落や即消去が起きても確実に部員数ぶんの高速直線弾を発射するよう修正しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 部長の通常攻撃が出ない不具合修正（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
