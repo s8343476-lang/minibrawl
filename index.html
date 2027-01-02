@@ -45570,6 +45570,204 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV27_6_BuchoMinOneAndHyperAttackFix() {
+  const newVer = 'v27.6';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+  const minMembers = 1;
+
+  function getMembers276(u) {
+    if (!u) return minMembers;
+    const raw = Math.floor(Number(u._memberGauge256));
+    const clamped = Number.isFinite(raw) ? Math.max(minMembers, raw) : minMembers;
+    u._memberGauge256 = clamped;
+    return clamped;
+  }
+
+  function isHyperOn276(u) {
+    if (!u) return false;
+    if (typeof u.hcT === 'number' && u.hcT > 0) return true;
+    if (typeof u.hcTimer === 'number' && u.hcTimer > 0) return true;
+    if (typeof u.hyperT === 'number' && u.hyperT > 0) return true;
+    if (u.hcAct === true || u.hcOn === true || u.hcActive === true || u.isHc === true) return true;
+    return false;
+  }
+
+  function buildOffsets276(gunCount) {
+    const offsets = new Array(0);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      offsets.push(side * tier * 0.085);
+    }
+    return offsets;
+  }
+
+  function syncBuchoMinOne276(u) {
+    if (!u || u.k !== charKey) return;
+    const members = getMembers276(u);
+    const extra = members - 1;
+    const targetMhp = 200 + extra * 100;
+    u.mhp = targetMhp;
+    if ((u.hp || 0) > targetMhp) u.hp = targetMhp;
+    if (u.mam !== 4) {
+      u.mam = 4;
+      if ((u.am || 0) > 4) u.am = 4;
+    }
+  }
+
+  // 試合開始・更新時に部員ゲージの下限を常に 1（部長本人を含む）に維持
+  if (typeof reset === 'function') {
+    const _prevReset276 = reset;
+    reset = function() {
+      _prevReset276();
+      if (Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch.at(i);
+          if (u && u.k === charKey) {
+            u._memberGauge256 = minMembers;
+            syncBuchoMinOne276(u);
+            u.hp = u.mhp;
+          }
+        }
+      }
+      if (pl && pl.k === charKey) {
+        pl._memberGauge256 = minMembers;
+        syncBuchoMinOne276(pl);
+        pl.hp = pl.mhp;
+      }
+    };
+  }
+
+  if (typeof upd === 'function') {
+    const _prevUpd276 = upd;
+    upd = function() {
+      if (play && !over && Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch.at(i);
+          if (u && u.k === charKey && !u.dead) syncBuchoMinOne276(u);
+        }
+      }
+      _prevUpd276();
+      if (play && !over && Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch.at(i);
+          if (u && u.k === charKey && !u.dead) syncBuchoMinOne276(u);
+        }
+      }
+    };
+  }
+
+  // ガジェット消費後も部長本人（1）が必ず残るように下限チェック
+  if (typeof gad === 'function') {
+    const _prevGad276 = gad;
+    gad = function(c) {
+      if (c && c.k === charKey) {
+        const cur = getMembers276(c);
+        if (gi === 1 && cur - 2 < minMembers) {
+          if (Array.isArray(pp)) {
+            pp.push({ x: c.x, y: c.y - 36, t: '部員3以上必要(本人残し)', l: 26, c: '#f87171' });
+          }
+          return;
+        }
+        const out = _prevGad276(c);
+        syncBuchoMinOne276(c);
+        return out;
+      }
+      return _prevGad276(c);
+    };
+  }
+
+  // 通常攻撃：ハイチャ中でも弾数・角度・速度が暴れないよう安定化（銃本数 = 部員数）
+  if (typeof sht === 'function') {
+    const _prevSht276 = sht;
+    let inLock276 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || inLock276 || sh.k !== charKey) {
+        return _prevSht276(sh, tx, ty, isU);
+      }
+      inLock276 = true;
+      try {
+        const members = getMembers276(sh);
+        const extra = members - 1;
+        const gunCount = members;
+        const hcMult = isHyperOn276(sh) ? 1.25 : 1.0;
+        const shotDmg = Math.round((12 + extra * 6) * hcMult);
+        const range = (sh.c && sh.c.rng) ? sh.c.rng : 380;
+
+        let baseAng = Math.atan2(ty - sh.y, tx - sh.x);
+        if (!Number.isFinite(baseAng)) {
+          baseAng = typeof sh.ang === 'number' ? sh.ang : 0;
+        }
+        const offsets = buildOffsets276(gunCount);
+        const beforeLen = Array.isArray(bl) ? bl.length : 0;
+
+        _prevSht276(sh, sh.x + Math.cos(baseAng) * range, sh.y + Math.sin(baseAng) * range, false);
+        if (!Array.isArray(bl) || bl.length <= beforeLen) return;
+
+        const seed = bl.at(beforeLen);
+        const rawSpd = Math.hypot(seed.vx || 0, seed.vy || 0);
+        const spd = Math.max(12, Math.min(26, rawSpd || 18));
+        bl.splice(beforeLen + 1, bl.length - (beforeLen + 1));
+
+        for (let i = 0; i < offsets.length; i++) {
+          const ang = baseAng + offsets.at(i);
+          const b = i === 0 ? seed : Object.assign({}, seed);
+          b.x = sh.x;
+          b.y = sh.y;
+          b.vx = Math.cos(ang) * spd;
+          b.vy = Math.sin(ang) * spd;
+          b._originX267 = sh.x;
+          b._originY267 = sh.y;
+          b._maxRange267 = range;
+          if (typeof b.d === 'number') b.d = shotDmg;
+          if (typeof b.dmg === 'number') b.dmg = shotDmg;
+          if (i > 0) bl.push(b);
+        }
+      } finally {
+        inLock276 = false;
+      }
+    };
+  }
+
+  // ヒット時のダメージも「部長本人を含めた追加分」＋ハイチャ倍率に統一
+  if (typeof hit === 'function') {
+    const _prevHit276 = hit;
+    hit = function(att, tgt, raw) {
+      if (att && att.k === charKey && typeof raw === 'number' && raw > 0) {
+        const members = getMembers276(att);
+        const extra = members - 1;
+        const hcMult = isHyperOn276(att) ? 1.25 : 1.0;
+        const dmg = Math.round((12 + extra * 6) * hcMult);
+        return _prevHit276(att, tgt, dmg);
+      }
+      return _prevHit276(att, tgt, raw);
+    };
+  }
+
+  const logItems = new Array(
+    '🫡【部長を部員1人目に含め下限を1へ変更】隠しキャラ「部長」（あいことば ' + maskedCode + '）の部員ゲージ最低ラインを1に設定しました！',
+    '🛠️【ハイチャ中の通常攻撃不具合を修正】ハイパーチャージ発動中に弾速・弾数・ダメージが崩れないよう安定化しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🫡 部長の部員下限1＆ハイチャ通常攻撃修正（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
