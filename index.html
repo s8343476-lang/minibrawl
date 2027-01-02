@@ -45409,6 +45409,167 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV27_5_BuchoOneUltOneGunAndFixFeather() {
+  const newVer = 'v27.5';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+
+  function buildFeatherOffsets275(gunCount) {
+    const offsets = new Array(0);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      offsets.push(side * tier * 0.085);
+    }
+    return offsets;
+  }
+
+  let lastGoodAimAng275 = 0;
+
+  function getStableWorldAimAngle275(u, tx, ty) {
+    if (!u) return lastGoodAimAng275;
+    if (u.isP && typeof ms === 'object' && ms && typeof ms.x === 'number' && typeof ms.y === 'number') {
+      const camX = (typeof cam === 'object' && cam && typeof cam.x === 'number') ? cam.x : 0;
+      const camY = (typeof cam === 'object' && cam && typeof cam.y === 'number') ? cam.y : 0;
+      const dxScreen = ms.x - u.x;
+      const dyScreen = ms.y - u.y;
+      const dxWorld = (ms.x + camX) - u.x;
+      const dyWorld = (ms.y + camY) - u.y;
+      const useWorld = Math.hypot(dxWorld, dyWorld) < Math.hypot(dxScreen, dyScreen);
+      const dx = useWorld ? dxWorld : dxScreen;
+      const dy = useWorld ? dyWorld : dyScreen;
+      if (Math.hypot(dx, dy) >= 14) {
+        lastGoodAimAng275 = Math.atan2(dy, dx);
+        return lastGoodAimAng275;
+      }
+      return lastGoodAimAng275;
+    }
+    if (typeof tx === 'number' && typeof ty === 'number' && Math.hypot(tx - u.x, ty - u.y) >= 14) {
+      const ang = Math.atan2(ty - u.y, tx - u.x);
+      if (u.isP) lastGoodAimAng275 = ang;
+      return ang;
+    }
+    if (typeof u.ang === 'number' && Number.isFinite(u.ang)) {
+      return u.ang;
+    }
+    return lastGoodAimAng275;
+  }
+
+  // 古い v26.6 / v26.7 が描いていた羽ライン(lineWidth 1.6〜2.6 の青系線)を抑止して二重表示・位置ズレを防止
+  const origStroke275 = ctx.stroke.bind(ctx);
+  let insideDrw275 = false;
+  ctx.stroke = function() {
+    if (
+      insideDrw275 &&
+      (ctx.strokeStyle === 'rgba(56, 189, 248, 0.34)' || ctx.strokeStyle === 'rgba(56, 189, 248, 0.72)')
+    ) {
+      return;
+    }
+    return origStroke275();
+  };
+
+  if (typeof drw === 'function') {
+    const _prevDrw275 = drw;
+    drw = function() {
+      insideDrw275 = true;
+      try {
+        _prevDrw275();
+      } finally {
+        insideDrw275 = false;
+      }
+      if (!play || over || !pl || pl.dead) return;
+      if (pl.k !== charKey || window._aimCanceled187) return;
+      if (!ms || !ms.aim) return;
+
+      const g = Math.max(0, Math.floor(pl._memberGauge256 || 0));
+      const gunCount = 1 + g;
+      if (gunCount <= 1) return;
+
+      const baseAng = getStableWorldAimAngle275(pl);
+      const len = (pl.c && pl.c.rng) ? pl.c.rng : 380;
+      const offsets = buildFeatherOffsets275(gunCount);
+
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+      ctx.lineCap = 'round';
+      for (let i = 1; i < offsets.length; i++) {
+        const tier = Math.ceil(i / 2);
+        const ang = baseAng + offsets.at(i);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+        ctx.lineWidth = Math.max(1.6, 2.6 - tier * 0.2);
+        ctx.beginPath();
+        ctx.moveTo(pl.x, pl.y);
+        ctx.lineTo(pl.x + Math.cos(ang) * len, pl.y + Math.sin(ang) * len);
+        origStroke275();
+      }
+      ctx.restore();
+    };
+  }
+
+  // 通常攻撃：部員ゲージ1ごとに1本追加（1 + g 本）し、羽ラインと完全一致する角度・起点で発射
+  if (typeof sht === 'function') {
+    const _prevSht275 = sht;
+    let inLock275 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || inLock275 || sh.k !== charKey) {
+        return _prevSht275(sh, tx, ty, isU);
+      }
+      inLock275 = true;
+      try {
+        const g = Math.max(0, Math.floor(sh._memberGauge256 || 0));
+        const gunCount = 1 + g;
+        const shotDmg = 12 + g * 6;
+        const baseAng = getStableWorldAimAngle275(sh, tx, ty);
+        const range = (sh.c && sh.c.rng) ? sh.c.rng : 380;
+        const offsets = buildFeatherOffsets275(gunCount);
+        const beforeLen = Array.isArray(bl) ? bl.length : 0;
+
+        _prevSht275(sh, sh.x + Math.cos(baseAng) * range, sh.y + Math.sin(baseAng) * range, false);
+        if (!Array.isArray(bl) || bl.length <= beforeLen) return;
+
+        const seed = bl.at(beforeLen);
+        const spd = Math.max(12, Math.hypot(seed.vx || 0, seed.vy || 0));
+        bl.splice(beforeLen + 1, bl.length - (beforeLen + 1));
+
+        for (let i = 0; i < offsets.length; i++) {
+          const ang = baseAng + offsets.at(i);
+          const b = i === 0 ? seed : Object.assign({}, seed);
+          b.x = sh.x;
+          b.y = sh.y;
+          b.vx = Math.cos(ang) * spd;
+          b.vy = Math.sin(ang) * spd;
+          if (typeof b.d === 'number') b.d = shotDmg;
+          if (typeof b.dmg === 'number') b.dmg = shotDmg;
+          if (i > 0) bl.push(b);
+        }
+      } finally {
+        inLock275 = false;
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🪶【部長の銃増加をウルト1回ごとへ変更＆羽ライン方向修正】隠しキャラ「部長」（あいことば ' + maskedCode + '）で部員ゲージ1ごとに羽ラインと発射弾が1本増えるようにし、二重描画と向きズレを解消しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🪶 部長ウルト1回で弾+1＆羽ライン方向修正（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
