@@ -45768,6 +45768,386 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV27_7_BuchoHyperSameAttackAndDoubleGain() {
+  const newVer = 'v27.7';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+  const minMembers = 1;
+  const hpPerExtra = 200;
+  const dmgPerExtra = 12;
+
+  function getMembers277(u) {
+    if (!u) return minMembers;
+    const raw = Math.floor(Number(u._memberGauge256));
+    const val = Number.isFinite(raw) ? Math.max(minMembers, raw) : minMembers;
+    u._memberGauge256 = val;
+    return val;
+  }
+
+  function isHyperOn277(u) {
+    if (!u) return false;
+    if (typeof u.hcT === 'number' && u.hcT > 0) return true;
+    if (typeof u.hcTimer === 'number' && u.hcTimer > 0) return true;
+    if (typeof u.hyperT === 'number' && u.hyperT > 0) return true;
+    if (u.hcAct === true || u.hcOn === true || u.hcActive === true || u.isHc === true) return true;
+    return false;
+  }
+
+  function buildOffsets277(gunCount) {
+    const offsets = new Array(0);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      offsets.push(side * tier * 0.085);
+    }
+    return offsets;
+  }
+
+  function syncStats277(u) {
+    if (!u || u.k !== charKey) return;
+    const members = getMembers277(u);
+    const extra = members - 1;
+    const targetMhp = 200 + extra * hpPerExtra;
+    u.mhp = targetMhp;
+    if ((u.hp || 0) > targetMhp) u.hp = targetMhp;
+  }
+
+  // 毎フレーム HP 上昇量2倍（200 + 追加部員 × 200）と増加時の回復(+200)を反映
+  if (typeof upd === 'function') {
+    const _prevUpd277 = upd;
+    upd = function() {
+      const prevMap = new Map();
+      if (play && !over && Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch.at(i);
+          if (u && u.k === charKey && !u.dead) {
+            prevMap.set(u, getMembers277(u));
+            syncStats277(u);
+          }
+        }
+      }
+      _prevUpd277();
+      if (play && !over && Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch.at(i);
+          if (!u || u.k !== charKey || u.dead) continue;
+          const before = prevMap.has(u) ? prevMap.get(u) : getMembers277(u);
+          const after = getMembers277(u);
+          syncStats277(u);
+          if (after > before) {
+            // 既存処理で +100 回復された分へさらに +100 を足して合計 +200 回復に揃える
+            u.hp = Math.min(u.mhp, (u.hp || 0) + (after - before) * 100);
+          }
+        }
+      }
+    };
+  }
+
+  // 通常攻撃：ハイチャ中でも本体側のハイチャ別挙動を通さず、通常時と完全に同じ発射方法で撃つ
+  if (typeof sht === 'function') {
+    const _prevSht277 = sht;
+    let inLock277 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || inLock277 || sh.k !== charKey) {
+        return _prevSht277(sh, tx, ty, isU);
+      }
+      inLock277 = true;
+
+      const hcNow = isHyperOn277(sh);
+      const savedHcT = sh.hcT;
+      const savedHcTimer = sh.hcTimer;
+      const savedHyperT = sh.hyperT;
+      const savedHcAct = sh.hcAct;
+      const savedHcOn = sh.hcOn;
+      const savedHcActive = sh.hcActive;
+      const savedIsHc = sh.isHc;
+
+      try {
+        // 元の sht 呼び出し中だけハイチャ状態を伏せて、通常時と同一の弾テンプレートを生成させる
+        if (typeof sh.hcT === 'number') sh.hcT = 0;
+        if (typeof sh.hcTimer === 'number') sh.hcTimer = 0;
+        if (typeof sh.hyperT === 'number') sh.hyperT = 0;
+        if ('hcAct' in sh) sh.hcAct = false;
+        if ('hcOn' in sh) sh.hcOn = false;
+        if ('hcActive' in sh) sh.hcActive = false;
+        if ('isHc' in sh) sh.isHc = false;
+
+        const members = getMembers277(sh);
+        const extra = members - 1;
+        const shotDmg = Math.round((12 + extra * dmgPerExtra) * (hcNow ? 1.25 : 1.0));
+        const range = (sh.c && sh.c.rng) ? sh.c.rng : 380;
+
+        let baseAng = Math.atan2(ty - sh.y, tx - sh.x);
+        if (!Number.isFinite(baseAng)) {
+          baseAng = typeof sh.ang === 'number' ? sh.ang : 0;
+        }
+        const offsets = buildOffsets277(members);
+        const beforeLen = Array.isArray(bl) ? bl.length : 0;
+
+        _prevSht277(sh, sh.x + Math.cos(baseAng) * range, sh.y + Math.sin(baseAng) * range, false);
+        if (!Array.isArray(bl) || bl.length <= beforeLen) return;
+
+        const seed = bl.at(beforeLen);
+        const rawSpd = Math.hypot(seed.vx || 0, seed.vy || 0);
+        const spd = Math.max(12, Math.min(26, rawSpd || 18));
+        bl.splice(beforeLen + 1, bl.length - (beforeLen + 1));
+
+        for (let i = 0; i < offsets.length; i++) {
+          const ang = baseAng + offsets.at(i);
+          const b = i === 0 ? seed : Object.assign({}, seed);
+          b.x = sh.x;
+          b.y = sh.y;
+          b.vx = Math.cos(ang) * spd;
+          b.vy = Math.sin(ang) * spd;
+          b._originX267 = sh.x;
+          b._originY267 = sh.y;
+          b._maxRange267 = range;
+          if (typeof b.d === 'number') b.d = shotDmg;
+          if (typeof b.dmg === 'number') b.dmg = shotDmg;
+          if (i > 0) bl.push(b);
+        }
+      } finally {
+        if (savedHcT !== undefined) sh.hcT = savedHcT;
+        if (savedHcTimer !== undefined) sh.hcTimer = savedHcTimer;
+        if (savedHyperT !== undefined) sh.hyperT = savedHyperT;
+        if (savedHcAct !== undefined) sh.hcAct = savedHcAct;
+        if (savedHcOn !== undefined) sh.hcOn = savedHcOn;
+        if (savedHcActive !== undefined) sh.hcActive = savedHcActive;
+        if (savedIsHc !== undefined) sh.isHc = savedIsHc;
+        inLock277 = false;
+      }
+    };
+  }
+
+  // ヒット時のダメージも2倍上昇量（12 + 追加部員 × 12）へ統一
+  if (typeof hit === 'function') {
+    const _prevHit277 = hit;
+    hit = function(att, tgt, raw) {
+      if (att && att.k === charKey && typeof raw === 'number' && raw > 0) {
+        const members = getMembers277(att);
+        const extra = members - 1;
+        const hcMult = isHyperOn277(att) ? 1.25 : 1.0;
+        const dmg = Math.round((12 + extra * dmgPerExtra) * hcMult);
+        return _prevHit277(att, tgt, dmg);
+      }
+      return _prevHit277(att, tgt, raw);
+    };
+  }
+
+  const logItems = new Array(
+    '⚡【部長のハイチャ中通常攻撃を通常時と統一】隠しキャラ「部長」（あいことば ' + maskedCode + '）でハイチャ発動中も通常時と同じ直線・羽ライン発射になるよう修正しました！',
+    '📈【部員数によるHP・攻撃上昇量を2倍化】追加部員1人ごとの上昇量を HP+200（回復+200）・攻撃+12 に強化しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'NEW', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' ⚡ 部長ハイチャ攻撃統一＆部員上昇量2倍（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
+(function applyUpdateV27_8_BuchoExactNormalShotAndOnePointFiveGain() {
+  const newVer = 'v27.8';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+  const minMembers = 1;
+  const hpPerExtra = 150;
+  const dmgPerExtra = 9;
+
+  let cachedNormalBullet278 = null;
+
+  function getMembers278(u) {
+    if (!u) return minMembers;
+    const raw = Math.floor(Number(u._memberGauge256));
+    const val = Number.isFinite(raw) ? Math.max(minMembers, raw) : minMembers;
+    u._memberGauge256 = val;
+    return val;
+  }
+
+  function isHyperOn278(u) {
+    if (!u) return false;
+    const keys = Object.keys(u);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys.at(i);
+      const lk = String(k || '').toLowerCase();
+      if (!lk.includes('hc') && !lk.includes('hyper')) continue;
+      const v = u[k];
+      if (typeof v === 'number' && v > 0 && (lk.endsWith('t') || lk.includes('time') || lk.includes('dur') || lk.includes('rem'))) {
+        return true;
+      }
+      if (v === true && (lk.includes('act') || lk.includes('on') || lk.includes('run') || lk.includes('mode'))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function buildOffsets278(gunCount) {
+    const offsets = new Array(0);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      offsets.push(side * tier * 0.085);
+    }
+    return offsets;
+  }
+
+  function syncStats278(u) {
+    if (!u || u.k !== charKey) return;
+    const members = getMembers278(u);
+    const extra = members - 1;
+    const targetMhp = 200 + extra * hpPerExtra;
+    u.mhp = targetMhp;
+    if ((u.hp || 0) > targetMhp) u.hp = targetMhp;
+  }
+
+  // 毎フレーム HP 上昇量1.5倍（200 + 追加部員 × 150）と増加時の回復(+150)を反映
+  if (typeof upd === 'function') {
+    const _prevUpd278 = upd;
+    upd = function() {
+      const prevMap = new Map();
+      if (play && !over && Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch.at(i);
+          if (u && u.k === charKey && !u.dead) {
+            prevMap.set(u, getMembers278(u));
+            syncStats278(u);
+          }
+        }
+      }
+      _prevUpd278();
+      if (play && !over && Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch.at(i);
+          if (!u || u.k !== charKey || u.dead) continue;
+          const before = prevMap.has(u) ? prevMap.get(u) : getMembers278(u);
+          const after = getMembers278(u);
+          const beforeHp = u.hp || 0;
+          syncStats278(u);
+          if (after > before) {
+            // v27.7 等で余分に足された回復分を 1人あたり +150 へ揃え直す
+            const diff = after - before;
+            u.hp = Math.min(u.mhp, Math.max(0, beforeHp - diff * 50));
+          }
+        }
+      }
+    };
+  }
+
+  // 通常攻撃：通常時に記録した弾テンプレートをハイチャ中もそのまま複製し、攻撃方法を完全同一に保つ
+  if (typeof sht === 'function') {
+    const _prevSht278 = sht;
+    let inLock278 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || inLock278 || sh.k !== charKey) {
+        return _prevSht278(sh, tx, ty, isU);
+      }
+      inLock278 = true;
+      try {
+        const members = getMembers278(sh);
+        const extra = members - 1;
+        const hcNow = isHyperOn278(sh);
+        const shotDmg = Math.round((12 + extra * dmgPerExtra) * (hcNow ? 1.25 : 1.0));
+        const range = (sh.c && sh.c.rng) ? sh.c.rng : 380;
+
+        let baseAng = Math.atan2(ty - sh.y, tx - sh.x);
+        if (!Number.isFinite(baseAng)) {
+          baseAng = typeof sh.ang === 'number' ? sh.ang : 0;
+        }
+        const offsets = buildOffsets278(members);
+        const beforeLen = Array.isArray(bl) ? bl.length : 0;
+
+        if (!hcNow || !cachedNormalBullet278) {
+          _prevSht278(sh, sh.x + Math.cos(baseAng) * range, sh.y + Math.sin(baseAng) * range, false);
+          if (Array.isArray(bl) && bl.length > beforeLen) {
+            const fresh = bl.at(beforeLen);
+            if (!hcNow && fresh) {
+              cachedNormalBullet278 = Object.assign({}, fresh);
+            }
+          }
+        }
+
+        if (!Array.isArray(bl)) return;
+        const seed = (hcNow && cachedNormalBullet278)
+          ? Object.assign({}, cachedNormalBullet278)
+          : (bl.length > beforeLen ? bl.at(beforeLen) : null);
+        if (!seed) return;
+
+        // ハイチャ中に本体処理が別弾種を出していても全部取り除き、通常弾だけで構成する
+        bl.splice(beforeLen, bl.length - beforeLen);
+
+        const rawSpd = Math.hypot(seed.vx || 0, seed.vy || 0);
+        const spd = Math.max(12, Math.min(26, rawSpd || 18));
+
+        for (let i = 0; i < offsets.length; i++) {
+          const ang = baseAng + offsets.at(i);
+          const b = Object.assign({}, seed);
+          b.x = sh.x;
+          b.y = sh.y;
+          b.vx = Math.cos(ang) * spd;
+          b.vy = Math.sin(ang) * spd;
+          b._originX267 = sh.x;
+          b._originY267 = sh.y;
+          b._maxRange267 = range;
+          if (typeof b.d === 'number') b.d = shotDmg;
+          if (typeof b.dmg === 'number') b.dmg = shotDmg;
+          bl.push(b);
+        }
+      } finally {
+        inLock278 = false;
+      }
+    };
+  }
+
+  // ヒット時のダメージも1.5倍上昇量（12 + 追加部員 × 9）へ統一
+  if (typeof hit === 'function') {
+    const _prevHit278 = hit;
+    hit = function(att, tgt, raw) {
+      if (att && att.k === charKey && typeof raw === 'number' && raw > 0) {
+        const members = getMembers278(att);
+        const extra = members - 1;
+        const hcMult = isHyperOn278(att) ? 1.25 : 1.0;
+        const dmg = Math.round((12 + extra * dmgPerExtra) * hcMult);
+        return _prevHit278(att, tgt, dmg);
+      }
+      return _prevHit278(att, tgt, raw);
+    };
+  }
+
+  const logItems = new Array(
+    '⚡【部長のハイチャ中通常攻撃を完全同一化】隠しキャラ「部長」（あいことば ' + maskedCode + '）でハイチャ中も通常時の弾テンプレートをそのまま使って発射するよう修正しました！',
+    '📈【部員数によるHP・攻撃上昇量を1.5倍へ調整】追加部員1人ごとの上昇量を HP+150（回復+150）・攻撃+9 に変更しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' ⚡ 部長ハイチャ通常弾完全一致＆部員上昇量1.5倍（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
