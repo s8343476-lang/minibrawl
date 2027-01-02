@@ -46377,6 +46377,188 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV28_1_ForceVisibleBuchoBullets() {
+  const newVer = 'v28.1';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+  const minMembers = 1;
+  const hpPerExtra = 150;
+  const dmgPerExtra = 9;
+
+  window._buchoBullets281 = new Array();
+
+  function getMembers281(u) {
+    if (!u) return minMembers;
+    const raw = Math.floor(Number(u._memberGauge256));
+    const val = Number.isFinite(raw) ? Math.max(minMembers, raw) : minMembers;
+    u._memberGauge256 = val;
+    return val;
+  }
+
+  function isHyperOn281(u) {
+    if (!u) return false;
+    if (typeof u.hcT === 'number' && u.hcT > 0) return true;
+    if (typeof u.hcTimer === 'number' && u.hcTimer > 0) return true;
+    if (typeof u.hyperT === 'number' && u.hyperT > 0) return true;
+    if (u.hcAct === true || u.hcOn === true || u.hcActive === true || u.isHc === true) return true;
+    return false;
+  }
+
+  function buildOffsets281(gunCount) {
+    const offsets = new Array(0);
+    for (let n = 1; n < gunCount; n++) {
+      const side = n % 2 === 1 ? 1 : -1;
+      const tier = Math.ceil(n / 2);
+      offsets.push(side * tier * 0.085);
+    }
+    return offsets;
+  }
+
+  if (typeof sht === 'function') {
+    const _prevSht281 = sht;
+    let inLock281 = false;
+    sht = function(sh, tx, ty, isU) {
+      if (!sh || isU || inLock281 || sh.k !== charKey) {
+        return _prevSht281(sh, tx, ty, isU);
+      }
+      inLock281 = true;
+      try {
+        const members = getMembers281(sh);
+        const extra = members - 1;
+        const hcNow = isHyperOn281(sh);
+        const shotDmg = Math.round((12 + extra * dmgPerExtra) * (hcNow ? 1.25 : 1.0));
+        const range = (sh.c && sh.c.rng) ? sh.c.rng : 380;
+
+        let baseAng = Math.atan2((ty || 0) - sh.y, (tx || 0) - sh.x);
+        if (!Number.isFinite(baseAng)) {
+          baseAng = typeof sh.ang === 'number' ? sh.ang : 0;
+        }
+        sh.ang = baseAng;
+        sh.mhp = 200 + extra * hpPerExtra;
+
+        // 途中の bucho_secret 専用 sht ラップを全部素通りさせるため一瞬だけ 'bal' に切り替えて呼び出す
+        const origKey = sh.k;
+        sh.k = 'bal';
+        try {
+          _prevSht281(sh, sh.x + Math.cos(baseAng) * range, sh.y + Math.sin(baseAng) * range, false);
+        } catch (e) {}
+        sh.k = origKey;
+
+        // 本体側プロパティ差に影響されず確実に飛んで描かれて当たる弾も同時に発射
+        const spd = 17;
+        const offsets = buildOffsets281(members);
+        const maxFrames = Math.max(14, Math.ceil(range / spd));
+        for (let i = 0; i < offsets.length; i++) {
+          const ang = baseAng + offsets.at(i);
+          window._buchoBullets281.push({
+            x: sh.x + Math.cos(ang) * 14,
+            y: sh.y + Math.sin(ang) * 14,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            dmg: shotDmg,
+            life: maxFrames,
+            tm: sh.tm || 'blue',
+            owner: sh
+          });
+        }
+      } finally {
+        inLock281 = false;
+      }
+    };
+  }
+
+  if (typeof upd === 'function') {
+    const _prevUpd281 = upd;
+    upd = function() {
+      _prevUpd281();
+      if (!play || over || !Array.isArray(window._buchoBullets281)) return;
+      for (let i = window._buchoBullets281.length - 1; i >= 0; i--) {
+        const b = window._buchoBullets281.at(i);
+        if (!b) {
+          window._buchoBullets281.splice(i, 1);
+          continue;
+        }
+        b.x += b.vx;
+        b.y += b.vy;
+        b.life -= 1;
+
+        let consumed = b.life <= 0;
+        if (!consumed && Array.isArray(ch)) {
+          for (let j = 0; j < ch.length; j++) {
+            const tgt = ch.at(j);
+            if (!tgt || tgt.dead || tgt === b.owner || tgt.tm === b.tm) continue;
+            const hitR = (tgt.r || 17) + 7;
+            if (Math.hypot(tgt.x - b.x, tgt.y - b.y) <= hitR) {
+              if (typeof hit === 'function') {
+                hit(b.owner, tgt, b.dmg);
+              } else {
+                tgt.hp = Math.max(0, (tgt.hp || 0) - b.dmg);
+              }
+              consumed = true;
+              break;
+            }
+          }
+        }
+        if (consumed) {
+          window._buchoBullets281.splice(i, 1);
+        }
+      }
+    };
+  }
+
+  if (typeof drw === 'function') {
+    const _prevDrw281 = drw;
+    drw = function() {
+      _prevDrw281();
+      if (!play || over || !Array.isArray(window._buchoBullets281) || window._buchoBullets281.length === 0) return;
+      ctx.save();
+      ctx.translate(-cam.x, -cam.y);
+      for (let i = 0; i < window._buchoBullets281.length; i++) {
+        const b = window._buchoBullets281.at(i);
+        if (!b) continue;
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+  }
+
+  if (typeof reset === 'function') {
+    const _prevReset281 = reset;
+    reset = function() {
+      window._buchoBullets281 = new Array();
+      _prevReset281();
+    };
+  }
+
+  const logItems = new Array(
+    '🛠️【部長の通常攻撃が出ない問題を根本修正】隠しキャラ「部長」（あいことば ' + maskedCode + '）で途中の重複ラップを回避し、専用描画・命中処理つきの高速直線弾が部員数ぶん確実に飛ぶよう修正しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 部長の通常攻撃弾の描画・命中を根本修正（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
