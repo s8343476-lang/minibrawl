@@ -46148,6 +46148,92 @@ openEvent = function() {
   const newsBtn = document.getElementById('lob-news-btn');
   if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
 })();
+(function applyUpdateV27_9_FixBuchoInitialAmmo() {
+  const newVer = 'v27.9';
+  const charKey = 'bucho_secret';
+  const maskedCode = '???';
+  const fullAmmo = 4;
+
+  function fillBuchoAmmo279(u) {
+    if (!u || u.k !== charKey) return;
+    u.mam = fullAmmo;
+    u.am = fullAmmo;
+    if (typeof u.rl === 'number') u.rl = 0;
+  }
+
+  let needInitialFill279 = true;
+  const prevDeadMap279 = new Map();
+
+  if (typeof reset === 'function') {
+    const _prevReset279 = reset;
+    reset = function() {
+      _prevReset279();
+      needInitialFill279 = true;
+      prevDeadMap279.clear();
+      if (Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          fillBuchoAmmo279(ch.at(i));
+        }
+      }
+      if (typeof pl !== 'undefined' && pl) {
+        fillBuchoAmmo279(pl);
+      }
+    };
+  }
+
+  if (typeof upd === 'function') {
+    const _prevUpd279 = upd;
+    upd = function() {
+      if (play && !over && Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch.at(i);
+          if (u && u.k === charKey) {
+            prevDeadMap279.set(u, Boolean(u.dead));
+          }
+        }
+      }
+
+      _prevUpd279();
+
+      if (play && !over && Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+          const u = ch.at(i);
+          if (!u || u.k !== charKey) continue;
+          const wasDead = prevDeadMap279.get(u) === true;
+          if (needInitialFill279 || (wasDead && !u.dead)) {
+            fillBuchoAmmo279(u);
+          }
+        }
+        if (typeof pl !== 'undefined' && pl && pl.k === charKey && needInitialFill279) {
+          fillBuchoAmmo279(pl);
+        }
+        needInitialFill279 = false;
+      }
+    };
+  }
+
+  const logItems = new Array(
+    '🛠️【部長の初期弾倉0を修正】隠しキャラ「部長」（あいことば ' + maskedCode + '）の試合開始時・復活直後の弾倉を満タンの4発に固定しました！'
+  );
+  if (typeof window.setGameVersion === 'function') {
+    window.setGameVersion(newVer, 'BUGFIX', logItems);
+  }
+  document.title = 'MINI BRAWL ' + newVer;
+  const verEl = document.getElementById('app-ver-disp');
+  if (verEl) verEl.textContent = newVer;
+  try { localStorage.setItem('mbAppVer', newVer); } catch (e) {}
+  if (!Array.isArray(window.gameUpdateLogs)) window.gameUpdateLogs = new Array();
+  window.gameUpdateLogs = window.gameUpdateLogs.filter(function(x) {
+    return !(x && x.ver && x.ver.includes(newVer));
+  });
+  window.gameUpdateLogs.unshift({
+    ver: newVer + ' 🛠️ 部長の初期弾倉0修正（あいことば ' + maskedCode + '）',
+    date: 'NEW',
+    items: logItems
+  });
+  const newsBtn = document.getElementById('lob-news-btn');
+  if (newsBtn) newsBtn.textContent = '📢 アプデ情報 (' + newVer + ' NEW!)';
+})();
 
 checkDailyLogin();
 requestAnimationFrame(loop);
